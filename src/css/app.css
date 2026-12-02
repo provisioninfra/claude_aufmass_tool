@@ -584,7 +584,8 @@ table.matrix tr.gruppenzeile td {
   background: var(--akzent-bg); color: var(--akzent); font-weight: 700;
   font-size: 12.5px; padding: 7px 10px;
 }
-@media (hover: hover) { table.matrix tr:hover td.tuername { background: var(--akzent-bg); } }
+/* Deckend: Die feste Türspalte liegt über den Zellen, die beim Rollen darunter durchlaufen */
+@media (hover: hover) { table.matrix tr:hover td.tuername { background: linear-gradient(var(--akzent-bg), var(--akzent-bg)), var(--flaeche); } }
 table.matrix td.zelle {
   text-align: center; cursor: pointer; user-select: none;
   border-right: 1px solid var(--rand-zart); font-weight: 700; font-size: 15px;

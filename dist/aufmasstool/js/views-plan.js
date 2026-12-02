@@ -554,10 +554,10 @@
   function rechteText(r) {
     if (!r) return '';
     var teile = [];
-    if (r.m) teile.push('Mitarbeiter');
+    if (r.m) teile.push('neue Mitarbeiter anlegen');
     if (r.g) teile.push('Gruppen');
     if (r.s) teile.push('neue Spalten');
-    return teile.length ? 'Kunde darf: ' + teile.join(', ') : 'nur Berechtigungen';
+    return teile.length ? 'Kunde darf Kreuze setzen und ' + teile.join(', ') : 'Kunde darf nur Kreuze setzen';
   }
 
   function freigabeDialog(neuZeichnen) {
@@ -566,7 +566,7 @@
     var gewaehlt = {};
     p.schliessungen.forEach(function (s) { gewaehlt[s.id] = false; });
     var einstellungenFreigabe = { nurLeereFelder: false, vorgabenSchuetzen: true, hinweis: '', frist: '',
-                                  mitarbeiter: true, gruppen: true, spalten: false };
+                                  mitarbeiter: true, gruppen: false, spalten: false };
     var online = abgleichBereit();
 
     var auswahlBereich = el('div', { class: 'chips', style: { marginBottom: '10px' } });
@@ -639,9 +639,7 @@
         firma: eins.firma || '',
         mail: eins.firmaEmail || '',
         rechte: nurVorlegen ? { m: 0, g: 0, s: 0 }
-                            : { m: einstellungenFreigabe.mitarbeiter ? 1 : 0,
-                                g: einstellungenFreigabe.gruppen ? 1 : 0,
-                                s: einstellungenFreigabe.spalten ? 1 : 0 },
+                            : { m: einstellungenFreigabe.mitarbeiter ? 1 : 0, g: 0, s: 0 },
         medienArten: M.identmedienAuswahl(p, eins.eigeneSysteme || [])
       });
     }
@@ -993,14 +991,12 @@
         'Gesperrte (–) und befristete (T) Vorgaben nicht freigeben', function () { vorschauAktualisieren(); }),
       el('p', { class: 'zart', style: { marginLeft: '64px', marginTop: '-6px' },
         text: 'Ihre ausdrücklichen Vorgaben bleiben für den Kunden gesperrt - ein Tipp machte sonst aus „–“ ein „X“. Vorgeplante Reserven (O) bleiben bearbeitbar.' }),
-      el('h3', { text: 'Was darf der Kunde außerdem?' }),
+      el('h3', { text: 'Darf der Kunde neue Mitarbeiter anlegen?' }),
       el('p', { class: 'zart', style: { marginTop: '-6px' },
-        text: 'Das legen Sie je Link fest. Was der Kunde ändert, kommt mit der Rückmeldung zurück und wird erst nach Ihrer Prüfung übernommen.' }),
-      A.schalterFeld(einstellungenFreigabe, 'mitarbeiter', 'Mitarbeiter pflegen (Namen, Gruppenzuordnung, Medien)', function () { vorschauAktualisieren(); }),
-      A.schalterFeld(einstellungenFreigabe, 'gruppen', 'Gruppen anlegen und umbenennen', function () { vorschauAktualisieren(); }),
-      A.schalterFeld(einstellungenFreigabe, 'spalten', 'Neue Spalten für Gruppen oder Mitarbeiter aufnehmen', function () { vorschauAktualisieren(); }),
+        text: 'Mehr kann der Kunde nicht ändern: Kreuze in den oben gewählten Spalten setzen und, wenn Sie es erlauben, neue Mitarbeiter anlegen. Vorhandene Mitarbeiter, Gruppen und Spalten sieht er nur. Alles kommt mit der Rückmeldung zurück und wird erst nach Ihrer Prüfung übernommen.' }),
+      A.schalterFeld(einstellungenFreigabe, 'mitarbeiter', 'Neue Mitarbeiter anlegen', function () { vorschauAktualisieren(); }),
       el('p', { class: 'zart', style: { marginLeft: '64px', marginTop: '-6px' },
-        text: 'Neue Spalten des Kunden sind für ihn vollständig bearbeitbar. Welche vorhandenen Spalten er bearbeiten darf, bestimmen Sie oben.' }),
+        text: 'Jeder neue Mitarbeiter bekommt eine eigene Spalte, in der der Kunde seine Türen ankreuzt, und eine Stückzahl Schlüssel.' }),
       el('div', { class: 'raster', style: { marginTop: '12px' } }, [
         A.textFeld(einstellungenFreigabe, 'hinweis', 'Hinweis für den Kunden',
           { platzhalter: 'z. B. Bitte nur die Reinigungszeiten eintragen', fluechtig: true }),
@@ -1009,8 +1005,8 @@
       vorschau,
       el('div', { class: 'knopfleiste' }, [
         el('button', { class: 'haupt', text: 'Freigabe-Link erzeugen', onclick: function () {
-          if (!anzahlGewaehlt() && !einstellungenFreigabe.mitarbeiter && !einstellungenFreigabe.gruppen && !einstellungenFreigabe.spalten) {
-            A.toast('Bitte mindestens eine Spalte freigeben oder ein Recht einräumen.', 'fehler'); return;
+          if (!anzahlGewaehlt() && !einstellungenFreigabe.mitarbeiter) {
+            A.toast('Bitte mindestens eine Spalte freigeben oder das Anlegen von Mitarbeitern erlauben.', 'fehler'); return;
           }
           linkErzeugen();
         } }),

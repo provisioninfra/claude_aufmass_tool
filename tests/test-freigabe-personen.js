@@ -126,6 +126,37 @@ const srv = k(q);
 const bSrv = F.antwortUebernehmen(srv, aEng, { serverGeprueft: true, code: 'abc' });
 p(bSrv.gruppenNeu === 1 && bSrv.spaltenNeu === 1, 'serverseitig geprüfte Rückmeldungen gelten ohne lokale Freigabe');
 
+console.log('\n== Recht „Mitarbeiter anlegen“: neue Personen mit eigener Spalte ==');
+const kd = k(q); kd.freigabenLokal = [];
+const datenKd = F.erstellen(kd, { freigegebeneSchliessungen: [kd.schliessungen[0].id], rechte: { m: 1, g: 0, s: 0 } });
+F.freigabeMerken(kd, datenKd);
+const rundKd = F.ausAnker(F.alsAnker(datenKd));
+const vorhandenMa = rundKd.ma.filter(m => !kd.schliessungen.some(s => s.art === 'mitarbeiter' && s.mitarbeiterId === m[0]))[0];
+const zellenKd = '0'.repeat(rundKd.t.length - 2) + '11';
+const aKd = F.antwortErstellen(rundKd, rundKd.matrix, {
+  ma: k(rundKd.ma).concat([['neu-anna1', 'Anna Berger', [], [['Schlüssel', 2]]]]),
+  n: [['mitarbeiter', 'neu-anna1', zellenKd], ['mitarbeiter', vorhandenMa[0], '1'.repeat(rundKd.t.length)], ['gruppe', rundKd.gr[0][0], '1'.repeat(rundKd.t.length)]]
+});
+const spVorKd = kd.schliessungen.length;
+const bKd = F.antwortUebernehmen(kd, aKd, {});
+const anna = kd.mitarbeiter.find(m => m.name === 'Anna Berger');
+const annaSp = anna && kd.schliessungen.find(s => s.art === 'mitarbeiter' && s.mitarbeiterId === anna.id);
+p(anna && anna.medien[0].anzahl === 2 && annaSp, 'die neue Person kommt mit Anzahl Schlüssel und eigener Spalte an', JSON.stringify(bKd));
+p(annaSp && kd.tueren.filter(t => M.getBerechtigung(kd, t.id, annaSp.id) === 'ja').length >= 2, 'mit den Kreuzen des Kunden in ihrer Spalte');
+p(kd.schliessungen.length === spVorKd + 1 && bKd.listenUebersprungen === 2,
+  'Spalten für vorhandene Personen und Gruppen werden ohne Spaltenrecht übersprungen', JSON.stringify({ neu: kd.schliessungen.length - spVorKd, uebersprungen: bKd.listenUebersprungen }));
+/* Dieselbe Rückmeldung noch einmal: nichts doppelt, kein Bericht über „neue“ Kreuze */
+const bKd2 = F.antwortUebernehmen(kd, aKd, {});
+p(kd.mitarbeiter.filter(m => m.name === 'Anna Berger').length === 1 && kd.schliessungen.length === spVorKd + 1, 'ein zweites Einlesen legt nichts doppelt an');
+p(!bKd2.aenderungen.some(x => x.spalte), 'und meldet für ihre Spalte nichts Neues', JSON.stringify(bKd2.aenderungen.filter(x => x.spalte)));
+/* Ohne das Recht „Mitarbeiter“ gibt es weder die Person noch ihre Spalte */
+const kd0 = k(q); kd0.freigabenLokal = [];
+const datenKd0 = F.erstellen(kd0, { freigegebeneSchliessungen: [kd0.schliessungen[0].id], rechte: { m: 0, g: 0, s: 0 } });
+F.freigabeMerken(kd0, datenKd0);
+const bKd0 = F.antwortUebernehmen(kd0, F.antwortErstellen(F.ausAnker(F.alsAnker(datenKd0)), datenKd0 && F.ausAnker(F.alsAnker(datenKd0)).matrix, {
+  ma: k(rundKd.ma).concat([['neu-anna1', 'Anna Berger', [], []]]), n: [['mitarbeiter', 'neu-anna1', zellenKd]] }), {});
+p(!kd0.mitarbeiter.some(m => m.name === 'Anna Berger') && kd0.schliessungen.length === q.schliessungen.length, 'ohne das Recht kommt weder Person noch Spalte an', JSON.stringify(bKd0));
+
 console.log('\n== Was nicht geht ==');
 /* Eine Gruppe mit Spalte lässt sich nicht löschen */
 const fest = k(q);

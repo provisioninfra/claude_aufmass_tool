@@ -2,10 +2,35 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.6.0** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.6.1** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.6.0 bringt** (gegenüber 1.5.5) – Zylinderangaben in beiden Plänen,
+**Was 1.6.1 bringt** (gegenüber 1.6.0) – einfache Kundenseite
+
+- **Der Kunde setzt nur Kreuze und legt neue Mitarbeiter an.** Mehr kann
+  er auf der Freigabeseite nicht ändern. Vorhandene Mitarbeiter und
+  Gruppen sieht er eingeklappt unter dem Plan, nur zur Ansicht.
+- **Kreuz an, Kreuz aus:** Ein Tippen setzt ein X, ein zweites nimmt es
+  weg. Ein „Z“ vergibt der Kunde nicht mehr. Vorgaben des Planers (T, –,
+  O, Z) bleiben sichtbar und lassen sich wieder herstellen.
+- **Neuer Mitarbeiter in einem Schritt:** Knopf „+ Mitarbeiter anlegen“
+  über dem Plan, Name und Anzahl Schlüssel (Art auf Wunsch). Die Person
+  steht sofort als eigene Spalte ganz rechts im Plan; dort kreuzt der
+  Kunde ihre Türen an. Ein Tippen auf ihren Spaltenkopf ändert Name und
+  Anzahl oder nimmt sie wieder heraus. Doppelte Namen werden gemeldet.
+- **Klare Anleitung** in drei Schritten oben, Türsuche bei größeren
+  Plänen, Zähler „x Änderungen · 1 neuer Mitarbeiter“ unten.
+- **Freigabe-Dialog im Werkzeug:** nur noch ein Schalter „Neue
+  Mitarbeiter anlegen“ statt drei. Die Linkliste nennt „Kunde darf
+  Kreuze setzen und neue Mitarbeiter anlegen“.
+- **Server und Übernahme prüfen dasselbe:** Mit diesem Recht nehmen sie
+  Spalten nur für Mitarbeiter an, die der Kunde in derselben Rückmeldung
+  neu angelegt hat. Spalten für vorhandene Personen oder Gruppen und neue
+  Gruppen werden abgewiesen. Liest man eine Rückmeldung zweimal ein,
+  meldet der Bericht nur, was sich wirklich ändert.
+- Plugin und Werkzeug gehören wieder zusammen eingespielt.
+
+**Was 1.6.0 brachte** (gegenüber 1.5.5) – Zylinderangaben in beiden Plänen,
 Bestellübersicht, übersichtlichere Planansichten
 
 - **Bauform, Länge außen, Länge innen und Ausführung** stehen als eigene
@@ -445,7 +470,7 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.6.0**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.6.1**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
 der Aufrufe“** erscheinen, weiter unten der Abschnitt **„Tür einsprechen
@@ -516,7 +541,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.6.0**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.6.1**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -579,10 +604,10 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.6.0. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.6.1. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.6.0). Unter *Schließplan* steht oben rechts der Umschalter
+   1.6.1). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.

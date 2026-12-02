@@ -615,7 +615,8 @@ table.matrix tr.gruppenzeile td {
   background: var(--akzent-bg); color: var(--akzent); font-weight: 700;
   font-size: 12.5px; padding: 7px 10px;
 }
-@media (hover: hover) { table.matrix tr:hover td.tuername { background: var(--akzent-bg); } }
+/* Deckend: Die feste Türspalte liegt über den Zellen, die beim Rollen darunter durchlaufen */
+@media (hover: hover) { table.matrix tr:hover td.tuername { background: linear-gradient(var(--akzent-bg), var(--akzent-bg)), var(--flaeche); } }
 table.matrix td.zelle {
   text-align: center; cursor: pointer; user-select: none;
   border-right: 1px solid var(--rand-zart); font-weight: 700; font-size: 15px;
@@ -9522,13 +9523,17 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     }
 
     /* --- Neue Spalten des Kunden --- */
+    /* Eine neue Spalte braucht das Recht „Spalten“ - oder sie gehört zu einem
+       Mitarbeiter, den der Kunde selbst angelegt hat (Recht „Mitarbeiter“):
+       Jeder neue Mitarbeiter bekommt seine Spalte, in der er seine Kreuze setzt. */
     if (Array.isArray(antwort.n) && antwort.n.length) {
-      if (!rechte.s) { e.listenUebersprungen++; }
+      if (!rechte.s && !rechte.m) { e.listenUebersprungen++; }
       else {
         antwort.n.forEach(function (x) {
           if (!Array.isArray(x)) return;
           var art = x[0] === 'gruppe' ? 'gruppe' : 'mitarbeiter';
           var id = kennung(x[1]);
+          if (!rechte.s && !(art === 'mitarbeiter' && NEU_ID.test(id))) { e.listenUebersprungen++; return; }
           id = (art === 'gruppe' ? gruppenNeu[id] : maNeu[id]) || bekannt(id);
           var ziel = art === 'gruppe' ? M.gruppeVon(projekt, id) : M.mitarbeiterVon(projekt, id);
           if (!ziel) { e.listenUebersprungen++; return; }
@@ -9541,6 +9546,8 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
           for (var i = 0; i < tIds.length && i < zellen.length; i++) {
             var wert = zeichenZuWert(zellen[i]);
             if (wert === 'nein' || !tuerVon(tIds[i])) continue;
+            /* Was schon so im Plan steht (eine frühere Rückmeldung), zählt nicht noch einmal */
+            if (vorhanden && M.getBerechtigung(projekt, tIds[i], sp.id) === wert) continue;
             /* wie bei den Berechtigungen: gleichschließende Türen ziehen mit */
             if (M.berechtigungSetzenVerbund) M.berechtigungSetzenVerbund(projekt, tIds[i], sp.id, wert);
             else M.setBerechtigung(projekt, tIds[i], sp.id, wert);
@@ -9548,6 +9555,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
           }
           if (!vorhanden) e.spaltenNeu++;
           e.uebernommen += gesetzt;
+          if (vorhanden && !gesetzt) return;   /* nichts Neues in dieser Spalte */
           e.aenderungen.push({ spalte: true, art: art, name: ziel.name, zellen: gesetzt, vorhanden: vorhanden });
         });
       }
@@ -10912,7 +10920,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.6.0';
+  var FASSUNG = '1.6.1';
 
   /* =========================================================================
    * DOM-Hilfsmittel
@@ -15802,10 +15810,10 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
   function rechteText(r) {
     if (!r) return '';
     var teile = [];
-    if (r.m) teile.push('Mitarbeiter');
+    if (r.m) teile.push('neue Mitarbeiter anlegen');
     if (r.g) teile.push('Gruppen');
     if (r.s) teile.push('neue Spalten');
-    return teile.length ? 'Kunde darf: ' + teile.join(', ') : 'nur Berechtigungen';
+    return teile.length ? 'Kunde darf Kreuze setzen und ' + teile.join(', ') : 'Kunde darf nur Kreuze setzen';
   }
 
   function freigabeDialog(neuZeichnen) {
@@ -15814,7 +15822,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     var gewaehlt = {};
     p.schliessungen.forEach(function (s) { gewaehlt[s.id] = false; });
     var einstellungenFreigabe = { nurLeereFelder: false, vorgabenSchuetzen: true, hinweis: '', frist: '',
-                                  mitarbeiter: true, gruppen: true, spalten: false };
+                                  mitarbeiter: true, gruppen: false, spalten: false };
     var online = abgleichBereit();
 
     var auswahlBereich = el('div', { class: 'chips', style: { marginBottom: '10px' } });
@@ -15887,9 +15895,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
         firma: eins.firma || '',
         mail: eins.firmaEmail || '',
         rechte: nurVorlegen ? { m: 0, g: 0, s: 0 }
-                            : { m: einstellungenFreigabe.mitarbeiter ? 1 : 0,
-                                g: einstellungenFreigabe.gruppen ? 1 : 0,
-                                s: einstellungenFreigabe.spalten ? 1 : 0 },
+                            : { m: einstellungenFreigabe.mitarbeiter ? 1 : 0, g: 0, s: 0 },
         medienArten: M.identmedienAuswahl(p, eins.eigeneSysteme || [])
       });
     }
@@ -16241,14 +16247,12 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
         'Gesperrte (–) und befristete (T) Vorgaben nicht freigeben', function () { vorschauAktualisieren(); }),
       el('p', { class: 'zart', style: { marginLeft: '64px', marginTop: '-6px' },
         text: 'Ihre ausdrücklichen Vorgaben bleiben für den Kunden gesperrt - ein Tipp machte sonst aus „–“ ein „X“. Vorgeplante Reserven (O) bleiben bearbeitbar.' }),
-      el('h3', { text: 'Was darf der Kunde außerdem?' }),
+      el('h3', { text: 'Darf der Kunde neue Mitarbeiter anlegen?' }),
       el('p', { class: 'zart', style: { marginTop: '-6px' },
-        text: 'Das legen Sie je Link fest. Was der Kunde ändert, kommt mit der Rückmeldung zurück und wird erst nach Ihrer Prüfung übernommen.' }),
-      A.schalterFeld(einstellungenFreigabe, 'mitarbeiter', 'Mitarbeiter pflegen (Namen, Gruppenzuordnung, Medien)', function () { vorschauAktualisieren(); }),
-      A.schalterFeld(einstellungenFreigabe, 'gruppen', 'Gruppen anlegen und umbenennen', function () { vorschauAktualisieren(); }),
-      A.schalterFeld(einstellungenFreigabe, 'spalten', 'Neue Spalten für Gruppen oder Mitarbeiter aufnehmen', function () { vorschauAktualisieren(); }),
+        text: 'Mehr kann der Kunde nicht ändern: Kreuze in den oben gewählten Spalten setzen und, wenn Sie es erlauben, neue Mitarbeiter anlegen. Vorhandene Mitarbeiter, Gruppen und Spalten sieht er nur. Alles kommt mit der Rückmeldung zurück und wird erst nach Ihrer Prüfung übernommen.' }),
+      A.schalterFeld(einstellungenFreigabe, 'mitarbeiter', 'Neue Mitarbeiter anlegen', function () { vorschauAktualisieren(); }),
       el('p', { class: 'zart', style: { marginLeft: '64px', marginTop: '-6px' },
-        text: 'Neue Spalten des Kunden sind für ihn vollständig bearbeitbar. Welche vorhandenen Spalten er bearbeiten darf, bestimmen Sie oben.' }),
+        text: 'Jeder neue Mitarbeiter bekommt eine eigene Spalte, in der der Kunde seine Türen ankreuzt, und eine Stückzahl Schlüssel.' }),
       el('div', { class: 'raster', style: { marginTop: '12px' } }, [
         A.textFeld(einstellungenFreigabe, 'hinweis', 'Hinweis für den Kunden',
           { platzhalter: 'z. B. Bitte nur die Reinigungszeiten eintragen', fluechtig: true }),
@@ -16257,8 +16261,8 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
       vorschau,
       el('div', { class: 'knopfleiste' }, [
         el('button', { class: 'haupt', text: 'Freigabe-Link erzeugen', onclick: function () {
-          if (!anzahlGewaehlt() && !einstellungenFreigabe.mitarbeiter && !einstellungenFreigabe.gruppen && !einstellungenFreigabe.spalten) {
-            A.toast('Bitte mindestens eine Spalte freigeben oder ein Recht einräumen.', 'fehler'); return;
+          if (!anzahlGewaehlt() && !einstellungenFreigabe.mitarbeiter) {
+            A.toast('Bitte mindestens eine Spalte freigeben oder das Anlegen von Mitarbeitern erlauben.', 'fehler'); return;
           }
           linkErzeugen();
         } }),

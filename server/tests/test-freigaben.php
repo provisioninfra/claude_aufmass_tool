@@ -725,5 +725,24 @@ pruefe(!is_wp_error($vor) && abs(strtotime($vor['gueltigBis']) - (time() + 30 * 
 $vor2 = Aufmass_Freigaben::vorlegen($ff['code'], freigabedaten(), $weber);
 pruefe(!is_wp_error($vor2) && strtotime($vor2['gueltigBis']) === $fristBis, 'ein länger gültiger Link wird durch die Vorlage nicht gekürzt', fehlertext($vor2));
 
+echo "\n== Recht „Mitarbeiter anlegen“: Spalten nur für neue Mitarbeiter ==\n";
+$_SERVER['REMOTE_ADDR'] = '10.0.9.9';   /* eigene Herkunft: die Drossel oben zählt andere Versuche */
+/* Nur „Mitarbeiter anlegen“ (m), keine Spalten (s): Spalten gibt es nur für
+   die neuen Mitarbeiter dieser Rückmeldung */
+$fm = Aufmass_Freigaben::anlegen('prj-f', freigabedaten(array('r' => array('m' => 1, 'g' => 0, 's' => 0))), '', $weber);
+pruefe(!is_wp_error($fm), 'eine Freigabe nur mit dem Recht „Mitarbeiter anlegen“', fehlertext($fm));
+$neuMa = antwort(array('ma' => array(array('neu-kunde1', 'Anna Berger', array(), array(array('Transponder', 2)))),
+                       'n' => array(array('mitarbeiter', 'neu-kunde1', '101'))));
+$e = Aufmass_Freigaben::antwort_annehmen($fm['code'], $neuMa, 'Frau Kunde', '');
+pruefe(!is_wp_error($e), 'ein neuer Mitarbeiter mit eigener Spalte wird angenommen', fehlertext($e));
+$e = Aufmass_Freigaben::antwort_annehmen($fm['code'], antwort(array('n' => array(array('mitarbeiter', 'm2', '111')))), 'Frau Kunde', '');
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_freigegeben', 'eine Spalte für einen vorhandenen Mitarbeiter ist ohne Spaltenrecht abgelehnt', fehlertext($e));
+$e = Aufmass_Freigaben::antwort_annehmen($fm['code'], antwort(array('n' => array(array('gruppe', 'g2', '111')))), 'Frau Kunde', '');
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_freigegeben', 'eine Spalte für eine Gruppe ebenso', fehlertext($e));
+$e = Aufmass_Freigaben::antwort_annehmen($fm['code'], antwort(array('n' => array(array('mitarbeiter', 'neu-geist', '111')))), 'Frau Kunde', '');
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_freigegeben', 'eine Spalte für einen neuen Mitarbeiter, der in der Rückmeldung fehlt, ebenso', fehlertext($e));
+$e = Aufmass_Freigaben::antwort_annehmen($fm['code'], antwort(array('gr' => array(array('neu-g', 'Eindringlinge')))), 'Frau Kunde', '');
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_freigegeben', 'Gruppen anlegen ist ohne Gruppenrecht abgelehnt', fehlertext($e));
+
 echo "\nErgebnis Freigaben: $ok ok, $fehler Fehler\n";
 exit($fehler ? 1 : 0);

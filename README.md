@@ -53,9 +53,8 @@ Es gibt es in zwei Fassungen:
   alle Aufmaße auf allen Geräten, Zuständigkeiten je Aufmaß, Zusammenführen
   bei gleichzeitiger Arbeit; der Pipedrive-Schlüssel liegt dann einmal auf
   dem Server statt auf jedem Gerät
-* **Kundenfreigabe** – der Kunde trägt im Browser Berechtigungen ein und
-  pflegt, soweit je Link erlaubt, Mitarbeiter und Gruppen oder nimmt neue
-  Spalten auf. Er sendet eine Rückmeldung oder gibt den Plan **verbindlich
+* **Kundenfreigabe** – der Kunde setzt im Browser Kreuze und legt, wenn der
+  Link es erlaubt, neue Mitarbeiter an (jeder mit eigener Spalte). Er sendet eine Rückmeldung oder gibt den Plan **verbindlich
   frei**; ein fertiger Plan lässt sich ihm auch nachträglich zur Freigabe
   vorlegen. Nach der Freigabe ist der Link für ihn gesperrt, das Werkzeug
   bleibt änderbar und zeigt den Vermerk. Mit gemeinsamer Ablage ist das ein
@@ -285,11 +284,12 @@ Unter *Schließplan → Kundenfreigabe* entsteht ein Link, den der Kunde im
 Browser öffnet. Er sieht den vollständigen Plan samt Mitarbeitern und
 Gruppen, kann aber nur die Felder anklicken, die zuvor freigegeben wurden –
 alle übrigen sind schraffiert und gesperrt. Freigeben lässt sich spaltenweise,
-wahlweise beschränkt auf noch leere Felder. **Je Link wird außerdem
-festgelegt, was der Kunde sonst darf**: Mitarbeiter pflegen (Namen,
-Gruppenzuordnung, Medien), Gruppen anlegen und umbenennen, Gruppen oder
-Mitarbeiter als neue Spalten aufnehmen. Hinweis und Rückmeldefrist werden
-mitgegeben.
+wahlweise beschränkt auf noch leere Felder. Ein Tippen setzt ein Kreuz, ein
+zweites nimmt es weg. **Je Link wird außerdem festgelegt, ob der Kunde neue
+Mitarbeiter anlegen darf**: Name und Anzahl Schlüssel, danach steht die
+Person als eigene Spalte im Plan und der Kunde kreuzt ihre Türen an.
+Vorhandene Mitarbeiter und Gruppen sieht er nur. Hinweis und Rückmeldefrist
+werden mitgegeben.
 
 Der Kunde hat zwei Knöpfe: **„Rückmeldung senden“** und **„Rückmeldung
 senden und Plan freigeben“**. Die Freigabe ist verbindlich – sie schließt die

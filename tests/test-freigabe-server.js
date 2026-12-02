@@ -121,7 +121,7 @@ function mails() {
     const eintraege = await seite.$$eval('.dialog .freigabe-eintrag', n => n.map(x => x.textContent));
     p(eintraege.length === 1 && /Offen/.test(eintraege[0]) && /M\. Weber/.test(eintraege[0]),
       'die Liste der Freigabe-Links zeigt den neuen Link als offen', eintraege.join(' | ').slice(0, 120));
-    p(/Kunde darf: Mitarbeiter, Gruppen/.test(eintraege[0]), 'und nennt, was der Kunde darf', eintraege[0].slice(0, 160));
+    p(/Kunde darf Kreuze setzen und neue Mitarbeiter anlegen/.test(eintraege[0]), 'und nennt, was der Kunde darf', eintraege[0].slice(0, 160));
     await seite.click('.dialog .fuss button:has-text("Schließen")');
 
     console.log('\n== Kunde: Kurzlink öffnen, ohne Anmeldung ==');
@@ -137,8 +137,8 @@ function mails() {
     p(/Müller/.test(kopf), 'Kunde und Objekt werden angezeigt', kopf.trim().slice(0, 60));
     p(/Reinigungszeiten/.test(await kunde.textContent('.meldung.info')), 'der mitgegebene Hinweis erscheint');
     p(/Rückmeldung senden/.test(await kunde.textContent('.meldung.info')), 'die Anleitung nennt den Knopf „Rückmeldung senden“');
-    p(/Mitarbeiter eintragen/.test(await kunde.textContent('.meldung.info')) && !/neue Spalte/.test(await kunde.textContent('.meldung.info')),
-      'und sagt, was der Kunde außerdem darf - und was nicht');
+    p(/Neue Mitarbeiter/.test(await kunde.textContent('.meldung.info')) && !/Gruppe/.test(await kunde.textContent('.meldung.info')),
+      'und sagt, was der Kunde außerdem darf: neue Mitarbeiter anlegen, keine Gruppen');
     const freieZellen = await kunde.$$eval('td.zelle.frei', n => n.length);
     /* Gesperrte (–) und befristete (T) Vorgaben bleiben in freigegebenen Spalten gesperrt - die Maske sagt, wie viele */
     const oeffentlich = await (await fetch(BASIS + '/wp-json/aufmass/v1/freigaben/' + code, { headers: { 'X-Aufmass-Abgleich': '1' } })).json();
@@ -157,25 +157,26 @@ function mails() {
       kundeAnfragen.filter(a => /\/wp-json\//.test(a.url)).map(a => a.url).join(', '));
     p(/gültig bis/.test(await kunde.textContent('.fr-inhalt')), 'die Gültigkeit wird genannt');
 
-    /* Drei leere freie Felder setzen: X, Z, X */
+    /* Drei leere freie Felder ankreuzen; ein viertes an und wieder aus */
     const leer = await kunde.$$eval('td.zelle.frei', ns => ns.map((n, i) => n.textContent.trim() === '' ? i : -1).filter(i => i >= 0));
     const freie = await kunde.$$('td.zelle.frei');
     await freie[leer[0]].click(); await warte(80);
-    await freie[leer[1]].click(); await warte(80); await freie[leer[1]].click(); await warte(80);
+    await freie[leer[1]].click(); await warte(80);
+    await freie[leer[3]].click(); await warte(80); await freie[leer[3]].click(); await warte(80);
     await freie[leer[2]].click(); await warte(120);
-    p(await kunde.$('#fr-gruppe-neu') !== null && await kunde.$('#fr-ma-neu') !== null, 'Gruppen und Mitarbeiter lassen sich pflegen');
-    p((await kunde.$$('#fr-listen button:has-text("Als Spalte aufnehmen")')).length === 0, 'neue Spalten darf dieser Link nicht aufnehmen');
+    p((await freie[leer[3]].textContent()).trim() === '', 'zweimal tippen nimmt das Kreuz wieder weg');
+    p(await kunde.$('#fr-gruppe-neu') === null && await kunde.$('#fr-ma-neu') !== null, 'nur Mitarbeiter lassen sich anlegen, keine Gruppen');
+    p((await kunde.$$('button:has-text("Als Spalte aufnehmen")')).length === 0, 'vorhandene Personen nimmt der Kunde nicht als Spalte auf');
     await kunde.click('#fr-ma-neu');
-    await warte(150);
-    const neueKarte = (await kunde.$$('#fr-mitarbeiter .fr-ma')).pop();
-    await neueKarte.$eval('input.name', n => n.focus()); await kunde.keyboard.type('Frau Kundenseitig');
-    await neueKarte.$eval('.chip', c => c.click());
-    await neueKarte.$eval('button:has-text("+ Medium eintragen")', b => b.click());
-    await warte(120);
-    await neueKarte.$eval('input.anzahl', n => { n.focus(); n.select(); }); await kunde.keyboard.type('2');
-    await warte(120);
-    p(/3 Änderungen/.test(await kunde.textContent('#fr-zaehler')) && /Mitarbeiterliste geändert/.test(await kunde.textContent('#fr-zaehler')),
-      'drei Felder und die Mitarbeiterliste gelten als geändert', (await kunde.textContent('#fr-zaehler')).trim());
+    await kunde.waitForSelector('#fr-ma-name');
+    await kunde.fill('#fr-ma-name', 'Frau Kundenseitig');
+    await kunde.fill('#fr-ma-anzahl', '2');
+    await kunde.click('#fr-ma-ok');
+    await warte(250);
+    const ihreZellen = await kunde.$$('td.zelle.neu.frei');
+    await ihreZellen[0].click(); await warte(120);
+    p(/4 Änderungen/.test(await kunde.textContent('#fr-zaehler')) && /1 neuer Mitarbeiter/.test(await kunde.textContent('#fr-zaehler')),
+      'drei Felder, ein Kreuz der neuen Person und der neue Mitarbeiter werden gezählt', (await kunde.textContent('#fr-zaehler')).trim());
 
     /* Der Kurzlink im Browser des Werkzeugs: dort läuft der Service Worker. Liegt das
        Werkzeug im Wurzelverzeichnis (wie hier), liegt /f/ in seinem Geltungsbereich -
@@ -192,7 +193,7 @@ function mails() {
     console.log('\n== Kunde: Übertragen ==');
     await kunde.click('#fr-uebertragen');
     await kunde.waitForSelector('#fr-senden');
-    p(/3 Berechtigungen, Mitarbeiterliste/.test(await kunde.textContent('.dialog .meldung')),
+    p(/4 Berechtigungen, 1 neuer Mitarbeiter/.test(await kunde.textContent('.dialog .meldung')),
       'die Zusammenfassung vor dem Senden stimmt', (await kunde.textContent('.dialog .meldung')).trim());
     await kunde.click('#fr-senden');
     await warte(300);
@@ -206,7 +207,7 @@ function mails() {
     await kunde.waitForSelector('#fr-fertig', { timeout: 8000 });
     const fertig = await kunde.textContent('#fr-fertig');
     p(/Vielen Dank, Frau Kundig/.test(fertig), 'die Bestätigung nennt den Namen', fertig.trim().slice(0, 80));
-    p(/3 Berechtigungen und 1 Liste/.test(fertig), 'und zählt, was übertragen wurde');
+    p(/4 Berechtigungen und 1 neuer Mitarbeiter/.test(fertig), 'und zählt, was übertragen wurde', fertig.trim().slice(0, 160));
     p(/Provision Infra GmbH prüft/.test(fertig), 'und sagt, dass erst geprüft wird');
 
     const post = mails();
@@ -220,8 +221,8 @@ function mails() {
     await kunde.reload({ waitUntil: 'load' });
     await kunde.waitForSelector('table.matrix', { timeout: 10000 });
     p(/bereits übertragen/.test(await kunde.textContent('#fr-stand')), 'nach dem Neuladen steht da: bereits übertragen');
-    p((await kunde.$$eval('td.zelle.geaendert', n => n.length)) === 3, 'die drei geänderten Felder sind wieder eingetragen');
-    const namen = await kunde.$$eval('.fr-ma input.name', ns => ns.map(n => n.value));
+    p((await kunde.$$eval('td.zelle.geaendert', n => n.length)) === 4, 'die drei geänderten Felder und das Kreuz der neuen Person sind wieder eingetragen');
+    const namen = await kunde.$$eval('#fr-mitarbeiter .fr-ma-zeile .name', ns => ns.map(n => n.textContent));
     p(namen.indexOf('Frau Kundenseitig') !== -1, 'und der eingetragene Mitarbeiter auch', namen.join(', '));
 
     console.log('\n== Werkzeug: die Rückmeldung kommt an, wird geprüft und übernommen ==');
@@ -231,7 +232,7 @@ function mails() {
     const antworten = await seite.evaluate(() => window.Abgleich.zustand().antworten);
     p(antworten.length === 1 && antworten[0].code === code && antworten[0].antwortName === 'Frau Kundig',
       'der Abgleich bringt die Rückmeldung mit', JSON.stringify(antworten.map(a => [a.code, a.antwortName])));
-    p(antworten.length === 1 && antworten[0].antwortAnzahl === 3 && antworten[0].antwortListen === 1, 'mit den richtigen Zahlen');
+    p(antworten.length === 1 && antworten[0].antwortAnzahl === 3 && antworten[0].antwortListen === 2, 'mit den richtigen Zahlen (3 Felder; Mitarbeiterliste und ihre Spalte)', JSON.stringify(antworten.map(a => [a.antwortAnzahl, a.antwortListen])));
     const vorherServer = await seite.evaluate(() => Object.keys(window.AppKern.Zustand.projekt.matrix).length);
     p(vorherServer === vorherZellen, 'am Aufmaß hat sich noch nichts geändert (erst nach Bestätigung)');
     /* Noch OHNE Neuaufbau der Ansicht: Kopfzeile und Hinweis ziehen von selbst mit */
@@ -256,12 +257,14 @@ function mails() {
     const nachher = await seite.evaluate(() => ({
       zellen: Object.keys(window.AppKern.Zustand.projekt.matrix).length,
       antworten: window.Abgleich.zustand().antworten.length,
-      personen: window.AppKern.Zustand.projekt.mitarbeiter.some(m => m.name === 'Frau Kundenseitig' && m.gruppen.length === 1 && m.medien[0] && m.medien[0].anzahl === 2),
+      personen: window.AppKern.Zustand.projekt.mitarbeiter.some(m => m.name === 'Frau Kundenseitig' && m.medien[0] && m.medien[0].anzahl === 2),
+      spalte: (() => { const p2 = window.AppKern.Zustand.projekt; const m = p2.mitarbeiter.find(x => x.name === 'Frau Kundenseitig'); const s = m && p2.schliessungen.find(x => x.art === 'mitarbeiter' && x.mitarbeiterId === m.id); return s ? p2.tueren.filter(t => window.Model.getBerechtigung(p2, t.id, s.id) === 'ja').length : -1; })(),
       verlauf: window.Verlauf.naechsteBeschreibung(),
       ungesichert: window.AppKern.Zustand.ungesichert
     }));
-    p(nachher.zellen === vorherZellen + 3, 'drei Berechtigungen stehen jetzt im geöffneten Aufmaß', vorherZellen + ' -> ' + nachher.zellen);
-    p(nachher.personen, 'der neue Mitarbeiter steht mit Gruppe und Medien in der Mitarbeiterliste');
+    p(nachher.zellen >= vorherZellen + 4, 'die drei Felder und das Kreuz der neuen Person stehen jetzt im geöffneten Aufmaß', vorherZellen + ' -> ' + nachher.zellen);
+    p(nachher.personen, 'der neue Mitarbeiter steht mit seiner Anzahl Schlüssel in der Mitarbeiterliste');
+    p(nachher.spalte >= 1, 'und hat seine eigene Spalte mit dem Kreuz des Kunden', String(nachher.spalte));
     p(nachher.antworten === 0, 'die Rückmeldung ist erledigt');
     p(nachher.verlauf === 'Kundenrückmeldung übernommen', 'der Schritt lässt sich zurücknehmen', nachher.verlauf);
     await warte(3500);
@@ -272,7 +275,7 @@ function mails() {
       'der Server weiß: übernommen von M. Weber', JSON.stringify([liste.freigaben[0].status, liste.freigaben[0].uebernommenVon]));
     const amServer = await (await fetch(BASIS + '/wp-json/aufmass/v1/projekte/' + projekt.id,
       { headers: { 'X-Aufmass-Abgleich': '1', Cookie: kekse } })).json();
-    p(Object.keys(amServer.daten.matrix).length === vorherZellen + 3, 'und das geänderte Aufmaß liegt wieder auf dem Server',
+    p(Object.keys(amServer.daten.matrix).length >= vorherZellen + 4, 'und das geänderte Aufmaß liegt wieder auf dem Server',
       String(Object.keys(amServer.daten.matrix).length));
     p(amServer.daten.mitarbeiter.some(m => m.name === 'Frau Kundenseitig'), 'samt dem neuen Mitarbeiter');
     const chipDanach = await seite.textContent('.abgleich-status');
@@ -284,8 +287,8 @@ function mails() {
     await kunde.reload({ waitUntil: 'load' });
     await kunde.waitForSelector('table.matrix', { timeout: 10000 });
     p(/bereits übernommen/.test(await kunde.textContent('#fr-stand')), 'der Kunde sieht: bereits übernommen');
-    const leer2 = await kunde.$$eval('td.zelle.frei', ns => ns.map((n, i) => n.textContent.trim() === '' ? i : -1).filter(i => i >= 0));
-    const freie2 = await kunde.$$('td.zelle.frei');
+    const leer2 = await kunde.$$eval('td.zelle.frei:not(.neu)', ns => ns.map((n, i) => n.textContent.trim() === '' ? i : -1).filter(i => i >= 0));
+    const freie2 = await kunde.$$('td.zelle.frei:not(.neu)');
     await freie2[leer2[0]].click(); await warte(120);
     await kunde.click('#fr-uebertragen');
     await kunde.waitForSelector('#fr-senden');
@@ -338,7 +341,7 @@ function mails() {
       zellen: Object.keys(window.AppKern.Zustand.projekt.matrix).length
     }));
     p(nachVerwerfen.antworten === 0, 'die Rückmeldung ist weg', String(nachVerwerfen.antworten));
-    p(nachVerwerfen.zellen === vorherZellen + 3, 'ohne das Aufmaß zu ändern');
+    p(nachVerwerfen.zellen === nachher.zellen, 'ohne das Aufmaß zu ändern', nachVerwerfen.zellen + ' / ' + nachher.zellen);
     const liste2 = await (await fetch(BASIS + '/wp-json/aufmass/v1/freigaben?projekt=' + projekt.id,
       { headers: { 'X-Aufmass-Abgleich': '1', Cookie: kekse } })).json();
     p(liste2.freigaben[0].status === 'verworfen', 'der Server weiß: verworfen', liste2.freigaben[0].status);

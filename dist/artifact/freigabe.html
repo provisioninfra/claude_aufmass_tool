@@ -5,7 +5,7 @@
 <!-- Diese Seite darf nur eigene Dateien laden und nur mit der eigenen
      Website sprechen. Das eingebettete Skript steht über seinen Prüfwert
      in der Richtlinie (tools/csp.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-w7E8lUXbUNmSm3Fl6C2gEB+PCHHO9K0hIIpo+E1Ofsw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-rXEIITB8CztU3mQxrf61eNRb4ulNMt8ltYb0/0mrreg='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1637">
@@ -137,6 +137,29 @@
     .fr-fuss button { flex: 1 1 auto; }
     .fr-inhalt { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
   }
+  /* Einfache Kundenansicht: Schritte, Leiste, neue Personen */
+  .fr-schritte { margin: 0; padding-left: 20px; }
+  .fr-schritte li { margin: 3px 0; line-height: 1.45; }
+  .fr-leiste { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 10px; }
+  .fr-leiste .haupt { min-height: var(--tap-gross, 52px); font-size: 16px; padding: 0 20px; }
+  .fr-leiste .fr-suche { flex: 1 1 220px; max-width: 360px; min-height: 44px; }
+  .fr-block-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+  .fr-ma-zeile { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-top: 8px;
+                 border: 1px solid var(--gruen); border-radius: var(--radius-klein); background: var(--flaeche); }
+  .fr-ma-zeile .fuellen { flex: 1 1 200px; min-width: 0; }
+  .fr-ma-zeile .name { font-weight: 700; font-size: 15px; }
+  .fr-ma-zeile .zart { font-size: 13px; }
+  .fr-bestand { margin-top: 18px; }
+  .fr-bestand > summary { cursor: pointer; padding: 6px 0; font-size: 15px; }
+  .fr-feld-reihe { display: flex; gap: 12px; flex-wrap: wrap; }
+  .fr-feld-reihe > div { flex: 1 1 140px; }
+  .fr-feld-reihe input, .fr-feld-reihe select { width: 100%; }
+  table.matrix th.spaltenkopf.antippbar { cursor: pointer; }
+  table.matrix th.spaltenkopf.antippbar:hover { background: var(--akzent-flaeche, var(--akzent-bg)); }
+  table.matrix th.spaltenkopf.hervor, table.matrix td.zelle.hervor { animation: fr-hervor .5s ease-in-out 3 alternate; }
+  @keyframes fr-hervor { to { background: var(--gruen); color: #fff; } }
+  /* Die Matrix rollt unter dem Seitenkopf nicht weg, wenn sie ins Bild geholt wird */
+  .matrix-rahmen { scroll-margin-top: 120px; }
   td.tuername .zyl { display: block; font-size: 11.5px; color: var(--text-zart, #8a94a6); font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -283,7 +306,7 @@
   /* Arbeitsstand des Kunden */
   var arbeitsMatrix = [], spalten = 0;
   var mitarbeiter = [], gruppen = [], entfernteMa = [], entfernteGr = [], neueSpalten = [];
-  var FOLGE = ['nein', 'ja', 'zeit'];       /* was der Kunde vergeben darf */
+  var FOLGE = ['nein', 'ja'];       /* was der Kunde vergeben darf: Kreuz an oder aus */
 
   function kopie(x) { return JSON.parse(JSON.stringify(x)); }
   function neueKennung() { return 'neu-' + Math.random().toString(36).slice(2, 10); }
@@ -370,9 +393,11 @@
     if (server.status === 'beantwortet' && server.antwort && server.antwort.fr) return 'gesperrt';
     return 'offen';
   }
+  /* Der Kunde setzt Kreuze und legt - wenn der Link es erlaubt - neue
+     Mitarbeiter an. Gruppen und Spalten für Vorhandenes pflegt der Planer. */
   function rechte() {
     if (zustand() !== 'offen') return { m: 0, g: 0, s: 0 };
-    return daten.r;
+    return { m: daten.r && daten.r.m ? 1 : 0, g: 0, s: 0 };
   }
 
   /* Gleichschließende Türen (Haupttür und Mitläufer): Zeile -> Partnerzeilen.
@@ -486,21 +511,20 @@
     var gueltigeMa = Object.create(null), gueltigeGr = Object.create(null);
     F.mitarbeiterBereinigen(mitarbeiter).forEach(function (m) { if (m[0]) gueltigeMa[m[0]] = true; });
     F.gruppenBereinigen(gruppen).forEach(function (g) { if (g[0]) gueltigeGr[g[0]] = true; });
-    var n = neueSpalten.filter(function (x) { return x.art === 'gruppe' ? gueltigeGr[x.refId] : gueltigeMa[x.refId]; })
+    var n = neueSpalten.filter(function (x) { return x.art === 'mitarbeiter' && /^neu-/.test(x.refId) && gueltigeMa[x.refId]; })
       .map(function (x) { return [x.art, x.refId, x.zellen.join('')]; });
     var r = rechte();
     return F.antwortErstellen(daten, arbeitsMatrix.join(''), {
       ma: mitarbeiterGeaendert() ? mitarbeiter : null, max: r.m ? entfernteMa : [],
-      gr: gruppenGeaendert() ? gruppen : null, grx: r.g ? entfernteGr : [],
-      n: r.s ? n : [], fr: fr || null
+      gr: null, grx: [],
+      n: r.m ? n : [], fr: fr || null
     });
   }
   function zusammenfassung() {
     var n = geaendertAnzahl(), teile = [];
     teile.push(n ? (n === 1 ? '1 Berechtigung' : n + ' Berechtigungen') : 'keine Berechtigungen');
-    if (mitarbeiterGeaendert()) teile.push('Mitarbeiterliste');
-    if (gruppenGeaendert()) teile.push('Gruppen');
-    if (neueSpalten.length) teile.push(neueSpalten.length === 1 ? '1 neue Spalte' : neueSpalten.length + ' neue Spalten');
+    var neu = neueMitarbeiter().length;
+    if (neu) teile.push(neu === 1 ? '1 neuer Mitarbeiter' : neu + ' neue Mitarbeiter');
     return teile;
   }
 
@@ -542,21 +566,15 @@
         'bitte vorher an ' + firma() + '.'
       ].concat(zusatz))));
     } else {
-      var kann = [];
-      if (r.m) kann.push('Mitarbeiter eintragen und ändern');
-      if (r.g) kann.push('Gruppen anlegen');
-      if (r.s) kann.push('Gruppen oder Mitarbeiter als neue Spalte aufnehmen');
-      inhalt.appendChild(el('div', { class: 'meldung info' }, el('div', {}, [
-        el('b', { text: 'So geht es: ' }),
-        'Tippen Sie in der Tabelle auf die Felder, an denen eine Berechtigung bestehen soll. ' +
-        'Ein Tippen setzt ein Kreuz (X), ein weiteres macht daraus eine zeitlich ' +
-        'begrenzte Berechtigung (Z), ein drittes entfernt sie wieder. ',
-        el('br'),
-        'Schraffierte Felder sind nicht zur Bearbeitung freigegeben.',
-        kann.length ? el('span', { text: ' Unter der Tabelle können Sie außerdem ' + kann.join(', ') + '.' }) : null,
-        modus === 'server'
-          ? el('span', { text: ' Zum Schluss unten auf „Rückmeldung senden“ klicken - oder auf „Rückmeldung senden und Plan freigeben“, wenn der Plan damit abgeschlossen sein soll.' })
-          : null
+      var schritte = [
+        ['Kreuze setzen', 'Tippen Sie auf ein Feld: Ein Kreuz (X) heißt, die Person in der Spalte darf diese Tür öffnen. Nochmal tippen nimmt das Kreuz weg. Grau schraffierte Felder sind nicht freigegeben.']
+      ];
+      if (r.m) schritte.push(['Neue Mitarbeiter', 'Mit „+ Mitarbeiter anlegen“ tragen Sie eine Person ein. Sie erscheint als eigene Spalte ganz rechts im Plan; dort kreuzen Sie ihre Türen an.']);
+      schritte.push(['Absenden', modus === 'server'
+        ? 'Zum Schluss unten auf „Rückmeldung senden“ tippen - oder auf „Rückmeldung senden und Plan freigeben“, wenn der Plan damit fertig ist. Ihr Zwischenstand bleibt bis dahin auf diesem Gerät gespeichert.'
+        : 'Zum Schluss unten auf „Rückmeldung erzeugen“ tippen und den Text an ' + firma() + ' schicken.']);
+      inhalt.appendChild(el('div', { class: 'meldung info fr-anleitung' }, el('div', {}, [
+        el('ol', { class: 'fr-schritte' }, schritte.map(function (s) { return el('li', {}, [el('b', { text: s[0] + ': ' }), s[1]]); }))
       ].concat(zusatz))));
 
       if (entwurfWiederhergestellt !== null) {
@@ -590,7 +608,16 @@
       }
     }
 
+    /* Über dem Plan: Mitarbeiter anlegen und Türen suchen */
+    var leiste = el('div', { class: 'fr-leiste' }, [
+      z === 'offen' && r.m ? el('button', { type: 'button', class: 'haupt', id: 'fr-ma-neu', text: '+ Mitarbeiter anlegen', onclick: function () { mitarbeiterDialog(null); } }) : null,
+      daten.t.length > 8 ? el('input', { type: 'search', class: 'fr-suche', id: 'fr-suche', placeholder: 'Tür suchen (Nummer oder Raum)', value: suchText, 'aria-label': 'Türen im Plan suchen',
+        oninput: function (e) { suchText = e.target.value; filtern(); } }) : null
+    ]);
+    if (leiste.children.length) inhalt.appendChild(leiste);
+
     matrixZeichnen(inhalt, z);
+    filtern();
 
     /* Legende */
     var legende = el('div', { class: 'matrix-legende' });
@@ -598,7 +625,8 @@
        (befristet, gesperrt, Reserve), nur wenn es im Plan vorkommt. */
     var vorhanden = Object.create(null);
     String(daten.matrix || '').split('').forEach(function (z) { vorhanden[F.zeichenZuWert(z)] = true; });   /* die Matrix ist eine Zeichenkette, ein Zeichen je Feld */
-    var eintraege = [['X', 'berechtigt'], ['Z', 'berechtigt, zeitlich begrenzt']];
+    var eintraege = [['X', 'berechtigt (darf die Tür öffnen)']];
+    if (vorhanden.zeit) eintraege.push(['Z', 'zeitlich begrenzt (vom Planer vorgegeben)']);
     if (vorhanden.temp) eintraege.push(['T', 'befristet (vom Planer vorgegeben)']);
     if (vorhanden.sperr) eintraege.push(['–', 'ausdrücklich gesperrt']);
     if (vorhanden.plan) eintraege.push(['O', 'vorgeplant: Zylinder vorbereitet, Schlüssel sperrt noch nicht']);
@@ -659,11 +687,16 @@
     var laengster = alle.reduce(function (m, s) { return s.titel.length > m ? s.titel.length : m; }, 0);
     tabelle.style.setProperty('--kopfhoehe', Math.min(220, Math.max(84, laengster * 7.6 + 44)) + 'px');
 
-    var kopf = el('tr', {}, [el('th', { class: 'ecke', text: 'Tür / Spalte' })]);
+    var kopf = el('tr', {}, [el('th', { class: 'ecke', text: 'Tür / Person' })]);
     alle.forEach(function (sp) {
-      var artKurz = sp.art === 'gruppe' ? 'Gruppe' : (sp.art === 'mitarbeiter' ? 'Mitarb.' : '');
-      kopf.appendChild(el('th', { class: 'spaltenkopf' + (sp.neu ? ' neu' : ''),
-        title: sp.titel + (sp.s && sp.s[3] ? ' – ' + sp.s[3] : '') + (sp.neu ? ' (neue Spalte)' : '') }, [
+      var artKurz = sp.art === 'gruppe' ? 'Gruppe' : (sp.art === 'mitarbeiter' ? 'Person' : '');
+      var neuMa = sp.neu && sp.neu.art === 'mitarbeiter' ? mitarbeiterVon(sp.neu.refId) : null;
+      var antippbar = neuMa && z === 'offen';
+      kopf.appendChild(el('th', { class: 'spaltenkopf' + (sp.neu ? ' neu' : '') + (antippbar ? ' antippbar' : ''), 'data-ma': sp.neu ? sp.neu.refId : null,
+        tabindex: antippbar ? '0' : null, role: antippbar ? 'button' : null,
+        title: sp.titel + (sp.s && sp.s[3] ? ' – ' + sp.s[3] : '') + (sp.neu ? ' (neu angelegt' + (antippbar ? ' · antippen zum Ändern)' : ')') : ''),
+        onclick: antippbar ? function () { mitarbeiterDialog(neuMa); } : null,
+        onkeydown: antippbar ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); mitarbeiterDialog(neuMa); } } : null }, [
         el('span', { class: 'dreh', text: sp.titel || '–' }),
         (artKurz || sp.neu) ? el('span', { class: 'art', text: sp.neu ? 'neu' : artKurz }) : null
       ]));
@@ -679,7 +712,7 @@
         koerper.appendChild(el('tr', { class: 'gruppenzeile' },
           el('td', { colspan: alle.length + 1 }, el('span', { class: 'gruppen-titel', text: t[3] }))));
       }
-      var tr = el('tr');
+      var tr = el('tr', { 'data-suche': [t[1], t[2], t[3]].join(' ').toLowerCase() });
       var partner = partnerZeilen[zeile] || [];
       tr.appendChild(el('td', { class: 'tuername' }, [
         el('span', { class: 'nr', text: t[1] || '—' }),
@@ -707,7 +740,7 @@
                nicht neu vergeben, aber wieder herstellen: Sie bleiben im Kreis,
                statt beim ersten Antippen für immer zu verschwinden. */
             var ursprung = F.zeichenZuWert(daten.matrix[i]);
-            var folge = FOLGE.indexOf(ursprung) === -1 ? ['ja', 'zeit', 'nein', ursprung] : FOLGE;   /* O -> X -> Z -> leer -> O */
+            var folge = FOLGE.indexOf(ursprung) === -1 ? ['ja', 'nein', ursprung] : FOLGE;   /* O -> X -> leer -> O */
             var pos = folge.indexOf(jetzt);
             var naechst = folge[(pos === -1 ? 0 : pos + 1) % folge.length];
             arbeitsMatrix[i] = F.wertZuZeichen(naechst);
@@ -726,10 +759,13 @@
       });
       neueSpalten.forEach(function (n, ni) {
         var frei = z === 'offen';
-        var zelle = el('td', { class: 'zelle', title: (t[1] || t[2]) + ' / neue Spalte' });
+        var neuMa = n.art === 'mitarbeiter' ? mitarbeiterVon(n.refId) : null;
+        var zelle = el('td', { class: 'zelle', 'data-ma': n.refId, tabindex: frei ? '0' : null, role: frei ? 'button' : null,
+          title: (t[1] || t[2]) + ' / ' + (neuMa ? neuMa[1] : 'neue Spalte') });
         zelleNeuZeichnen(zelle, n, zeile, frei);
         zellenKnoten['neu' + ni + '|' + zeile] = zelle;
         if (frei) {
+          zelle.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zelle.click(); } });
           zelle.addEventListener('click', function () {
             var jetzt = F.zeichenZuWert(n.zellen[zeile]);
             var pos = FOLGE.indexOf(jetzt);
@@ -742,6 +778,7 @@
               if (k) zelleNeuZeichnen(k, n, pz, true);
             });
             zaehlerAktualisieren();
+            listenZahlenAktualisieren();
           });
         }
         tr.appendChild(zelle);
@@ -787,235 +824,208 @@
     zelle.className = klassen.join(' ');
   }
 
-  /* --- Mitarbeiter und Gruppen ------------------------------------------- */
+  /* --- Mitarbeiter ---------------------------------------------------------
+     Der Kunde legt nur neue Mitarbeiter an. Jeder neue Mitarbeiter bekommt
+     sofort eine eigene Spalte ganz rechts im Plan; dort kreuzt der Kunde
+     seine Türen an. Vorhandene Mitarbeiter und Gruppen sieht er nur. */
+  function istNeuerMa(m) { return /^neu-/.test(String(m[0])); }
+  function neueMitarbeiter() { return mitarbeiter.filter(istNeuerMa); }
+  function spalteVon(id) { return neueSpalten.filter(function (n) { return n.art === 'mitarbeiter' && n.refId === id; })[0] || null; }
+  function kreuzeVon(id) {
+    var sp = spalteVon(id);
+    return sp ? sp.zellen.filter(function (z) { return z !== '0'; }).length : 0;
+  }
+  function stueckVon(m) {
+    return (m[3] || []).reduce(function (s, x) { return s + (parseInt(x[1], 10) || 0); }, 0) || 1;
+  }
+
   function listenKarte(z, r) {
     var karte = el('div', { class: 'karte fr-listen', id: 'fr-listen' });
-    karte.appendChild(el('h2', { style: { marginTop: '0' }, text: 'Mitarbeiter und Gruppen' }));
-    karte.appendChild(el('p', { class: 'hinweis', text:
-      'Spalten im Plan sind Gruppen (alle Mitglieder berechtigt) oder einzelne Mitarbeiter. Jeder Mitarbeiter ' +
-      'erhält die bei ihm eingetragenen Medien - steht er einzeln und in einer Gruppe, trotzdem nur einmal.' +
-      (r.m || r.g || r.s ? '' : ' Diese Listen sind hier nur zur Ansicht.') }));
-    karte.appendChild(gruppenBlock(r));
-    karte.appendChild(mitarbeiterBlock(r));
+    if (z === 'offen' && r.m) {
+      var neu = neueMitarbeiter();
+      karte.appendChild(el('div', { class: 'kopfzeile fr-block-kopf' }, [
+        el('h2', { style: { margin: '0' }, text: 'Neue Mitarbeiter' + (neu.length ? ' (' + neu.length + ')' : '') }),
+        el('button', { class: 'klein', type: 'button', text: '+ Mitarbeiter anlegen', onclick: function () { mitarbeiterDialog(null); } })
+      ]));
+      var block = el('div', { class: 'fr-block', id: 'fr-mitarbeiter' });
+      if (!neu.length) {
+        block.appendChild(el('div', { class: 'fr-leer', text: 'Noch keine neuen Mitarbeiter. Mit „+ Mitarbeiter anlegen“ tragen Sie jemanden ein; er erscheint dann als eigene Spalte im Plan.' }));
+      }
+      neu.forEach(function (m) {
+        var kreuze = kreuzeVon(m[0]);
+        block.appendChild(el('div', { class: 'fr-ma-zeile', 'data-ma': m[0] }, [
+          el('div', { class: 'fuellen' }, [
+            el('div', { class: 'name', text: m[1] || '(ohne Namen)' }),
+            el('div', { class: 'zart', text: medienText(m[3]) + ' · ' + (kreuze ? (kreuze === 1 ? '1 Tür angekreuzt' : kreuze + ' Türen angekreuzt') : 'noch keine Tür angekreuzt') })
+          ]),
+          el('button', { class: 'klein', type: 'button', text: 'Im Plan zeigen', onclick: function () { spalteZeigen(m[0]); } }),
+          el('button', { class: 'klein', type: 'button', text: 'Ändern', onclick: function () { mitarbeiterDialog(m); } })
+        ]));
+      });
+      karte.appendChild(block);
+    }
+    karte.appendChild(bestandKarte(z, r));
     return karte;
+  }
+
+  /* Vorhandene Personen und Gruppen: nur zur Ansicht, eingeklappt */
+  function bestandKarte(z, r) {
+    var vorhanden = mitarbeiter.filter(function (m) { return !istNeuerMa(m); });
+    var huelle = el('details', { class: 'fr-bestand', id: 'fr-bestand' });
+    huelle.appendChild(el('summary', {}, [
+      el('b', { text: 'Personen und Gruppen im Plan' }),
+      el('span', { class: 'zart', text: '  ' + vorhanden.length + (vorhanden.length === 1 ? ' Mitarbeiter' : ' Mitarbeiter') + ', ' +
+        gruppen.length + (gruppen.length === 1 ? ' Gruppe' : ' Gruppen') + ' · nur zur Ansicht' })
+    ]));
+    huelle.appendChild(el('p', { class: 'hinweis', text: 'Diese Einträge hat ' + firma() + ' angelegt. Änderungen daran besprechen Sie bitte mit ' + firma() + '.' +
+      (z === 'offen' && r.m ? ' Neue Personen legen Sie oben mit „+ Mitarbeiter anlegen“ an.' : '') }));
+    if (vorhanden.length) {
+      var tab = el('table', { class: 'fr-tabelle' });
+      tab.appendChild(el('thead', {}, el('tr', {}, [el('th', { text: 'Name' }), el('th', { text: 'Gruppen' }), el('th', { text: 'Medien' }), el('th', { text: 'Berechtigt über' })])));
+      var tb = el('tbody');
+      vorhanden.forEach(function (m) {
+        tb.appendChild(el('tr', {}, [
+          el('td', { text: m[1] || '(ohne Namen)' }),
+          el('td', { text: m[2].map(function (gid) { var g = gruppeVon(gid); return g ? g[1] : ''; }).filter(Boolean).join(', ') || '–' }),
+          el('td', { text: medienText(m[3]) }),
+          el('td', { class: 'zart', text: spaltenVon(m).join(', ') || '–' })
+        ]));
+      });
+      tab.appendChild(tb);
+      huelle.appendChild(el('div', { class: 'tabelle-rahmen' }, tab));
+    } else {
+      huelle.appendChild(el('div', { class: 'fr-leer', text: 'Keine Mitarbeiter eingetragen.' }));
+    }
+    if (gruppen.length) {
+      huelle.appendChild(el('div', { class: 'zart', style: { marginTop: '10px', fontSize: '13.5px' }, text: 'Gruppen: ' + gruppen.map(function (g) {
+        var n = mitgliederVon(g[0]).length;
+        return (g[1] || '(ohne Namen)') + ' (' + n + ')';
+      }).join(', ') }));
+    }
+    return huelle;
   }
 
   /* Nur die Listen neu aufbauen - die Matrix bleibt stehen (Bildlauf) */
   function listenNeuZeichnen() {
     var alt = document.getElementById('fr-listen');
     if (!alt) return;
+    var offen = document.getElementById('fr-bestand') && document.getElementById('fr-bestand').open;
     var neu = listenKarte(zustand(), rechte());
     alt.parentNode.replaceChild(neu, alt);
+    if (offen && document.getElementById('fr-bestand')) document.getElementById('fr-bestand').open = true;
     zaehlerAktualisieren();
   }
 
-  function gruppenBlock(r) {
-    var block = el('div', { class: 'fr-block', id: 'fr-gruppen' });
-    block.appendChild(el('div', { class: 'kopfzeile' }, [
-      el('h3', { text: 'Gruppen (' + gruppen.length + ')' }),
-      r.g ? el('button', { class: 'klein', type: 'button', id: 'fr-gruppe-neu', text: '+ Gruppe', onclick: function () {
-        gruppen.push([neueKennung(), '']);
-        listenNeuZeichnen();
-        var felder = document.querySelectorAll('#fr-gruppen input.name');
-        if (felder.length) felder[felder.length - 1].focus();
-      } }) : null
-    ]));
-    if (!gruppen.length) block.appendChild(el('div', { class: 'fr-leer', text: 'Noch keine Gruppen.' }));
-    var original = Object.create(null);
-    daten.gr.forEach(function (g) { original[g[0]] = g[1]; });
-    gruppen.forEach(function (g, gi) {
-      var leute = mitgliederVon(g[0]);
-      var hatSpalte = spalteVorhanden('gruppe', g[0]);
-      var anders = !(g[0] in original) || original[g[0]] !== g[1];
-      var zeile = el('div', { class: 'fr-gruppe' + (anders && r.g ? ' geaendert' : '') });
-      if (r.g) {
-        zeile.appendChild(el('input', { type: 'text', class: 'name', value: g[1], placeholder: 'Name der Gruppe', autocomplete: 'off',
-          oninput: function (e) { gruppen[gi][1] = e.target.value; zeile.classList.toggle('geaendert', !(g[0] in original) || original[g[0]] !== e.target.value); zaehlerAktualisieren(); } }));
-      } else {
-        zeile.appendChild(el('span', { class: 'name', text: g[1] || '(ohne Namen)' }));
-      }
-      zeile.appendChild(el('span', { class: 'zart', text: leute.length + (leute.length === 1 ? ' Mitglied' : ' Mitglieder') +
-        (hatSpalte ? ' · Spalte im Plan' : ' · ohne Spalte') }));
-      if (r.s && !hatSpalte) {
-        zeile.appendChild(el('button', { class: 'klein', type: 'button', text: 'Als Spalte aufnehmen',
-          onclick: function () { spalteAufnehmen('gruppe', g[0]); } }));
-      }
-      if (r.g && !hatSpalte) {
-        zeile.appendChild(el('button', { class: 'klein gefahr nur-symbol', type: 'button', text: '✕', title: 'Gruppe entfernen',
-          onclick: function () {
-            gruppen.splice(gi, 1);
-            if (g[0] in original) entfernteGr.push(g[0]);
-            mitarbeiter.forEach(function (m) { m[2] = m[2].filter(function (x) { return x !== g[0]; }); });
-            listenNeuZeichnen();
-          } }));
-      }
-      block.appendChild(zeile);
-    });
-    return block;
-  }
-
-  function mitarbeiterBlock(r) {
-    var block = el('div', { class: 'fr-block', id: 'fr-mitarbeiter' });
-    block.appendChild(el('div', { class: 'kopfzeile' }, [
-      el('h3', { text: 'Mitarbeiter (' + mitarbeiter.length + ')' }),
-      r.m ? el('button', { class: 'klein', type: 'button', id: 'fr-ma-neu', text: '+ Mitarbeiter', onclick: function () {
-        mitarbeiter.push([neueKennung(), '', [], []]);
-        listenNeuZeichnen();
-        var felder = document.querySelectorAll('#fr-mitarbeiter input.name');
-        if (felder.length) { felder[felder.length - 1].focus(); felder[felder.length - 1].scrollIntoView({ block: 'center' }); }
-      } }) : null
-    ]));
-    if (!mitarbeiter.length) {
-      block.appendChild(el('div', { class: 'fr-leer', text: r.m ? 'Noch niemand eingetragen - mit „+ Mitarbeiter“ beginnen.' : 'Noch keine Mitarbeiter eingetragen.' }));
-      return block;
-    }
-    if (!r.m) {
-      var tab = el('table', { class: 'fr-tabelle' });
-      tab.appendChild(el('thead', {}, el('tr', {}, [
-        el('th', { text: 'Name' }), el('th', { text: 'Gruppen' }), el('th', { text: 'Medien' }), el('th', { text: 'Spalte' })
-      ])));
-      var tb = el('tbody');
-      mitarbeiter.forEach(function (m) {
-        var hatSpalte = spalteVorhanden('mitarbeiter', m[0]);
-        tb.appendChild(el('tr', {}, [
-          el('td', { text: m[1] || '(ohne Namen)' }),
-          el('td', { text: m[2].map(function (gid) { var g = gruppeVon(gid); return g ? g[1] : ''; }).filter(Boolean).join(', ') || '–' }),
-          el('td', { text: medienText(m[3]) }),
-          el('td', {}, [
-            el('span', { class: 'zart', text: hatSpalte ? 'eigene Spalte' : (spaltenVon(m).length ? 'über ' + spaltenVon(m).join(', ') : 'noch keine') }),
-            (r.s && !hatSpalte) ? el('button', { class: 'klein', type: 'button', text: 'Als Spalte aufnehmen', style: { marginLeft: '8px' },
-              onclick: function () { spalteAufnehmen('mitarbeiter', m[0]); } }) : null
-          ])
-        ]));
-      });
-      tab.appendChild(tb);
-      block.appendChild(tab);
-      return block;
-    }
-    var original = Object.create(null);
-    daten.ma.forEach(function (m) { original[m[0]] = JSON.stringify(F.mitarbeiterBereinigen([m])); });
-    mitarbeiter.forEach(function (m, mi) { block.appendChild(mitarbeiterKarte(m, mi, r, original)); });
-    return block;
-  }
-
   function medienText(liste) {
-    if (!liste || !liste.length) return '1× (Art offen)';
-    return liste.map(function (x) { return x[1] + '× ' + (x[0] || 'Art offen'); }).join(', ');
+    if (!liste || !liste.length) return '1 Schlüssel (Art offen)';
+    return liste.map(function (x) { return x[1] + '× ' + (x[0] || 'Medium, Art offen'); }).join(', ');
   }
 
-  function mitarbeiterKarte(m, mi, r, original) {
-    var karte = el('div', { class: 'fr-ma', 'data-index': String(mi) });
-    function markieren() {
-      var jetzt = JSON.stringify(F.mitarbeiterBereinigen([m]));
-      karte.classList.toggle('geaendert', !(m[0] in original) || original[m[0]] !== jetzt);
-      zaehlerAktualisieren();
-    }
-    var hatSpalte = spalteVorhanden('mitarbeiter', m[0]);
-    var schluessel = schluesselVon(m[0]);
-    var festgehalten = hatSpalte ? 'Dieser Mitarbeiter hat eine eigene Spalte im Plan und lässt sich hier nicht entfernen.'
-      : (schluessel.length ? 'Träger von ' + schluessel.join(', ') + ' - lässt sich hier nicht entfernen.' : '');
-    /* Denselben Namen gibt es schon: meist ist der vorhandene Eintrag gemeint */
-    var dublette = el('div', { class: 'zart fr-dublette', style: { display: 'none', color: 'var(--rot)', fontSize: '12.5px', marginTop: '2px' },
-      text: 'Einen Mitarbeiter mit diesem Namen gibt es schon - gemeint ist vielleicht der vorhandene Eintrag.' });
+  /* Neuen Mitarbeiter anlegen oder einen selbst angelegten ändern */
+  function mitarbeiterDialog(m) {
+    var neu = !m;
+    var o = { name: m ? m[1] : '', anzahl: m ? stueckVon(m) : 1, art: m && m[3][0] ? m[3][0][0] : (daten.mt.length === 1 ? daten.mt[0] : '') };
+    var fehlerZeile = el('div', { class: 'meldung warn', style: { display: 'none' } });
+    var dublette = el('div', { class: 'zart', style: { display: 'none', color: 'var(--rot)', fontSize: '13px', marginTop: '4px' },
+      text: 'Diesen Namen gibt es im Plan schon. Ist vielleicht die vorhandene Person gemeint?' });
     function dublettePruefen() {
-      var doppelt = mitarbeiter.some(function (x) { return x !== m && F.namenGleich(x[1], m[1]); });
-      dublette.style.display = doppelt ? '' : 'none';
+      dublette.style.display = mitarbeiter.some(function (x) { return x !== m && F.namenGleich(x[1], o.name); }) ? '' : 'none';
     }
-    karte.appendChild(el('div', { class: 'zeile' }, [
-      el('input', { type: 'text', class: 'name', value: m[1], placeholder: 'Vorname Nachname', autocomplete: 'off',
-        oninput: function (e) { m[1] = e.target.value; markieren(); dublettePruefen(); } }),
-      !festgehalten ? el('button', { class: 'klein gefahr nur-symbol', type: 'button', text: '✕', title: 'Mitarbeiter entfernen',
-        onclick: function () {
-          mitarbeiter.splice(mi, 1);
-          if (m[0] in original) entfernteMa.push(m[0]);
-          listenNeuZeichnen();
-        } }) : el('span', { class: 'zart', style: { fontSize: '12px' }, title: festgehalten, text: schluessel.length && !hatSpalte ? 'Träger: ' + schluessel.join(', ') : 'eigene Spalte' })
-    ]));
-    karte.appendChild(dublette);
+    var name = el('input', { type: 'text', id: 'fr-ma-name', value: o.name, placeholder: 'z. B. Anna Berger oder Hausmeister', autocomplete: 'off', maxlength: '120',
+      oninput: function (e) { o.name = e.target.value; dublettePruefen(); } });
+    var anzahl = el('input', { type: 'text', id: 'fr-ma-anzahl', inputmode: 'numeric', value: String(o.anzahl), autocomplete: 'off',
+      oninput: function (e) { var roh = String(e.target.value).replace(/[^0-9]/g, '').slice(0, 3); e.target.value = roh; o.anzahl = parseInt(roh, 10) || 0; } });
+    var artFeld = null;
+    if (daten.mt.length) {
+      artFeld = el('select', { id: 'fr-ma-art', onchange: function (e) { o.art = e.target.value; } });
+      artFeld.appendChild(el('option', { value: '', text: '– noch offen –' }));
+      daten.mt.forEach(function (a) { artFeld.appendChild(el('option', { value: a, text: a })); });
+      if (o.art && daten.mt.indexOf(o.art) === -1) artFeld.appendChild(el('option', { value: o.art, text: o.art }));
+      artFeld.value = o.art || '';
+    }
+    var koerper = [
+      el('p', { class: 'hinweis', style: { marginTop: '0' }, text: neu
+        ? 'Die Person erscheint als eigene Spalte ganz rechts im Plan. Dort kreuzen Sie an, welche Türen sie öffnen soll.'
+        : 'Name und Anzahl ändern oder die Person wieder entfernen. Ihre Kreuze im Plan bleiben beim Ändern erhalten.' }),
+      el('div', { class: 'fr-feld' }, [el('label', { 'for': 'fr-ma-name' }, ['Name ', el('span', { class: 'pflicht', text: '*' })]), name, dublette]),
+      el('div', { class: 'fr-feld fr-feld-reihe' }, [
+        el('div', {}, [el('label', { 'for': 'fr-ma-anzahl', text: 'Anzahl Schlüssel' }), anzahl]),
+        artFeld ? el('div', {}, [el('label', { 'for': 'fr-ma-art', text: 'Art' }), artFeld]) : null
+      ]),
+      fehlerZeile
+    ];
     dublettePruefen();
-
-    /* Gruppen als Chips */
-    karte.appendChild(el('div', { class: 'feldname', text: 'Abteilung / Gruppe' }));
-    var chips = el('div', { class: 'chips' });
-    gruppen.forEach(function (g) {
-      var aktiv = m[2].indexOf(g[0]) !== -1;
-      var chip = el('button', { type: 'button', class: 'chip', 'aria-pressed': aktiv ? 'true' : 'false', text: g[1] || '(ohne Namen)',
-        onclick: function () {
-          var i = m[2].indexOf(g[0]);
-          if (i === -1) m[2].push(g[0]); else m[2].splice(i, 1);
-          chip.setAttribute('aria-pressed', i === -1 ? 'true' : 'false');
-          markieren();
-        } });
-      chips.appendChild(chip);
+    var d = dialog(neu ? 'Neuen Mitarbeiter anlegen' : 'Mitarbeiter ändern', koerper, function (schliessen) {
+      return [
+        el('button', { type: 'button', text: 'Abbrechen', onclick: schliessen }),
+        !neu ? el('button', { type: 'button', class: 'gefahr', text: 'Entfernen', onclick: function () { schliessen(); mitarbeiterEntfernen(m); } }) : null,
+        el('div', { class: 'fuellen' }),
+        el('button', { type: 'button', class: 'haupt', id: 'fr-ma-ok', text: neu ? 'Anlegen' : 'Übernehmen', onclick: function () {
+          var n = String(o.name || '').replace(/\s+/g, ' ').trim();
+          if (!n) { fehlerZeile.textContent = 'Bitte einen Namen eintragen.'; fehlerZeile.style.display = ''; name.focus(); return; }
+          if (!(o.anzahl >= 1 && o.anzahl <= 999)) { fehlerZeile.textContent = 'Bitte eine Anzahl von 1 bis 999 eintragen.'; fehlerZeile.style.display = ''; anzahl.focus(); return; }
+          schliessen();
+          if (neu) {
+            var id = neueKennung();
+            mitarbeiter.push([id, n, [], [[o.art || '', o.anzahl]]]);
+            var zellen = [];
+            for (var i = 0; i < daten.t.length; i++) zellen.push('0');
+            neueSpalten.push({ art: 'mitarbeiter', refId: id, zellen: zellen });
+            zeichnen();
+            spalteZeigen(id);
+          } else {
+            m[1] = n; m[3] = [[o.art || '', o.anzahl]];
+            zeichnen();
+          }
+        } })
+      ];
     });
-    if (!gruppen.length) chips.appendChild(el('span', { class: 'zart', text: r.g ? 'Noch keine Gruppen - oben anlegen.' : 'Keine Gruppen vorhanden.' }));
-    karte.appendChild(chips);
-
-    /* Medien */
-    karte.appendChild(el('div', { class: 'feldname', text: 'Medien (Art und Anzahl)' }));
-    var medien = el('div', { class: 'fr-medien' });
-    function medienZeichnen() {
-      leeren(medien);
-      if (!m[3].length) medien.appendChild(el('div', { class: 'fr-leer', text: 'Ohne Eintrag: ein Medium, Art noch offen.' }));
-      m[3].forEach(function (eintrag, ei) {
-        var zeile = el('div', { class: 'fr-medien-zeile' });
-        if (daten.mt.length) {
-          var auswahl = el('select', { onchange: function (e) { m[3][ei][0] = e.target.value; markieren(); } });
-          auswahl.appendChild(el('option', { value: '', text: '– Art wählen –' }));
-          daten.mt.forEach(function (art) { auswahl.appendChild(el('option', { value: art, text: art })); });
-          if (eintrag[0] && daten.mt.indexOf(eintrag[0]) === -1) auswahl.appendChild(el('option', { value: eintrag[0], text: eintrag[0] }));
-          auswahl.value = eintrag[0] || '';
-          zeile.appendChild(auswahl);
-        } else {
-          zeile.appendChild(el('input', { type: 'text', value: eintrag[0], placeholder: 'z. B. Schlüssel, Transponder', autocomplete: 'off',
-            oninput: function (e) { m[3][ei][0] = e.target.value; markieren(); } }));
-        }
-        zeile.appendChild(el('input', { type: 'text', class: 'anzahl', inputmode: 'numeric', value: String(eintrag[1]), title: 'Anzahl (1 bis 999)', placeholder: '1-999',
-          oninput: function (e) {
-            var roh = String(e.target.value).replace(/[^0-9]/g, '');
-            e.target.value = roh;
-            var n = parseInt(roh, 10);
-            m[3][ei][1] = isFinite(n) && n > 0 ? Math.min(999, n) : 1;
-            markieren();
-          },
-          onblur: function (e) { e.target.value = String(m[3][ei][1]); } }));
-        zeile.appendChild(el('button', { class: 'klein gefahr nur-symbol', type: 'button', text: '✕', title: 'Eintrag entfernen',
-          onclick: function () { m[3].splice(ei, 1); medienZeichnen(); markieren(); } }));
-        medien.appendChild(zeile);
-      });
-      medien.appendChild(el('button', { class: 'klein', type: 'button', text: m[3].length ? '+ weitere Art' : '+ Medium eintragen',
-        onclick: function () { m[3].push([daten.mt.length === 1 ? daten.mt[0] : '', 1]); medienZeichnen(); markieren(); } }));
-    }
-    medienZeichnen();
-    karte.appendChild(medien);
-
-    var aktionen = el('div', { class: 'aktionen' });
-    var spalten2 = spaltenVon(m);
-    aktionen.appendChild(el('span', { class: 'status', text: hatSpalte
-      ? 'Eigene Spalte im Plan' + (spalten2.length > 1 ? ' · außerdem über ' + spalten2.filter(function (x, i) { return i > 0; }).join(', ') : '')
-      : (spalten2.length ? 'Berechtigt über ' + spalten2.join(', ') : 'Noch in keiner Spalte des Plans') }));
-    if (r.s && !hatSpalte) {
-      aktionen.appendChild(el('button', { class: 'klein', type: 'button', text: 'Als Spalte aufnehmen',
-        onclick: function () {
-          if (!String(m[1]).trim()) { alert('Bitte zuerst den Namen eintragen.'); return; }
-          spalteAufnehmen('mitarbeiter', m[0]);
-        } }));
-    }
-    karte.appendChild(aktionen);
-    markieren();
-    return karte;
+    d.kasten.classList.add('klein');
+    name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); d.kasten.querySelector('#fr-ma-ok').click(); } });
   }
 
-  function spalteAufnehmen(art, id) {
-    if (spalteVorhanden(art, id)) return;
-    var zellen = [];
-    for (var i = 0; i < daten.t.length; i++) zellen.push('0');
-    neueSpalten.push({ art: art, refId: id, zellen: zellen });
+  function mitarbeiterEntfernen(m) {
+    var i = mitarbeiter.indexOf(m);
+    if (i !== -1) mitarbeiter.splice(i, 1);
+    neueSpalten = neueSpalten.filter(function (n) { return !(n.art === 'mitarbeiter' && n.refId === m[0]); });
     zeichnen();
-    var rahmen = document.querySelector('.matrix-rahmen');
-    if (rahmen) { rahmen.scrollLeft = rahmen.scrollWidth; rahmen.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   }
 
+  /* Die Spalte eines neuen Mitarbeiters ins Bild holen und kurz hervorheben */
+  function spalteZeigen(id) {
+    var th = document.querySelector('th.spaltenkopf[data-ma="' + id + '"]');
+    var rahmen = document.querySelector('.matrix-rahmen');
+    if (!th || !rahmen) return;
+    rahmen.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    rahmen.scrollLeft = Math.max(0, th.offsetLeft - rahmen.clientWidth + th.offsetWidth + 40);
+    var zellen = document.querySelectorAll('td.zelle[data-ma="' + id + '"], th.spaltenkopf[data-ma="' + id + '"]');
+    Array.prototype.forEach.call(zellen, function (z) { z.classList.add('hervor'); });
+    setTimeout(function () { Array.prototype.forEach.call(zellen, function (z) { z.classList.remove('hervor'); }); }, 2200);
+  }
+
+  var suchText = '';
+  function filtern() {
+    var s = String(suchText || '').trim().toLowerCase();
+    var zeilen = document.querySelectorAll('.matrix-rahmen table.matrix tbody tr');
+    var gruppe = null, sichtbar = false;
+    function abschliessen() { if (gruppe) gruppe.style.display = s && !sichtbar ? 'none' : ''; }
+    Array.prototype.forEach.call(zeilen, function (tr) {
+      if (tr.classList.contains('gruppenzeile')) { abschliessen(); gruppe = tr; sichtbar = false; return; }
+      var treffer = !s || String(tr.getAttribute('data-suche') || '').indexOf(s) !== -1;
+      tr.style.display = treffer ? '' : 'none';
+      if (treffer) sichtbar = true;
+    });
+    abschliessen();
+  }
+  /* Anzahl der Kreuze je neuem Mitarbeiter in der Liste nachführen */
+  function listenZahlenAktualisieren() {
+    neueMitarbeiter().forEach(function (m) {
+      var zeile = document.querySelector('.fr-ma-zeile[data-ma="' + m[0] + '"] .zart');
+      if (!zeile) return;
+      var k = kreuzeVon(m[0]);
+      zeile.textContent = medienText(m[3]) + ' · ' + (k ? (k === 1 ? '1 Tür angekreuzt' : k + ' Türen angekreuzt') : 'noch keine Tür angekreuzt');
+    });
+  }
   function zaehlerAktualisieren() {
     var z = document.getElementById('fr-zaehler');
     if (!z) return;
@@ -1027,9 +1037,8 @@
     var text = n === 0
       ? (frei + ' Felder stehen zur Bearbeitung bereit')
       : (n === 1 ? '1 Änderung' : n + ' Änderungen') + ' von ' + frei + ' freigegebenen Feldern';
-    if (mitarbeiterGeaendert()) text += '  ·  Mitarbeiterliste geändert';
-    if (gruppenGeaendert()) text += '  ·  Gruppen geändert';
-    if (neueSpalten.length) text += '  ·  ' + (neueSpalten.length === 1 ? '1 neue Spalte' : neueSpalten.length + ' neue Spalten');
+    var neu = neueMitarbeiter().length;
+    if (neu) text += '  ·  ' + (neu === 1 ? '1 neuer Mitarbeiter' : neu + ' neue Mitarbeiter');
     z.textContent = text;
     entwurfAblegen();
   }
@@ -1043,7 +1052,7 @@
         el('button', { class: 'nur-symbol', type: 'button', 'aria-label': 'Schließen', text: '✕', onclick: schliessen })
       ]),
       el('div', { class: 'koerper' }, koerperKinder),
-      el('div', { class: 'fuss' }, fussKinder(schliessen))
+      el('div', { class: 'fuss' }, fussKinder(function () { schliessen(); }))
     ]);
     hinter.appendChild(kasten);
     hinter.addEventListener('click', function (e) { if (e.target === hinter) schliessen(); });
@@ -1239,10 +1248,12 @@
 
   function fertigZeigen(ergebnis, name, mitFreigabe) {
     leeren(WURZEL);
-    var n = ergebnis.anzahl || 0, m = ergebnis.listen || 0;
+    /* Gezählt wird, was der Kunde getan hat: Kreuze (auch in den Spalten
+       seiner neuen Mitarbeiter) und neue Mitarbeiter */
+    var n = geaendertAnzahl() || ergebnis.anzahl || 0, m = neueMitarbeiter().length;
     var was = [];
     if (n) was.push(n === 1 ? '1 Berechtigung' : n + ' Berechtigungen');
-    if (m) was.push(m === 1 ? '1 Liste bzw. neue Spalte' : m + ' Listen bzw. neue Spalten');
+    if (m) was.push(m === 1 ? '1 neuer Mitarbeiter' : m + ' neue Mitarbeiter');
     WURZEL.appendChild(el('div', { class: 'fr-fertig', id: 'fr-fertig' }, [
       el('div', { class: 'haken', text: '✓' }),
       el('h2', { text: 'Vielen Dank, ' + name + '!' }),

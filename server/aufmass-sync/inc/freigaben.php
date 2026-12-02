@@ -775,8 +775,11 @@ class Aufmass_Freigaben {
         }
 
         /* --- Neue Spalten --- */
+        /* Neue Spalten: mit dem Recht „Spalten“ beliebige, mit dem Recht
+           „Mitarbeiter“ die Spalten der Mitarbeiter, die der Kunde in dieser
+           Rückmeldung neu angelegt hat. */
         if (array_key_exists('n', $antwort) && $antwort['n'] !== null) {
-            if (!$rechte['s']) {
+            if (!$rechte['s'] && !$rechte['m']) {
                 return new WP_Error('nicht_freigegeben', 'Die Rückmeldung enthält neue Spalten, obwohl das nicht freigegeben war.', array('status' => 400));
             }
             if (!is_array($antwort['n']) || count($antwort['n']) > self::SPALTEN_NEU_MAX) { return $unlesbar; }
@@ -789,6 +792,9 @@ class Aufmass_Freigaben {
                 if ($art !== 'gruppe' && $art !== 'mitarbeiter') { return $unlesbar; }
                 $ref = self::kennung(isset($x[1]) ? $x[1] : '');
                 if ($ref === '') { return $unlesbar; }
+                if (!$rechte['s'] && !($art === 'mitarbeiter' && isset($neueMa[$ref]))) {
+                    return new WP_Error('nicht_freigegeben', 'Die Rückmeldung enthält eine neue Spalte, die nicht freigegeben war.', array('status' => 400));
+                }
                 $bekannt = $art === 'gruppe' ? (isset($bekannteGr[$ref]) || isset($neueGr[$ref]))
                                              : (isset($bekannteMa[$ref]) || isset($neueMa[$ref]));
                 if (!$bekannt) { return $unlesbar; }

@@ -782,13 +782,17 @@
     }
 
     /* --- Neue Spalten des Kunden --- */
+    /* Eine neue Spalte braucht das Recht „Spalten“ - oder sie gehört zu einem
+       Mitarbeiter, den der Kunde selbst angelegt hat (Recht „Mitarbeiter“):
+       Jeder neue Mitarbeiter bekommt seine Spalte, in der er seine Kreuze setzt. */
     if (Array.isArray(antwort.n) && antwort.n.length) {
-      if (!rechte.s) { e.listenUebersprungen++; }
+      if (!rechte.s && !rechte.m) { e.listenUebersprungen++; }
       else {
         antwort.n.forEach(function (x) {
           if (!Array.isArray(x)) return;
           var art = x[0] === 'gruppe' ? 'gruppe' : 'mitarbeiter';
           var id = kennung(x[1]);
+          if (!rechte.s && !(art === 'mitarbeiter' && NEU_ID.test(id))) { e.listenUebersprungen++; return; }
           id = (art === 'gruppe' ? gruppenNeu[id] : maNeu[id]) || bekannt(id);
           var ziel = art === 'gruppe' ? M.gruppeVon(projekt, id) : M.mitarbeiterVon(projekt, id);
           if (!ziel) { e.listenUebersprungen++; return; }
@@ -801,6 +805,8 @@
           for (var i = 0; i < tIds.length && i < zellen.length; i++) {
             var wert = zeichenZuWert(zellen[i]);
             if (wert === 'nein' || !tuerVon(tIds[i])) continue;
+            /* Was schon so im Plan steht (eine frühere Rückmeldung), zählt nicht noch einmal */
+            if (vorhanden && M.getBerechtigung(projekt, tIds[i], sp.id) === wert) continue;
             /* wie bei den Berechtigungen: gleichschließende Türen ziehen mit */
             if (M.berechtigungSetzenVerbund) M.berechtigungSetzenVerbund(projekt, tIds[i], sp.id, wert);
             else M.setBerechtigung(projekt, tIds[i], sp.id, wert);
@@ -808,6 +814,7 @@
           }
           if (!vorhanden) e.spaltenNeu++;
           e.uebernommen += gesetzt;
+          if (vorhanden && !gesetzt) return;   /* nichts Neues in dieser Spalte */
           e.aenderungen.push({ spalte: true, art: art, name: ziel.name, zellen: gesetzt, vorhanden: vorhanden });
         });
       }
