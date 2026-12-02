@@ -5,7 +5,7 @@
 <!-- Diese Seite darf nur eigene Dateien laden und nur mit der eigenen
      Website sprechen. Das eingebettete Skript steht über seinen Prüfwert
      in der Richtlinie (tools/csp.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-7hPDF1vGpZ1oyYCsIxeJ+nU1WkmBXQq2CqzDd/s/eiY='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-w7E8lUXbUNmSm3Fl6C2gEB+PCHHO9K0hIIpo+E1Ofsw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1637">
@@ -137,6 +137,7 @@
     .fr-fuss button { flex: 1 1 auto; }
     .fr-inhalt { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
   }
+  td.tuername .zyl { display: block; font-size: 11.5px; color: var(--text-zart, #8a94a6); font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -684,7 +685,9 @@
         el('span', { class: 'nr', text: t[1] || '—' }),
         el('span', { class: 'bez', text: t[2] || '' }),
         partner.length ? el('span', { class: 'verbund', title: 'Gleichschließend mit ' + partner.map(function (pz) { return daten.t[pz][1] || daten.t[pz][2] || '–'; }).join(', ') + ': Die Felder dieser Türen werden gemeinsam gesetzt.',
-          text: '⧉ ' + partner.map(function (pz) { return daten.t[pz][1] || '–'; }).join(', ') }) : null
+          text: '⧉ ' + partner.map(function (pz) { return daten.t[pz][1] || '–'; }).join(', ') }) : null,
+        /* Zylinder: nur zur Kontrolle, nicht änderbar */
+        t[4] ? el('span', { class: 'zyl', title: 'Zylinder (Bauform, Länge außen/innen in mm, Ausführung) - nur zur Kontrolle', text: String(t[4]) }) : null
       ]));
       daten.s.forEach(function (s, spalte) {
         var i = indexVon(zeile, spalte);

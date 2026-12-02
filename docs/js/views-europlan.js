@@ -144,9 +144,9 @@
     var plan = E().europlan(p);
 
     seite.appendChild(el('p', { class: 'hinweis', text:
-      'Zeilen sind die Zylinder, Spalten die übergeordneten Schlüssel (X) und die Gruppen der Eigenschlüssel (I = gehört zur Gruppe, ' +
+      'Zeilen sind die Zylinder mit Bauform und Längen, Spalten die übergeordneten Schlüssel (X) und die Gruppen der Eigenschlüssel (I = gehört zur Gruppe, ' +
       'Z = Zentralzylinder, M = Mitschließung, O = vorgeplant). Zyl.Nr. ist die Türnummer; gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür. ' +
-      'Alles, was Sie hier setzen, steht sofort auch im Kreuzschließplan.' }));
+      'Alles, was Sie hier setzen, steht sofort auch im Kreuzschließplan. Unter dem Plan steht die Bestellübersicht.' }));
 
     seite.appendChild(el('div', { class: 'werkzeugleiste links', style: { marginBottom: '12px' } }, [
       el('button', { class: 'haupt', text: '+ Tür / Zylinder', onclick: function () { tuerDialog(p, neuZeichnen); } }),
@@ -176,14 +176,31 @@
 
     var rahmen = el('div', { class: 'matrix-rahmen europlan-rahmen' });
     var rollLage = { x: 0, y: 0 };
-    seite.appendChild(A.scrollHinweis(rahmen));
+    var lueckenKnoten = el('div');
+    var block = el('div', { class: 'plan-block' }, [lueckenKnoten, A.scrollHinweis(rahmen)]);
+    seite.appendChild(block);
+    var leiste = zylinderLeiste();
+    function zylinderLeiste() {
+      return planLeiste(block, function () { return rahmen.querySelector('table'); });
+    }
+    var bestellKnoten = el('div');
 
     function tabelleZeichnen() {
       plan = E().europlan(p);
       hinweiseZeichnen();
       A.leeren(rahmen);
       rahmen.appendChild(tabelleBauen(plan));
+      leiste.filtern();
       rahmen.scrollLeft = rollLage.x; rahmen.scrollTop = rollLage.y;
+      A.leeren(lueckenKnoten);
+      var lk = lueckenLeiste(p, rahmen, neuZeichnen);
+      if (lk) lueckenKnoten.appendChild(lk);
+      A.leeren(bestellKnoten);
+      bestellKnoten.appendChild(bestellKarte(p));
+    }
+    function zylinderBearbeiten(t, fokus) {
+      rollLage = { x: rahmen.scrollLeft, y: rahmen.scrollTop };
+      zylinderDialog(p, t, fokus, function () { tabelleZeichnen(); });
     }
     function aendern(beschreibung, aktion) {
       rollLage = { x: rahmen.scrollLeft, y: rahmen.scrollTop };
@@ -197,11 +214,15 @@
     function tabelleBauen(plan) {
       var tabelle = el('table', { class: 'matrix europlan' });
       A.tastenNavigation(tabelle, 'td.zelle');
+      /* Type nur, wenn ein Code von Hand vergeben ist - sonst ergibt er sich
+         aus Bauform, Längen und Ausführung, die als eigene Spalten stehen. */
+      var mitType = p.tueren.some(function (x) { return x.produktcode; });
       var linke = [
         { k: 'zp', t: 'ZP', tip: 'laufende Zeile' }, { k: 'nr', t: 'Tür.Nr.' }, { k: 'raum', t: 'Raumbezeichnung' },
-        { k: 'stk', t: 'Stk.', tip: 'Bestellmenge Zylinder' }, { k: 'esl', t: 'ESL', tip: 'Eigenschlüssel: Stückzahl (leer = kein Eigenschlüssel, 0 = vorgeplant)' },
-        { k: 'type', t: 'Type (Produktcode)' }, { k: 'zyl', t: 'Zyl.Nr.', tip: 'Zylindernummer = Türnummer der Haupttür; gleichschließende Zylinder tragen dieselbe Nummer' }
-      ];
+        { k: 'stk', t: 'Stk.', tip: 'Bestellmenge Zylinder' }, { k: 'esl', t: 'ESL', tip: 'Eigenschlüssel: Stückzahl (leer = kein Eigenschlüssel, 0 = vorgeplant)' }
+      ].concat(ZYL_SPALTEN.map(function (s) { return { k: 'zylspalte ' + s.k, t: s.t, tip: s.tip }; }))
+       .concat(mitType ? [{ k: 'type', t: 'Type', tip: 'Von Hand vergebener Produktcode' }] : [])
+       .concat([{ k: 'zyl', t: 'Zyl.Nr.', tip: 'Zylindernummer = Türnummer der Haupttür; gleichschließende Zylinder tragen dieselbe Nummer' }]);
       var kopf1 = el('tr', { class: 'funktion' }), kopf2 = el('tr', { class: 'menge' }), kopf3 = el('tr', { class: 'schlnr' });
       kopf1.appendChild(el('th', { class: 'ecke', colspan: linke.length, rowspan: 2, text: 'Funktion / Menge / Schl.Nr →' }));
       linke.forEach(function (l) { kopf3.appendChild(el('th', { class: 'links ' + l.k, text: l.t, title: l.tip || '' })); });
@@ -230,11 +251,13 @@
           koerper.appendChild(el('tr', { class: 'gruppenzeile' }, [el('td', { colspan: linke.length + plan.spalten.length }, el('span', { class: 'gruppen-titel', text: bereich }))]));
         }
         var t = z.tuer; lfd++;
-        var zeile = el('tr', { class: z.mitlaeufer ? 'mitlaeufer' : '' });
+        var zeile = el('tr', { class: (z.mitlaeufer ? 'mitlaeufer' : '') + (z.teil ? ' teil' : ''),
+          'data-suche': [t.nummer, t.bezeichnung, z.bereich, z.zylNr].join(' ') });
         zeile.appendChild(el('td', { class: 'links zp', text: String(lfd) }));
         zeile.appendChild(el('td', { class: 'links nr klickbar', text: t.nummer || '—', title: 'Tür bearbeiten', onclick: function () { global.ViewsTueren.tuerBearbeiten(t, neuZeichnen); } }));
         zeile.appendChild(el('td', { class: 'links raum klickbar', text: t.bezeichnung || '', title: 'Tür bearbeiten', onclick: function () { global.ViewsTueren.tuerBearbeiten(t, neuZeichnen); } }));
-        zeile.appendChild(el('td', { class: 'links stk klickbar', text: String(z.stk), title: 'Stückzahl ändern', onclick: function () {
+        zeile.appendChild(el('td', { class: 'links stk klickbar', text: String(z.stk), title: z.teile > 1 ? 'Stückzahl je Länge ändern' : 'Stückzahl ändern', onclick: function () {
+          if (z.teile > 1) { zylinderBearbeiten(t, 'stk'); return; }
           zahlDialog('Stückzahl Zylinder', 'Wie viele baugleiche Zylinder für ' + (t.nummer || t.bezeichnung) + '?', z.stk, { min: 1, max: 999, vorgabe: 1 }, function (n) {
             aendern('Stückzahl ' + (t.nummer || t.bezeichnung), function () { t.anzahl = Math.max(1, n || 1); });
           });
@@ -242,12 +265,14 @@
         var eslText = z.esl === null ? '' : String(z.esl);
         zeile.appendChild(el('td', { class: 'links esl' + (z.mitlaeufer ? '' : ' klickbar'), text: eslText,
           title: z.mitlaeufer ? 'Eigenschlüssel wird an der Haupttür ' + (z.basis.nummer || '') + ' geführt' : (z.inhaber.length ? 'Eigenschlüssel von ' + z.inhaber.map(function (i) { return i.m.name; }).join(', ') : 'Eigenschlüssel ohne Inhaber'),
-          onclick: function () { if (!z.mitlaeufer) eslDialog(p, z, aendern); } }));
-        zeile.appendChild(el('td', { class: 'links type klickbar', text: z.produktcode || '', title: 'Type / Produktcode ändern (leer = aus den Zylinderangaben)', onclick: function () {
-          textDialog('Type / Produktcode', 'Leer lassen, dann wird der Code aus Bauform, Längen und Ausführung der Tür gebildet: ' + (M.produktcode(p, Object.assign({}, t, { produktcode: '' })) || '–'), t.produktcode, 'Produktcode', function (w) {
-            aendern('Produktcode ' + (t.nummer || t.bezeichnung), function () { t.produktcode = w; });
-          });
-        } }));
+          onclick: function () { if (!z.mitlaeufer && !z.teil) eslDialog(p, z, aendern); } }));
+        zylZellen(p, t, z.position, function (k) { zylinderBearbeiten(t, k); }, { folgeZeile: z.teil }).forEach(function (td) {
+          td.classList.add('links'); zeile.appendChild(td);
+        });
+        if (mitType) {
+          zeile.appendChild(el('td', { class: 'links type klickbar', text: t.produktcode ? z.produktcode : '', title: t.produktcode ? 'Von Hand vergebener Produktcode · antippen: ändern' : 'Automatisch aus den Zylinderangaben',
+            onclick: function () { zylinderBearbeiten(t, 'produktcode'); } }));
+        }
         zeile.appendChild(el('td', { class: 'links zyl klickbar' + (z.mitlaeufer ? ' gleich' : ''), text: z.zylNr,
         title: z.mitlaeufer ? 'Gleichschließend mit Tür ' + (z.basis.nummer || '') + ' (dieselbe Zyl.Nr.) · antippen: Gleichschließung ändern' : 'Gleichschließung festlegen', onclick: function () { zylDialog(p, t, aendern); } }));
 
@@ -268,8 +293,9 @@
     [['X', 'sperrt'], ['I', 'Eigenschlüssel gehört zur Gruppe'], ['Z', 'Zentralzylinder (alle der Gruppe)'], ['M', 'Mitschließung'], ['O', 'vorgeplant']].forEach(function (x) {
       legende.appendChild(el('span', {}, [el('b', { text: x[0] }), x[1]]));
     });
-    legende.appendChild(el('span', { text: 'Zelle antippen: Zeichen wählen · Zyl.Nr. antippen: gleichschließend · ESL antippen: Eigenschlüssel' }));
+    legende.appendChild(el('span', { text: 'Zelle antippen: Zeichen wählen · Zyl.Nr. antippen: gleichschließend · ESL antippen: Eigenschlüssel · Bauform oder Länge antippen: Zylinder bearbeiten · rotes ? = Angabe fehlt' }));
     seite.appendChild(legende);
+    seite.appendChild(bestellKnoten);
     seite.appendChild(VPers.listenKarte(neuZeichnen));
   }
 
@@ -361,5 +387,372 @@
     setTimeout(function () { var f = dlg.kasten.querySelector('input'); if (f) { f.focus(); f.select(); } }, 60);
   }
 
-  global.ViewsEuroplan = { zeichnen: zeichnen, schalter: schalter, darstellung: darstellung, darstellungSetzen: darstellungSetzen, excelExport: excelExport, tuerDialog: tuerDialog };
+  /* =========================================================================
+   * Zylinderangaben in beiden Plänen
+   * Bauform, Länge außen und innen, Ausführung - als eigene Spalten, direkt
+   * bearbeitbar. Fehlende Angaben stehen rot mit „?“. Beide Pläne nutzen
+   * dieselben Bausteine, damit sie immer gleich aussehen und rechnen.
+   * ====================================================================== */
+  var ZYL_SPALTEN = [
+    { k: 'bauform', t: 'Bauform', tip: 'Bauform des Zylinders (DZ Doppel-, HZ Halb-, KZ Knaufzylinder …)' },
+    { k: 'aussen', t: 'Außen', tip: 'Länge außen in mm' },
+    { k: 'innen', t: 'Innen', tip: 'Länge innen in mm' },
+    { k: 'ausf', t: 'Ausführung', tip: 'Knaufseite und Zusatzfunktionen' }
+  ];
+  function eigeneListe(schluessel) {
+    var e = Zustand.einstellungen || {};
+    return Array.isArray(e[schluessel]) ? e[schluessel].filter(function (x) { return typeof x === 'string' && x; }) : [];
+  }
+
+  /* Die vier Zellen einer Zeile. pos: eine Position (Europlan) oder null -
+     dann stehen alle Längen der Tür untereinander (Kreuzschließplan). */
+  function zylZellen(p, t, pos, beiKlick, optionen) {
+    optionen = optionen || {};
+    var ohne = t.brauchtZylinder === false;
+    var positionen = pos ? [pos] : M.zylinderPositionen(t);
+    var mehrere = positionen.length > 1;
+    var folge = optionen.folgeZeile;     /* zweite Länge derselben Tür im Europlan */
+    function zelle(k, inhalt, fehlt, titel) {
+      var td = el('td', { class: 'zyl-zelle ' + k + (fehlt ? ' fehlt' : '') + (ohne ? ' ohne' : '') + (folge && (k === 'bauform' || k === 'ausf') ? ' wiederholt' : ''),
+        title: titel, 'data-tuer': t.id, 'data-zyl': k, tabindex: '0', role: 'button',
+        onclick: function () { beiKlick(k); },
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); beiKlick(k); } } });
+      if (Array.isArray(inhalt)) inhalt.forEach(function (x) { td.appendChild(x); });
+      else td.textContent = inhalt;
+      return td;
+    }
+    var name = (t.nummer || '') + ' ' + (t.bezeichnung || '');
+    if (ohne) {
+      return ZYL_SPALTEN.map(function (s, i) { return zelle(s.k, i === 0 ? '—' : '', false, name + ': kein Zylinder an dieser Tür · antippen zum Ändern'); });
+    }
+    var bauform = M.bauformKurz(t);
+    function laengen(seite) {
+      var braucht = M.zylinderBrauchtLaenge(t, seite);
+      var fehlt = false;
+      var zeilen = positionen.map(function (x) {
+        var w = seite === 'aussen' ? x.aussen : x.innen;
+        if (!braucht) return '–';
+        if (!w) { fehlt = true; return '?'; }
+        return w;
+      });
+      var inhalt = mehrere
+        ? positionen.map(function (x, i) { return el('div', { class: 'pos', text: (x.stk + '× ') + zeilen[i] }); })
+        : zeilen[0];
+      return { inhalt: inhalt, fehlt: fehlt && t.zylinderBauform !== '' ? true : fehlt };
+    }
+    var a = laengen('aussen'), i2 = laengen('innen');
+    var ausf = M.ausfuehrungText(t);
+    var knaufFehlt = t.zylinderBauform === 'Knaufzylinder' && !t.zylinderKnaufseite;
+    return [
+      zelle('bauform', bauform || '?', !bauform, (t.zylinderBauform || 'Bauform fehlt') + ' · ' + name + ' · antippen: Zylinder bearbeiten'),
+      zelle('aussen', a.inhalt, a.fehlt, 'Länge außen (mm) · ' + name),
+      zelle('innen', i2.inhalt, i2.fehlt, 'Länge innen (mm) · ' + name),
+      zelle('ausf', knaufFehlt ? (ausf ? ausf + ', Knaufseite ?' : 'Knaufseite ?') : ausf, knaufFehlt, (ausf || 'keine Zusatzfunktion') + ' · ' + name)
+    ];
+  }
+  function zylKopfZellen(klasse) {
+    return ZYL_SPALTEN.map(function (s) { return el('th', { class: 'zyl-kopf ' + s.k + (klasse ? ' ' + klasse : ''), text: s.t, title: s.tip }); });
+  }
+
+  /* Zylinder einer Tür bearbeiten: Bauform, Ausführung, Längen je Position.
+     Gearbeitet wird auf einer Kopie; erst „Übernehmen“ schreibt in die Tür. */
+  function zylinderDialog(p, t, fokus, nachher, optionen) {
+    optionen = optionen || {};
+    var o = {
+      brauchtZylinder: t.brauchtZylinder !== false,
+      bauform: t.zylinderBauform || '',
+      knaufseite: t.zylinderKnaufseite || '',
+      skg: t.zylinderSkgStufe || '',
+      produktcode: t.produktcode || '',
+      ausf: (t.zylinderAusfuehrung || []).slice(),
+      positionen: M.zylinderPositionen(t).map(function (x) { return { stk: x.stk, aussen: x.aussen, innen: x.innen }; })
+    };
+    var inhalt = el('div', { class: 'zyl-dialog' });
+    var bauformen = (K.ZYLINDER_BAUFORM || []).concat(eigeneListe('eigeneZylinderarten'));
+    if (o.bauform && bauformen.indexOf(o.bauform) === -1) bauformen.push(o.bauform);
+    var ausfListe = (K.ZYLINDER_AUSFUEHRUNG || []).filter(function (x) { return x !== 'gleichschließend'; });
+    var laengenVorschlag = K.ZYLINDER_LAENGE || [];
+
+    function feld(beschriftung, knoten, klasse) { return el('div', { class: 'feld' + (klasse ? ' ' + klasse : '') }, [el('label', { text: beschriftung }), knoten]); }
+    function auswahl(werte, wert, leer, beiWahl, datenFeld) {
+      var s = el('select', { 'data-zyl-feld': datenFeld || '', onchange: function (e) { beiWahl(e.target.value); } });
+      s.appendChild(el('option', { value: '', text: leer }));
+      werte.forEach(function (w) { s.appendChild(el('option', { value: w, text: w })); });
+      s.value = wert || '';
+      return s;
+    }
+    function massEingabe(pos, seite, aktiv) {
+      return el('input', { type: 'text', inputmode: 'decimal', value: pos[seite] || '', placeholder: aktiv ? 'mm' : '–', disabled: !aktiv,
+        'data-zyl-feld': seite, 'aria-label': seite === 'aussen' ? 'Länge außen in mm' : 'Länge innen in mm', list: 'zyl-laengen',
+        oninput: function (e) {
+          var roh = String(e.target.value).replace(/[^0-9.,]/g, '');
+          if (roh !== e.target.value) e.target.value = roh;
+          pos[seite] = roh;
+        } });
+    }
+
+    function zeichnen() {
+      A.leeren(inhalt);
+      inhalt.appendChild(el('p', { class: 'hinweis', style: { marginTop: '0' }, text: 'Tür ' + (t.nummer || '') + ' ' + (t.bezeichnung || '') +
+        (M.istMitlaeufer(p, t) ? ' · gleichschließend mit ' + (M.basisTuer(p, t).nummer || '') : '') +
+        '. Die Angaben stehen sofort in Kreuzschließplan, Europlan, Türliste und Materialliste.' }));
+      var schalter = el('label', { class: 'schalter-zeile' }, [
+        el('input', { type: 'checkbox', checked: o.brauchtZylinder, onchange: function (e) { o.brauchtZylinder = e.target.checked; zeichnen(); } }),
+        el('span', { text: 'Diese Tür bekommt einen Zylinder' })
+      ]);
+      inhalt.appendChild(schalter);
+      if (!o.brauchtZylinder) return;
+      var raster = el('div', { class: 'raster' }, [
+        feld('Bauform', auswahl(bauformen, o.bauform, '– bitte wählen –', function (w) { o.bauform = w; zeichnen(); }, 'bauform'))
+      ]);
+      if (o.bauform === 'Knaufzylinder') {
+        raster.appendChild(feld('Knaufseite', auswahl(K.KNAUFSEITE || [], o.knaufseite, '– bitte wählen –', function (w) { o.knaufseite = w; }, 'knaufseite')));
+      }
+      if (o.ausf.indexOf('SKG') !== -1) {
+        raster.appendChild(feld('SKG-Stufe', auswahl(K.SKG_STUFE || [], o.skg, '– bitte wählen –', function (w) { o.skg = w; }, 'skg')));
+      }
+      inhalt.appendChild(raster);
+
+      /* Längen: eine Zeile je Position */
+      var mitAussen = M.zylinderBrauchtLaenge({ zylinderBauform: o.bauform }, 'aussen');
+      var mitInnen = M.zylinderBrauchtLaenge({ zylinderBauform: o.bauform }, 'innen');
+      var tab = el('table', { class: 'zyl-positionen' });
+      tab.appendChild(el('thead', {}, el('tr', {}, [el('th', { text: 'Stück' }), el('th', { text: 'Außen (mm)' }), el('th', { text: 'Innen (mm)' }), el('th', { text: 'Gesamt' }), el('th')])));
+      var koerper = el('tbody');
+      o.positionen.forEach(function (pos, i) {
+        var gesamt = el('td', { class: 'zart' });
+        function gesamtZeigen() {
+          var x = parseFloat(String(pos.aussen || '').replace(',', '.')), y = parseFloat(String(pos.innen || '').replace(',', '.'));
+          gesamt.textContent = isFinite(x) && isFinite(y) && mitInnen ? (Math.round((x + y) * 10) / 10) + ' mm' : '';
+        }
+        var stk = el('input', { type: 'text', inputmode: 'numeric', value: String(pos.stk), 'data-zyl-feld': 'stk', 'aria-label': 'Stückzahl',
+          oninput: function (e) { var roh = String(e.target.value).replace(/[^0-9]/g, ''); e.target.value = roh; pos.stk = parseInt(roh, 10) || 0; } });
+        var aus = massEingabe(pos, 'aussen', mitAussen), inn = massEingabe(pos, 'innen', mitInnen);
+        aus.addEventListener('input', gesamtZeigen); inn.addEventListener('input', gesamtZeigen);
+        gesamtZeigen();
+        koerper.appendChild(el('tr', {}, [
+          el('td', {}, stk), el('td', {}, aus), el('td', {}, inn), gesamt,
+          el('td', {}, o.positionen.length > 1 ? el('button', { type: 'button', class: 'klein', text: '✕', title: 'Diese Länge entfernen',
+            onclick: function () { o.positionen.splice(i, 1); zeichnen(); } }) : null)
+        ]));
+      });
+      tab.appendChild(koerper);
+      var laengenListe = el('datalist', { id: 'zyl-laengen' }, laengenVorschlag.map(function (w) { return el('option', { value: w }); }));
+      inhalt.appendChild(el('div', { class: 'feld voll' }, [
+        el('label', { text: o.positionen.length > 1 ? 'Längen (verschieden je Zylinder)' : 'Länge' }), tab, laengenListe,
+        mitAussen ? el('button', { type: 'button', class: 'klein', style: { marginTop: '6px' }, text: '+ weitere Länge',
+          title: 'Für baugleiche Türen, deren Zylinder verschieden lang sind',
+          onclick: function () {
+            var letzte = o.positionen[o.positionen.length - 1];
+            if (letzte && letzte.stk > 1) letzte.stk -= 1;
+            o.positionen.push({ stk: 1, aussen: '', innen: '' });
+            zeichnen();
+            var felder = inhalt.querySelectorAll('[data-zyl-feld="aussen"]');
+            if (felder.length) felder[felder.length - 1].focus();
+          } }) : null
+      ]));
+
+      var chips = el('div', { class: 'chips' });
+      ausfListe.forEach(function (x) {
+        var aktiv = o.ausf.indexOf(x) !== -1;
+        chips.appendChild(el('button', { type: 'button', class: 'chip', 'aria-pressed': aktiv ? 'true' : 'false', text: x, onclick: function () {
+          var i = o.ausf.indexOf(x);
+          if (i === -1) o.ausf.push(x); else o.ausf.splice(i, 1);
+          if (x === 'SKG') zeichnen(); else this.setAttribute('aria-pressed', i === -1 ? 'true' : 'false');
+        } }));
+      });
+      inhalt.appendChild(el('div', { class: 'feld voll' }, [el('label', { text: 'Ausführung (nur wenn zutreffend)' }), chips]));
+      var automatisch = M.produktcode(p, Object.assign({}, t, { produktcode: '', zylinderBauform: o.bauform, zylinderAusfuehrung: o.ausf, zylinderKnaufseite: o.knaufseite, zylinderSkgStufe: o.skg, masseAussen: (o.positionen[0] || {}).aussen, masseInnen: (o.positionen[0] || {}).innen, zylinderPositionen: [] }));
+      inhalt.appendChild(feld('Type / Produktcode (optional)', el('input', { type: 'text', value: o.produktcode, maxlength: '60', 'data-zyl-feld': 'produktcode',
+        placeholder: 'leer = automatisch: ' + (automatisch || '–'), oninput: function (e) { o.produktcode = e.target.value; } }), 'voll'));
+    }
+    zeichnen();
+
+    var dlg = A.dialogOeffnen({ titel: 'Zylinder ' + (t.nummer || t.bezeichnung || ''), inhalt: inhalt, knoepfe: [
+      { fuellen: true }, { text: 'Abbrechen' },
+      { text: optionen.weiterText || 'Übernehmen', klasse: 'haupt', aktion: function (schliessen) {
+        var summe = o.positionen.reduce(function (s, x) { return s + (parseInt(x.stk, 10) || 0); }, 0);
+        if (o.brauchtZylinder && summe < 1) { A.toast('Bitte mindestens ein Stück angeben.', 'fehler'); return false; }
+        A.schrittMerken('Zylinder ' + (t.nummer || t.bezeichnung));
+        t.brauchtZylinder = o.brauchtZylinder;
+        if (o.brauchtZylinder) {
+          t.zylinderBauform = o.bauform;
+          t.zylinderKnaufseite = o.bauform === 'Knaufzylinder' ? o.knaufseite : '';
+          var gleich = (t.zylinderAusfuehrung || []).indexOf('gleichschließend') !== -1;
+          t.zylinderAusfuehrung = o.ausf.concat(gleich ? ['gleichschließend'] : []);
+          t.zylinderSkgStufe = o.ausf.indexOf('SKG') !== -1 ? o.skg : '';
+          if (!M.zylinderBrauchtLaenge(t, 'innen')) o.positionen.forEach(function (x) { x.innen = ''; });
+          if (!M.zylinderBrauchtLaenge(t, 'aussen')) o.positionen.forEach(function (x) { x.aussen = ''; });
+          M.zylinderPositionenSetzen(t, o.positionen);
+          t.produktcode = String(o.produktcode || '').trim().slice(0, 60);
+        }
+        if (!optionen.ohneSpeichern) {
+          t.geaendert = new Date().toISOString();
+          if (M.statusAusPruefung) M.statusAusPruefung(p, t);
+          A.alsGeaendertMarkieren(); A.speichern();
+        }
+        schliessen();
+        if (nachher) nachher(t);
+        return false;
+      } }
+    ] });
+    setTimeout(function () {
+      var ziel = { bauform: 'bauform', aussen: 'aussen', innen: 'innen', stk: 'stk', produktcode: 'produktcode', ausf: null }[fokus];
+      var f = ziel ? dlg.kasten.querySelector('[data-zyl-feld="' + ziel + '"]:not([disabled])') : null;
+      if (f) { f.focus(); if (f.select) f.select(); }
+    }, 80);
+    return dlg;
+  }
+
+  /* Hinweis über dem Plan: wie viele Zylinder noch Angaben brauchen, mit
+     Sprung zur ersten Lücke und einem Durchgang, der sie nacheinander öffnet. */
+  function lueckenLeiste(p, rahmen, neuZeichnen) {
+    var offen = p.tueren.filter(function (t) { return M.zylinderLuecken(t).length; });
+    if (!offen.length) {
+      var alle = p.tueren.filter(function (t) { return t.brauchtZylinder !== false; }).length;
+      return alle ? el('div', { class: 'zyl-status ok', text: '✓ Alle ' + alle + ' Zylinder haben Bauform und Längen - der Plan ist bestellfertig.' }) : null;
+    }
+    var gruppiert = [];
+    M.tuerenGruppiert(p).forEach(function (g) { g.tueren.forEach(function (t) { if (offen.indexOf(t) !== -1) gruppiert.push(t); }); });
+    function durchgang(i) {
+      if (i >= gruppiert.length) { A.toast('Alle Lücken sind durchgegangen.', 'ok'); neuZeichnen(); return; }
+      var t = gruppiert[i];
+      var fehlt = M.zylinderLuecken(t);
+      zylinderDialog(p, t, fehlt[0] === 'bauform' ? 'bauform' : (fehlt[0] === 'innen' ? 'innen' : 'aussen'), function () { durchgang(i + 1); },
+        { weiterText: i < gruppiert.length - 1 ? 'Übernehmen & nächste (' + (i + 2) + '/' + gruppiert.length + ')' : 'Übernehmen' });
+    }
+    return el('div', { class: 'zyl-status fehlt', role: 'status' }, [
+      el('span', { class: 'fuellen', text: plural(offen.length, 'Zylinder ist', 'Zylinder sind') + ' noch ohne vollständige Angaben (Bauform, Länge oder Knaufseite).' }),
+      el('button', { type: 'button', class: 'klein', text: 'Zur ersten Lücke', onclick: function () {
+        var td = rahmen && rahmen.querySelector('td.zyl-zelle.fehlt');
+        if (!td) { A.toast('Die Zylinderspalten sind ausgeblendet oder gefiltert.'); return; }
+        td.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+        td.classList.add('blinken'); setTimeout(function () { td.classList.remove('blinken'); }, 1600);
+        td.focus({ preventScroll: true });
+      } }),
+      el('button', { type: 'button', class: 'klein haupt', text: 'Nacheinander ergänzen', onclick: function () { durchgang(0); } })
+    ]);
+  }
+  function plural(n, ein, viele) { return n + ' ' + (n === 1 ? ein : viele); }
+
+  /* Bestellübersicht unter dem Plan: Zylinder, Schlüssel, Eigenschlüssel */
+  function bestellKarte(p) {
+    var b = E().bestellung(p);
+    var karte = el('details', { class: 'karte bestellung', open: true });
+    karte.appendChild(el('summary', {}, [el('b', { text: 'Bestellübersicht' }),
+      el('span', { class: 'zart', text: '  ' + plural(b.summeZylinder, 'Zylinder', 'Zylinder') + ' · ' + plural(b.summeSchluessel, 'Schlüssel', 'Schlüssel') })]));
+    if (b.luecken.length) {
+      karte.appendChild(el('p', { class: 'meldung warn', text: plural(b.luecken.length, 'Tür hat', 'Türen haben') + ' noch unvollständige Zylinderangaben; diese Positionen sind markiert.' }));
+    }
+    function tabelle(kopf, reihen, klassen) {
+      var tab = el('table', { class: 'liste-tabelle' });
+      tab.appendChild(el('thead', {}, el('tr', {}, kopf.map(function (k, i) { return el('th', { class: klassen && klassen[i] || '', text: k }); }))));
+      tab.appendChild(el('tbody', {}, reihen));
+      return el('div', { class: 'tabelle-rahmen' }, tab);
+    }
+    var mitSystem = b.zylinder.some(function (z) { return z.system; }) && b.zylinder.some(function (z, i, l) { return z.system !== l[0].system; });
+    karte.appendChild(el('h3', { text: 'Zylinder' }));
+    if (!b.zylinder.length) karte.appendChild(el('p', { class: 'zart', text: 'Keine Tür braucht einen Zylinder.' }));
+    else karte.appendChild(tabelle(['Stk.'].concat(mitSystem ? ['System'] : []).concat(['Bauform', 'Außen', 'Innen', 'Ausführung', 'Türen']),
+      b.zylinder.map(function (z) {
+        return el('tr', { class: z.unvollstaendig ? 'unvollstaendig' : '' }, [el('td', { class: 'zahl', text: String(z.stk) })]
+          .concat(mitSystem ? [el('td', { text: z.system || '–' })] : [])
+          .concat([el('td', { text: z.bauform || '?', title: z.bauformLang }),
+            el('td', { class: 'zahl', text: z.aussen || (z.brauchtAussen ? '?' : '–') }),
+            el('td', { class: 'zahl', text: z.innen || (z.brauchtInnen ? '?' : '–') }), el('td', { text: z.ausfuehrung || '' }), el('td', { class: 'zart', text: z.tueren.join(', ') })]));
+      }), ['zahl'].concat(mitSystem ? [''] : []).concat(['', 'zahl', 'zahl'])));
+    var schl = b.schluessel.filter(function (s) { return s.menge > 0; });
+    karte.appendChild(el('h3', { text: 'Schlüssel' }));
+    if (!schl.length && !b.eigenschluessel.length) karte.appendChild(el('p', { class: 'zart', text: 'Noch keine Schlüssel mit Stückzahl im Plan.' }));
+    if (schl.length) karte.appendChild(tabelle(['Menge', 'Schl.Nr', 'Funktion'], schl.map(function (s) {
+      return el('tr', {}, [el('td', { class: 'zahl', text: String(s.menge) }), el('td', { text: s.schlNr }), el('td', { text: s.funktion })]);
+    }), ['zahl']));
+    if (b.eigenschluessel.length) {
+      karte.appendChild(el('h3', { text: 'Eigenschlüssel (ESL)' }));
+      karte.appendChild(tabelle(['Menge', 'Zyl.Nr.', 'Tür', 'Inhaber'], b.eigenschluessel.map(function (x) {
+        return el('tr', {}, [el('td', { class: 'zahl', text: String(x.menge) }), el('td', { text: x.zylNr }), el('td', { text: x.raum || x.tuer }), el('td', { class: 'zart', text: x.inhaber })]);
+      }), ['zahl']));
+    }
+    return karte;
+  }
+
+  /* --- Weniger scrollen: Filter, Dichte, Großansicht ----------------------- */
+  function gemerkt(schluessel, vorgabe) {
+    try { var w = global.localStorage ? global.localStorage.getItem(schluessel) : null; return w === null ? vorgabe : w; } catch (e) { return vorgabe; }
+  }
+  function merkenLokal(schluessel, wert) { try { if (global.localStorage) global.localStorage.setItem(schluessel, wert); } catch (e) {} }
+  function zylinderSichtbar() { return gemerkt('aufmass.planZylinder', 'an') !== 'aus'; }
+
+  /* Leiste über einem Plan. tabelleFinden liefert die aktuelle Tabelle
+     (der Europlan baut sie bei jeder Änderung neu). */
+  function planLeiste(block, tabelleFinden, optionen) {
+    optionen = optionen || {};
+    var suche = el('input', { type: 'search', class: 'plan-suche', placeholder: 'Türen filtern (Nr., Raum, Bereich)', value: Zustand.planFilter || '',
+      'aria-label': 'Türen im Plan filtern', oninput: function (e) { Zustand.planFilter = e.target.value; filtern(); } });
+    function filtern() {
+      var tab = tabelleFinden();
+      if (tab) filterAnwenden(tab, Zustand.planFilter || '');
+    }
+    var kompakt = gemerkt('aufmass.planDichte', 'normal') === 'kompakt';
+    function dichteSetzen() { block.classList.toggle('kompakt', kompakt); }
+    dichteSetzen();
+    function grossSetzen(an) {
+      Zustand.planGross = !!an;
+      block.classList.toggle('gross', Zustand.planGross);
+      document.body.classList.toggle('plan-gross-offen', Zustand.planGross);
+      grossKnopf.textContent = Zustand.planGross ? '✕ Großansicht schließen' : '⤢ Großansicht';
+      grossKnopf.setAttribute('aria-pressed', Zustand.planGross ? 'true' : 'false');
+    }
+    var grossKnopf = el('button', { type: 'button', class: 'klein', onclick: function () { grossSetzen(!Zustand.planGross); } });
+    var leiste = el('div', { class: 'plan-leiste' }, [
+      suche,
+      optionen.zylinderSchalter ? el('label', { class: 'schalter-klein', title: 'Spalten Bauform, Außen, Innen und Ausführung' }, [
+        el('input', { type: 'checkbox', checked: zylinderSichtbar(), onchange: function (e) { merkenLokal('aufmass.planZylinder', e.target.checked ? 'an' : 'aus'); optionen.zylinderSchalter(); } }),
+        el('span', { text: 'Zylinderangaben' })
+      ]) : null,
+      el('label', { class: 'schalter-klein', title: 'Kleinere Zellen: mehr Türen und Spalten auf einen Blick' }, [
+        el('input', { type: 'checkbox', checked: kompakt, onchange: function (e) { kompakt = e.target.checked; merkenLokal('aufmass.planDichte', kompakt ? 'kompakt' : 'normal'); dichteSetzen(); } }),
+        el('span', { text: 'Kompakt' })
+      ]),
+      grossKnopf
+    ]);
+    block.insertBefore(leiste, block.firstChild);
+    grossSetzen(!!Zustand.planGross);
+    if (!planLeiste.tasteAngemeldet) {
+      planLeiste.tasteAngemeldet = true;
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !Zustand.planGross || document.querySelector('.dialog-hinter')) return;
+        var offen = document.querySelector('.plan-block.gross');
+        Zustand.planGross = false;
+        document.body.classList.remove('plan-gross-offen');
+        if (offen) {
+          offen.classList.remove('gross');
+          var k = offen.querySelector('.plan-leiste button[aria-pressed]');
+          if (k) { k.textContent = '⤢ Großansicht'; k.setAttribute('aria-pressed', 'false'); }
+        }
+      });
+    }
+    return { filtern: filtern };
+  }
+  function filterAnwenden(tabelle, text) {
+    var suche = String(text || '').trim().toLowerCase();
+    var zeilen = tabelle.querySelectorAll('tbody tr');
+    var gruppe = null, sichtbarInGruppe = false;
+    function gruppeAbschliessen() { if (gruppe) gruppe.classList.toggle('gefiltert', !!suche && !sichtbarInGruppe); }
+    Array.prototype.forEach.call(zeilen, function (tr) {
+      if (tr.classList.contains('gruppenzeile')) {
+        gruppeAbschliessen();
+        gruppe = tr; sichtbarInGruppe = false;
+        return;
+      }
+      var treffer = !suche || String(tr.getAttribute('data-suche') || '').toLowerCase().indexOf(suche) !== -1;
+      tr.classList.toggle('gefiltert', !treffer);
+      if (treffer) sichtbarInGruppe = true;
+    });
+    gruppeAbschliessen();
+  }
+
+  global.ViewsEuroplan = { zeichnen: zeichnen, schalter: schalter, darstellung: darstellung, darstellungSetzen: darstellungSetzen, excelExport: excelExport, tuerDialog: tuerDialog,
+    zylinder: { zellen: zylZellen, kopfZellen: zylKopfZellen, dialog: zylinderDialog, lueckenLeiste: lueckenLeiste, bestellKarte: bestellKarte,
+                planLeiste: planLeiste, filterAnwenden: filterAnwenden, sichtbar: zylinderSichtbar, SPALTEN: ZYL_SPALTEN } };
 })(typeof window !== 'undefined' ? window : globalThis);

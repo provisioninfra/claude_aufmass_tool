@@ -182,16 +182,94 @@
           }
           zellen[sp.id] = z;
         });
-        zeilen.push({
+        positionsZeilen(p, t, zeilen, {
           tuer: t, basis: basis, mitlaeufer: mitlaeufer, bereich: g.titel,
-          zylNr: M.zylinderNummer(p, t), stk: Math.max(1, parseInt(t.anzahl, 10) || 1),
+          zylNr: M.zylinderNummer(p, t),
           esl: mitlaeufer ? null : eslVon(p, a, basis),
           inhaber: inh, eigenschluessel: a.ezJeBasis[basis.id] || [],
-          produktcode: M.produktcode(p, t), zellen: zellen
+          zellen: zellen
         });
       });
     });
     return { spalten: spalten, zeilen: zeilen, hinweise: a.hinweise, analyse: a };
+  }
+
+  /* Eine Tür, deren Zylinder verschiedene Längen brauchen, steht mit einer
+   * Zeile je Länge im Plan: dieselbe Zyl.Nr. (gleichschließend), dieselben
+   * Zeichen, eigene Stückzahl und eigener Type. Die Eigenschlüssel (ESL)
+   * stehen nur in der ersten Zeile - sie werden einmal bestellt. */
+  function positionsZeilen(p, t, zeilen, gemeinsam) {
+    var positionen = M.zylinderPositionen(t);
+    positionen.forEach(function (pos, i) {
+      var zeile = {};
+      Object.keys(gemeinsam).forEach(function (k) { zeile[k] = gemeinsam[k]; });
+      zeile.stk = pos.stk;
+      zeile.position = pos;
+      zeile.teil = i > 0;
+      zeile.teile = positionen.length;
+      if (i > 0) zeile.esl = null;
+      zeile.produktcode = M.produktcode(p, t, pos);
+      zeile.bauform = M.bauformKurz(t);
+      zeile.laenge = M.laengenText(t, pos);
+      zeile.aussen = pos.aussen; zeile.innen = pos.innen;
+      zeile.ausfuehrung = M.ausfuehrungText(t);
+      zeile.ohneZylinder = t.brauchtZylinder === false;
+      zeilen.push(zeile);
+    });
+  }
+
+  /* --- Bestellübersicht ------------------------------------------------------
+   * Zylinder zusammengefasst nach System, Bauform, Länge und Ausführung, mit
+   * den Türen, an die sie gehören; dazu die Schlüssel je Spalte mit Menge und
+   * die Eigenschlüssel je Zyl.Nr. Grundlage ist der Europlan - so stimmen
+   * Plan und Bestellung immer überein. */
+  function bestellung(p) {
+    var plan = europlan(p);
+    var gruppen = Object.create(null), reihe = [];
+    var luecken = [];
+    plan.zeilen.forEach(function (z) {
+      var t = z.tuer;
+      if (t.brauchtZylinder === false) return;
+      if (!z.teil) {
+        var fehlt = M.zylinderLuecken(t);
+        if (fehlt.length) luecken.push({ tuer: t, fehlt: fehlt });
+      }
+      var sysId = M.tuerSystemId ? M.tuerSystemId(p, t) : '';
+      var system = sysId ? ((K && K.systemLabel && K.systemLabel(sysId)) || sysId) : '';
+      var schluessel = [system, z.bauform, z.aussen, z.innen, z.ausfuehrung].join('|');
+      var g = gruppen[schluessel];
+      if (!g) {
+        g = gruppen[schluessel] = { system: system, bauform: z.bauform, bauformLang: t.zylinderBauform || '', aussen: z.aussen || '', innen: z.innen || '',
+          laenge: z.laenge || '', ausfuehrung: z.ausfuehrung || '', stk: 0, tueren: [], unvollstaendig: false,
+          brauchtAussen: M.zylinderBrauchtLaenge(t, 'aussen'), brauchtInnen: M.zylinderBrauchtLaenge(t, 'innen') };
+        reihe.push(g);
+      }
+      g.stk += z.stk;
+      var nr = t.nummer || t.bezeichnung || '?';
+      if (g.tueren.indexOf(nr) === -1) g.tueren.push(nr);
+      if (!z.bauform || (M.zylinderBrauchtLaenge(t, 'aussen') && !z.aussen) || (M.zylinderBrauchtLaenge(t, 'innen') && !z.innen)) g.unvollstaendig = true;
+    });
+    function zahl(v) { var n = parseFloat(String(v || '').replace(',', '.')); return isFinite(n) ? n : 9999; }
+    reihe.sort(function (a, b) {
+      return String(a.system).localeCompare(String(b.system), 'de') || (a.unvollstaendig - b.unvollstaendig) ||
+        String(a.bauform).localeCompare(String(b.bauform), 'de') || (zahl(a.aussen) - zahl(b.aussen)) || (zahl(a.innen) - zahl(b.innen)) ||
+        String(a.ausfuehrung).localeCompare(String(b.ausfuehrung), 'de');
+    });
+    var schluessel = plan.spalten.map(function (sp) {
+      return { schlNr: sp.schlNr || '', funktion: sp.funktion || '', menge: sp.menge || 0, art: sp.art };
+    });
+    var eigene = [];
+    plan.zeilen.forEach(function (z) {
+      if (z.teil || z.mitlaeufer || z.esl === null || z.esl === undefined) return;
+      eigene.push({ zylNr: z.zylNr, tuer: z.tuer.nummer || z.tuer.bezeichnung || '', raum: z.tuer.bezeichnung || '', menge: z.esl,
+                    inhaber: (z.inhaber || []).map(function (i) { return i.m.name; }).join(', ') });
+    });
+    var summe = function (liste) { return liste.reduce(function (s, x) { return s + (x.stk !== undefined ? x.stk : x.menge || 0); }, 0); };
+    return {
+      zylinder: reihe, schluessel: schluessel, eigenschluessel: eigene, luecken: luecken,
+      summeZylinder: summe(reihe), summeSchluessel: schluessel.reduce(function (s, x) { return s + x.menge; }, 0) + eigene.reduce(function (s, x) { return s + x.menge; }, 0),
+      plan: plan
+    };
   }
 
   /* --- Der Kreuzschließplan als Schlüsselliste („oldschool“) ---------------
@@ -232,8 +310,8 @@
         });
         var ez = a.ezJeBasis[basis.id] || [];
         var esl = mitlaeufer ? null : (ez.length ? ez.reduce(function (sum, s) { return sum + M.medienAnzahl(p, s); }, 0) : (basis.eigenschluesselVorgeplant ? 0 : null));
-        zeilen.push({ tuer: t, basis: basis, mitlaeufer: mitlaeufer, bereich: g.titel, zylNr: M.zylinderNummer(p, t),
-                      stk: Math.max(1, parseInt(t.anzahl, 10) || 1), esl: esl, produktcode: M.produktcode(p, t), zellen: zellen });
+        positionsZeilen(p, t, zeilen, { tuer: t, basis: basis, mitlaeufer: mitlaeufer, bereich: g.titel, zylNr: M.zylinderNummer(p, t),
+                      esl: esl, zellen: zellen });
       });
     });
     return { spalten: spalten, zeilen: zeilen, hinweise: a.hinweise, analyse: a };
@@ -525,13 +603,54 @@
             { bereich: 'G5:G504', typ: 'textLength', op: 'lessThanOrEqual', f1: 'maxZylNr', fehler: 'Maximal 10 Zeichen!' }
           ] },
         { name: 'Vorlagen', zellen: vorlagen, breiten: { A: 3.3, B: 69.3, D: 34.5, E: 34.4, F: 11.4 }, hoehen: { 1: 39.6, 2: 52.8, 6: 37.5, 7: 37.5, 10: 22.5 },
-          verbund: ['A1:A2', 'A6:A7', 'A10:A11'], versteckt: true }
+          verbund: ['A1:A2', 'A6:A7', 'A10:A11'], versteckt: true },
+        bestellBlatt(p)
       ],
       namen: { maxRaum: 'Vorlagen!$E$11', maxSlNr: 'Vorlagen!$C$11', maxTNr: 'Vorlagen!$B$11', maxZylNr: 'Vorlagen!$D$11',
                MusterAn: 'Vorlagen!$C$2', MusterBesitzer: 'Vorlagen!$E$2', MusterBesteller: 'Vorlagen!$D$2', MusterSDO: 'Vorlagen!$B$2',
                SlNrmgl: 'Vorlagen!$C$7', Sperrmgl: 'Vorlagen!$D$7', ZylNrmgl: 'Vorlagen!$B$7' },
       warnungen: blatt.warnungen, anzahlSpalten: blatt.anzahlSpalten, anzahlZeilen: blatt.anzahlZeilen
     };
+  }
+
+  /* Blatt „Bestellung“: Zylinder nach Bauform und Länge, Schlüssel je
+     Spalte, Eigenschlüssel je Zyl.Nr. - die Summen zum Bestellformular */
+  function bestellBlatt(p) {
+    var b = bestellung(p);
+    var z = {}, r = 1;
+    function setze(spalte, wert, stil) { if (wert === '' || wert === null || wert === undefined) return; z[spalte + r] = stil ? { v: wert, s: stil } : { v: wert }; }
+    setze('A', 'Bestellübersicht ' + (p.kunde || p.name || ''), 'fett'); r++;
+    setze('A', b.summeZylinder + ' Zylinder, ' + b.summeSchluessel + ' Schlüssel'); r += 2;
+    if (b.luecken.length) {
+      setze('A', 'Unvollständig: ' + b.luecken.map(function (l) { return l.tuer.nummer || l.tuer.bezeichnung; }).join(', '), 'fett'); r += 2;
+    }
+    setze('A', 'Zylinder', 'fett'); r++;
+    ['Stk.', 'System', 'Bauform', 'Außen', 'Innen', 'Ausführung', 'Türen'].forEach(function (k, i) { setze(spaltenName(i + 1), k, 'kopf'); });
+    r++;
+    b.zylinder.forEach(function (g) {
+      setze('A', g.stk); setze('B', g.system); setze('C', g.bauformLang || g.bauform || '?');
+      var a = parseFloat(String(g.aussen).replace(',', '.')), i = parseFloat(String(g.innen).replace(',', '.'));
+      setze('D', g.aussen ? (isFinite(a) && /^[\d.,]+$/.test(g.aussen) ? a : g.aussen) : (g.brauchtAussen ? '?' : '–'));
+      setze('E', g.innen ? (isFinite(i) && /^[\d.,]+$/.test(g.innen) ? i : g.innen) : (g.brauchtInnen ? '?' : '–'));
+      setze('F', g.ausfuehrung); setze('G', g.tueren.join(', '));
+      r++;
+    });
+    r++;
+    var schl = b.schluessel.filter(function (s) { return s.menge > 0; });
+    if (schl.length) {
+      setze('A', 'Schlüssel', 'fett'); r++;
+      ['Menge', 'Schl.Nr', 'Funktion'].forEach(function (k, i) { setze(spaltenName(i + 1), k, 'kopf'); });
+      r++;
+      schl.forEach(function (s) { setze('A', s.menge); setze('B', s.schlNr); setze('C', s.funktion); r++; });
+      r++;
+    }
+    if (b.eigenschluessel.length) {
+      setze('A', 'Eigenschlüssel (ESL)', 'fett'); r++;
+      ['Menge', 'Zyl.Nr.', 'Tür', 'Inhaber'].forEach(function (k, i) { setze(spaltenName(i + 1), k, 'kopf'); });
+      r++;
+      b.eigenschluessel.forEach(function (x) { setze('A', x.menge); setze('B', x.zylNr); setze('C', x.raum || x.tuer); setze('D', x.inhaber); r++; });
+    }
+    return { name: 'Bestellung', zellen: z, breiten: { A: 8, B: 16, C: 24, D: 9, E: 9, F: 30, G: 50 } };
   }
 
   /* Dateiname: wie die PDFs, aber .xlsx */
@@ -556,7 +675,7 @@
     ZEICHEN: ZEICHEN, ZEICHEN_TEXT: ZEICHEN_TEXT, SPALTEN_MAX: SPALTEN_MAX,
     analyse: analyse, europlan: europlan, kreuzplan: kreuzplan,
     moeglicheZeichen: moeglicheZeichen, zelleSetzen: zelleSetzen, inhaberAnlegen: inhaberAnlegen,
-    eslSetzen: eslSetzen, tuerAnlegen: tuerAnlegen, gruppenMenge: gruppenMenge, eigeneSpalte: eigeneSpalte,
+    eslSetzen: eslSetzen, tuerAnlegen: tuerAnlegen, gruppenMenge: gruppenMenge, eigeneSpalte: eigeneSpalte, bestellung: bestellung,
     evvaBlatt: evvaBlatt, evvaMappe: evvaMappe, dateiName: dateiName, alsText: alsText, spaltenName: spaltenName
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Europlan; }

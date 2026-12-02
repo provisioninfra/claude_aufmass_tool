@@ -48,7 +48,7 @@
     gleichschliessendMit: 'Gleichschließend mit', produktcode: 'Type / Produktcode', oberflaeche: 'Oberfläche', eigenschluesselVorgeplant: 'Eigenschlüssel vorgeplant',
     strukturId: 'Standort / Bereich', etage: 'Etage', anzahl: 'Anzahl baugleicher Türen',
     status: 'Status', notiz: 'Bemerkung', nacharbeit: 'Nacharbeit', nacharbeitText: 'Nacharbeit',
-    masseAussen: 'Zylinderlänge außen', masseInnen: 'Zylinderlänge innen',
+    masseAussen: 'Zylinderlänge außen', masseInnen: 'Zylinderlänge innen', zylinderPositionen: 'Zylinderlängen je Stück',
     zylinderBauform: 'Zylinder-Bauform', zylinderAusfuehrung: 'Zylinder-Ausführung',
     zylinderKnaufseite: 'Knaufseite',
     beschlagBauform: 'Beschlag-Bauform', beschlagSicherheit: 'Beschlag-Sicherheit',

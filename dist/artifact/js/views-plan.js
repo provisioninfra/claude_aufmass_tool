@@ -101,6 +101,11 @@
     }
 
     var schliessungen = M.spaltenSortiert(p);
+    /* Zylinderangaben (Bauform, Außen, Innen, Ausführung) zwischen Tür und
+       Schlüsselspalten - abschaltbar, damit der Plan bei Bedarf kompakt bleibt */
+    var ZYL = VEuro && VEuro.zylinder;
+    var mitZyl = !!(ZYL && ZYL.sichtbar());
+    var vorn = 1 + (mitZyl ? ZYL.SPALTEN.length : 0);   /* Zellen vor der ersten Schlüsselspalte */
 
     /* Entfernen ist ein eigener Modus: Auf dem Tablett soll niemand beim
      * Setzen von Berechtigungen versehentlich eine Zeile löschen. */
@@ -183,10 +188,10 @@
       reihenfolge.splice(nach, 0, s);
       Array.prototype.forEach.call(tabelle.querySelectorAll('tr'), function (tr) {
         if (tr.classList.contains('gruppenzeile')) return;
-        var zelle = tr.children[von + 1];
+        var zelle = tr.children[von + vorn];
         if (!zelle) return;
         tr.removeChild(zelle);
-        tr.insertBefore(zelle, tr.children[nach + 1] || null);
+        tr.insertBefore(zelle, tr.children[nach + vorn] || null);
       });
     }
 
@@ -195,7 +200,7 @@
       var aus = [];
       Array.prototype.forEach.call(tabelle.querySelectorAll('tr'), function (tr) {
         if (tr.classList.contains('gruppenzeile')) return;
-        var z = tr.children[i + 1];
+        var z = tr.children[i + vorn];
         if (z) aus.push(z);
       });
       return aus;
@@ -310,7 +315,7 @@
     /* Während des Ziehens darf der Finger die Matrix nicht rollen */
     tabelle.addEventListener('touchmove', function (e) { if (ziehen) e.preventDefault(); }, { passive: false });
 
-    var kopfZeile = el('tr', {}, [el('th', { class: 'ecke', text: 'Tür / Spalte' })]);
+    var kopfZeile = el('tr', {}, [el('th', { class: 'ecke', text: 'Tür / Spalte' })].concat(mitZyl ? ZYL.kopfZellen('kreuz') : []));
     schliessungen.forEach(function (s) {
       var titel = (s.kuerzel ? s.kuerzel + ' ' : '') + (s.bezeichnung || '');
       var traeger = M.traegerText(p, s);
@@ -342,10 +347,10 @@
     var gruppen = M.tuerenGruppiert(p);
     gruppen.forEach(function (g) {
       koerper.appendChild(el('tr', { class: 'gruppenzeile' }, [
-        el('td', { colspan: schliessungen.length + 1 }, el('span', { class: 'gruppen-titel', text: g.titel }))
+        el('td', { colspan: schliessungen.length + vorn }, el('span', { class: 'gruppen-titel', text: g.titel }))
       ]));
       g.tueren.forEach(function (t) {
-        var zeile = el('tr');
+        var zeile = el('tr', { 'data-suche': [t.nummer, t.bezeichnung, g.titel].join(' ') });
         zeile.appendChild(el('td', { class: 'tuername' + (entfernenAn.wert ? ' entfernbar' : '') }, [
           entfernenAn.wert
             ? el('button', {
@@ -359,6 +364,17 @@
           (parseInt(t.anzahl, 10) || 1) > 1 ? el('span', { class: 'zart', text: '  (' + t.anzahl + '×)' }) : null,
           M.istMitlaeufer(p, t) ? el('span', { class: 'zart gleich', title: 'gleichschließend mit Tür ' + (M.basisTuer(p, t).nummer || ''), text: '  = ' + M.zylinderNummer(p, t) }) : null
         ]));
+        if (mitZyl) {
+          ZYL.zellen(p, t, null, function (feld) {
+            if (entfernenAn.wert || ziehen) return;
+            var rahmenJetzt = tabelle.parentNode;
+            ZYL.dialog(p, t, feld, function () {
+              /* Nach dem Neuaufbau an derselben Stelle weiterarbeiten */
+              if (rahmenJetzt) Zustand.planRoll = { x: rahmenJetzt.scrollLeft, y: rahmenJetzt.scrollTop };
+              neuZeichnen();
+            });
+          }).forEach(function (td) { zeile.appendChild(td); });
+        }
         schliessungen.forEach(function (s) {
           var wert = M.getBerechtigung(p, t.id, s.id);
           var zelle = el('td', {
@@ -394,7 +410,11 @@
 
     /* --- Summenzeile --- */
     var summenZellen = [];
-    var summenZeile = el('tr', {}, [el('td', { class: 'tuername', text: 'Summe berechtigter Türen' })]);
+    var summenZeile = el('tr', {}, [el('td', { class: 'tuername', text: 'Summe berechtigter Türen' })]
+      .concat(mitZyl ? [el('td', { class: 'zyl-summe', colspan: ZYL.SPALTEN.length, text: (function () {
+        var n = p.tueren.reduce(function (s, x) { return s + (x.brauchtZylinder === false ? 0 : (parseInt(x.anzahl, 10) || 1)); }, 0);
+        return n + ' Zylinder';
+      })() })] : []));
     schliessungen.forEach(function (s) {
       var td = el('td', { text: '0' });
       summenZellen.push({ knoten: td, schliessung: s });
@@ -415,14 +435,30 @@
     summenAktualisieren();
 
     A.tastenNavigation(tabelle, 'td.zelle');
-    seite.appendChild(A.scrollHinweis(el('div', { class: 'matrix-rahmen' }, tabelle)));
+    var rahmen = el('div', { class: 'matrix-rahmen' }, tabelle);
+    var block = el('div', { class: 'plan-block' });
+    if (mitZyl) { var lk = ZYL.lueckenLeiste(p, rahmen, neuZeichnen); if (lk) block.appendChild(lk); }
+    block.appendChild(A.scrollHinweis(rahmen));
+    seite.appendChild(block);
+    if (Zustand.planRoll) {
+      var roll = Zustand.planRoll; Zustand.planRoll = null;
+      setTimeout(function () { rahmen.scrollLeft = roll.x; rahmen.scrollTop = roll.y; }, 0);
+    }
+    if (ZYL) {
+      var planLeiste = ZYL.planLeiste(block, function () { return tabelle; }, { zylinderSchalter: function () { neuZeichnen(); } });
+      planLeiste.filtern();
+      /* Der Entfernen-Schalter gehört in dieselbe Leiste - eine eigene Karte
+         darüber kostete eine halbe Bildschirmhöhe */
+      var leisteKnoten = block.querySelector('.plan-leiste');
+      if (leisteKnoten && werkzeuge.parentNode) { werkzeuge.classList.add('in-leiste'); leisteKnoten.appendChild(werkzeuge); }
+    }
 
     var legende = el('div', { class: 'matrix-legende' });
     K.BERECHTIGUNG.forEach(function (b) {
       if (!b.zeichen) return;
       legende.appendChild(el('span', {}, [el('b', { text: b.zeichen }), b.label]));
     });
-    legende.appendChild(el('span', { text: 'Spaltenkopf antippen: Spalte bearbeiten · lange drücken und ziehen: verschieben' }));
+    legende.appendChild(el('span', { text: 'Spaltenkopf antippen: Spalte bearbeiten · lange drücken und ziehen: verschieben' + (mitZyl ? ' · Bauform oder Länge antippen: Zylinder bearbeiten · rotes ? = Angabe fehlt' : '') }));
     seite.appendChild(legende);
 
     /* Schnellaktionen */
@@ -432,6 +468,9 @@
       el('button', { class: 'klein', text: 'Eine Spalte komplett leeren',
         onclick: function () { sammelAktion(schliessungen, 'nein', neuZeichnen); } })
     ]));
+
+    /* Bestellübersicht: Zylinder und Schlüssel, wie bestellt wird */
+    if (ZYL) seite.appendChild(ZYL.bestellKarte(p));
 
     /* Die Listen, aus denen die Spalten entstehen */
     seite.appendChild(VPers.listenKarte(neuZeichnen));

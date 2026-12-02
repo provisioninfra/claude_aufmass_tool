@@ -163,6 +163,19 @@ function tuerFelderEintragen(p, t, felder) {
     }
     let w = felder[k];
     const vorlage = VORLAGE_TUER[k];
+    /* Verschiedene Zylinderlängen: Liste aus { stk, aussen, innen } oder
+       Texten wie „2x30/35“. Stückzahl und Längen der Tür folgen daraus. */
+    if (k === 'zylinderPositionen') {
+      const liste = (Array.isArray(w) ? w : (w ? [w] : [])).map(x => {
+        if (x && typeof x === 'object') return { stk: x.stk, aussen: x.aussen, innen: x.innen };
+        const m = /^\s*(\d+)\s*[x×*]\s*([\d.,]*)\s*\/\s*([\d.,]*)\s*$/i.exec(String(x));
+        if (!m) throw new Error('zylinderPositionen: „' + x + '“ ist keine Position. Erwartet z. B. „2x30/35“ oder { stk: 2, aussen: "30", innen: "35" }.');
+        return { stk: m[1], aussen: m[2], innen: m[3] };
+      });
+      if (liste.length && !M.zylinderPositionenSetzen(t, liste)) throw new Error('zylinderPositionen: mindestens eine Position mit Stückzahl angeben.');
+      if (!liste.length) t.zylinderPositionen = [];
+      return;
+    }
     if (Array.isArray(vorlage)) {
       if (!Array.isArray(w)) w = (w === '' || w === null || w === undefined) ? [] : [w];
       w = w.map(String);
@@ -325,7 +338,7 @@ const WERKZEUGE = [
   },
   {
     name: 'tuer_anlegen',
-    beschreibung: 'Legt eine Tür an. felder: Feldname → Wert (katalog_lesen nennt alle Felder und Auswahlwerte; typisch: bezeichnung, kategorie, zylinderBauform, masseAussen, masseInnen, tuerblattstaerke, dornmass, entfernung, notiz). bereich: id oder Name des Gliederungseintrags. Ohne nummer wird die nächste laufende Nummer vergeben.',
+    beschreibung: 'Legt eine Tür an. felder: Feldname → Wert (katalog_lesen nennt alle Felder und Auswahlwerte; typisch: bezeichnung, kategorie, zylinderBauform, masseAussen, masseInnen, tuerblattstaerke, dornmass, entfernung, notiz; verschiedene Zylinderlängen baugleicher Türen als zylinderPositionen, z. B. [\"2x30/35\", \"1x40/45\"]). bereich: id oder Name des Gliederungseintrags. Ohne nummer wird die nächste laufende Nummer vergeben.',
     schema: O({ projektId: PROJEKT, felder: { type: 'object', description: 'Feldname → Wert', additionalProperties: true }, bereich: S('id oder Name des Bereichs') }, ['projektId', 'felder']),
     ausfuehren: async (a) => {
       const e = await verbindung().aendern(a.projektId, (p) => {

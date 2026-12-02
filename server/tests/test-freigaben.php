@@ -87,6 +87,14 @@ pruefe(is_wp_error($e) && $e->get_error_code() === 'matrix_unlesbar', 'eine Mask
 $e = Aufmass_Freigaben::anlegen('prj-f', null, '', $weber);
 pruefe(is_wp_error($e) && status_von($e) === 400, 'ohne Daten gibt es 400', fehlertext($e));
 
+/* Zylinderangaben (fünfter Eintrag einer Tür) sind reiner Anzeigetext */
+$zd = freigabedaten();
+$zd['t'][0][] = "DZ 31/36 \x07· Freidreh";
+$zd['t'][1][] = array('kein', 'Text');
+$zp = Aufmass_Freigaben::daten_pruefen($zd, 'prj-f');
+pruefe(!is_wp_error($zp) && $zp['t'][0][4] === 'DZ 31/36 · Freidreh', 'die Zylinderangabe einer Tür kommt als Text an, ohne Steuerzeichen', is_wp_error($zp) ? fehlertext($zp) : json_encode($zp['t'][0]));
+pruefe(!is_wp_error($zp) && count($zp['t'][1]) === 4 && count($zp['t'][2]) === 4, 'ein Array statt Text fällt weg, Türen ohne Angabe bleiben bei vier Einträgen', is_wp_error($zp) ? '' : json_encode($zp['t']));
+
 $f = Aufmass_Freigaben::anlegen('prj-f', freigabedaten(), 'http://example.test/aufmasstool/freigabe.html', $weber);
 pruefe(!is_wp_error($f), 'der Zuständige legt eine Freigabe an', fehlertext($f));
 $code = $f['code'];

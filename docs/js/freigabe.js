@@ -240,7 +240,9 @@
     var tueren = [];
     M.tuerenGruppiert(projekt).forEach(function (g) {
       g.tueren.forEach(function (t) {
-        tueren.push({ id: t.id, nr: t.nummer || '', bez: t.bezeichnung || '', bereich: g.titel });
+        /* Zylinderangaben (Bauform, Längen, Ausführung) sieht der Kunde nur
+           zum Lesen - als Kontrolle, ob die Tür richtig aufgenommen ist */
+        tueren.push({ id: t.id, nr: t.nummer || '', bez: t.bezeichnung || '', bereich: g.titel, zyl: M.zylinderKurzText ? text(M.zylinderKurzText(t), 120) : '' });
       });
     });
 
@@ -277,7 +279,7 @@
         return [m.id, m.name || '', (m.gruppen || []).slice(),
                 M.medienBereinigen(m.medien).map(function (x) { return [x.typ, x.anzahl]; })];
       }),
-      t: tueren.map(function (t) { return [t.id, t.nr, t.bez, t.bereich]; }),
+      t: tueren.map(function (t) { return t.zyl ? [t.id, t.nr, t.bez, t.bereich, t.zyl] : [t.id, t.nr, t.bez, t.bereich]; }),
       /* Gleichschließende Türen (Haupttür zuerst): Die Kundenseite hält ihre
          Felder einer Spalte gleich - sonst stünden Widersprüche im Plan, die
          beim Übernehmen stillschweigend die zuletzt gelesene Zelle gewinnt. */
@@ -350,6 +352,8 @@
     daten.mail = /@/.test(nurText(daten.mail, 200)) ? nurText(daten.mail, 200) : '';
     daten.pid = kennung(daten.pid) || String(daten.pid === null || daten.pid === undefined ? '' : daten.pid).slice(0, 64);
     daten.vb = verbuendeBereinigen(daten.vb, daten.t.map(function (x) { return Array.isArray(x) ? kennung(x[0]) : ''; }));
+    /* Die Zylinderangabe einer Tür ist reiner Anzeigetext */
+    daten.t.forEach(function (x) { if (Array.isArray(x) && x.length > 4) x[4] = nurText(x[4], 120); });
     return daten;
   }
 

@@ -254,7 +254,7 @@ function pruefe(bedingung, text, info) {
   pruefe(zellGroesse.height >= 44 && zellGroesse.width >= 44,
     'Matrixzellen sind mit einem Finger treffbar (' +
     Math.round(zellGroesse.width) + '×' + Math.round(zellGroesse.height) + ' px)');
-  const summe = await page.textContent('table.matrix tfoot td >> nth=1');
+  const summe = await page.textContent('table.matrix tfoot td:not(.tuername):not(.zyl-summe) >> nth=0');
   pruefe(/^\d+$/.test(summe.trim()), 'Summenzeile rechnet mit', 'gefunden: ' + summe);
 
   // --- PDF-Export ----------------------------------------------------------

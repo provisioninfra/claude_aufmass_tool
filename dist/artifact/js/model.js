@@ -187,6 +187,7 @@
       zylinderSkgStufe: '',       // nur, wenn die Ausführung „SKG“ gewählt ist
       gleichschliessendMit: '',   // Kennung der Tür, mit der diese Tür gleichschließend ist ('' = eigene Schließung)
       produktcode: '',            // Type / Produktcode für den Europlan; leer = aus den Zylinderangaben gebildet
+      zylinderPositionen: [],     // nur bei verschiedenen Längen: [{ stk, aussen, innen }], die erste gilt für masseAussen/-Innen
       eigenschluesselVorgeplant: false, // Eigenschlüssel vorgeplant, aber keine Schlüssel bestellt (ESL 0)
 
       beschlagBauform: '',
@@ -736,14 +737,136 @@
     'Briefkastenzylinder': 'BKZ', 'Schaltzylinder': 'SZ', 'Rundzylinder': 'RZ', 'Blindzylinder': 'BLZ',
     'Motorzylinder EVVA EMZY': 'EMZY'
   };
-  function produktcode(projekt, tuer) {
+  /* --- Zylinder als Bestellpositionen -------------------------------------
+   * Eine Tür hat „anzahl“ Zylinder derselben Bauform und Ausführung. Meist
+   * sind alle gleich lang (masseAussen/masseInnen). Brauchen sie verschiedene
+   * Längen, steht in zylinderPositionen je Länge eine Position mit Stückzahl.
+   * Die erste Position gilt immer für die Felder masseAussen/masseInnen der
+   * Tür; die Stückzahl der Tür bleibt maßgeblich: Die erste Position nimmt,
+   * was die übrigen nicht belegen. */
+  function massWert(v) {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'number') return isFinite(v) ? String(v) : '';
+    return typeof v === 'string' ? v.trim().slice(0, 20) : '';
+  }
+  function positionenBereinigen(liste) {
+    if (!Array.isArray(liste)) return [];
+    var aus = liste.filter(function (x) { return x && typeof x === 'object' && !Array.isArray(x); }).slice(0, 50).map(function (x) {
+      return { stk: Math.max(1, Math.min(999, parseInt(x.stk, 10) || 1)), aussen: massWert(x.aussen), innen: massWert(x.innen) };
+    });
+    return aus.length < 2 ? [] : aus;
+  }
+  function tuerAnzahl(tuer) { return Math.max(1, parseInt(tuer && tuer.anzahl, 10) || 1); }
+  function zylinderPositionen(tuer) {
+    if (!tuer) return [];
+    var anzahl = tuerAnzahl(tuer);
+    var erste = { stk: anzahl, aussen: massWert(tuer.masseAussen), innen: massWert(tuer.masseInnen), index: 0 };
+    var liste = positionenBereinigen(tuer.zylinderPositionen);
+    if (!liste.length || anzahl < 2) return [erste];
+    var weitere = liste.slice(1).map(function (x, i) { return { stk: x.stk, aussen: x.aussen, innen: x.innen, index: i + 1 }; });
+    /* Die Stückzahl der Tür gilt: Was über sie hinausgeht, fällt von hinten weg */
+    var belegt = 0;
+    weitere = weitere.filter(function (x) {
+      if (belegt + 1 >= anzahl) return false;
+      x.stk = Math.min(x.stk, anzahl - 1 - belegt);
+      belegt += x.stk;
+      return x.stk > 0;
+    });
+    erste.stk = anzahl - belegt;
+    return [erste].concat(weitere);
+  }
+  function hatMehrerePositionen(tuer) { return zylinderPositionen(tuer).length > 1; }
+  /* Positionen setzen (aus dem Plan oder dem Türformular): gleiche Längen
+     werden zusammengefasst, die Stückzahl der Tür ist danach die Summe. */
+  function zylinderPositionenSetzen(tuer, liste) {
+    var zusammen = [];
+    (Array.isArray(liste) ? liste : []).forEach(function (x) {
+      if (!x) return;
+      var stk = Math.max(0, Math.min(999, parseInt(x.stk, 10) || 0));
+      if (!stk) return;
+      var a = massWert(x.aussen), i = massWert(x.innen);
+      var gleich = zusammen.filter(function (y) { return y.aussen === a && y.innen === i; })[0];
+      if (gleich) gleich.stk += stk; else zusammen.push({ stk: stk, aussen: a, innen: i });
+    });
+    if (!zusammen.length) return false;
+    tuer.masseAussen = zusammen[0].aussen;
+    tuer.masseInnen = zusammen[0].innen;
+    tuer.anzahl = Math.min(999, zusammen.reduce(function (s, x) { return s + x.stk; }, 0));
+    tuer.zylinderPositionen = zusammen.length > 1 ? zusammen : [];
+    return true;
+  }
+  /* Länge eines Zylinders als Text: „31/36“; Halbzylinder nur außen */
+  function laengenText(tuer, pos) {
+    pos = pos || zylinderPositionen(tuer)[0] || {};
+    var a = massWert(pos.aussen), i = massWert(pos.innen);
+    if (!a && !i) return '';
+    if (tuer && tuer.zylinderBauform === 'Halbzylinder' && !i) return a + '/–';
+    return (a || '?') + '/' + (i || '?');
+  }
+  function bauformKurz(tuer) {
+    if (!tuer || tuer.brauchtZylinder === false) return '';
+    var bauform = String(tuer.zylinderBauform || '');
+    if (!bauform) return '';
+    return BAUFORM_KURZ[bauform] || bauform.replace(/\s*\(.*\)\s*/, '').slice(0, 4).toUpperCase();
+  }
+  /* Ausführung kurz: Zusatzfunktionen ohne Klammerzusatz, SKG mit Stufe,
+     Knaufseite beim Knaufzylinder. „gleichschließend“ steht schon in der
+     Zyl.Nr. und zählt hier nicht. */
+  function ausfuehrungText(tuer) {
+    if (!tuer || tuer.brauchtZylinder === false) return '';
+    var teile = [];
+    if (tuer.zylinderBauform === 'Knaufzylinder' && tuer.zylinderKnaufseite) teile.push(String(tuer.zylinderKnaufseite));
+    (tuer.zylinderAusfuehrung || []).forEach(function (x) {
+      var kurz = String(x || '').replace(/\s*\(.*\)\s*/, '').trim();
+      if (!kurz || kurz === 'gleichschließend') return;
+      if (kurz === 'SKG' && tuer.zylinderSkgStufe) kurz = String(tuer.zylinderSkgStufe);
+      teile.push(kurz);
+    });
+    return teile.join(', ');
+  }
+  /* Braucht dieser Zylinder Längen? Nicht bei Möbel-, Briefkastenzylinder
+     und Vorhangschloss; beim Halbzylinder nur außen. */
+  function zylinderBrauchtLaenge(tuer, seite) {
+    if (!tuer || tuer.brauchtZylinder === false) return false;
+    if (tuer.zylinderBauform && ZYL_OHNE_LAENGE.indexOf(tuer.zylinderBauform) !== -1) return false;
+    if (seite === 'innen' && tuer.zylinderBauform === 'Halbzylinder') return false;
+    return true;
+  }
+  /* Was fehlt für die Bestellung? Bauform und Längen jeder Position. */
+  function zylinderLuecken(tuer) {
+    var fehlt = [];
+    if (!tuer || tuer.brauchtZylinder === false) return fehlt;
+    if (!tuer.zylinderBauform) fehlt.push('bauform');
+    zylinderPositionen(tuer).forEach(function (pos) {
+      if (zylinderBrauchtLaenge(tuer, 'aussen') && !pos.aussen && fehlt.indexOf('aussen') === -1) fehlt.push('aussen');
+      if (zylinderBrauchtLaenge(tuer, 'innen') && !pos.innen && fehlt.indexOf('innen') === -1) fehlt.push('innen');
+    });
+    if (tuer.zylinderBauform === 'Knaufzylinder' && !tuer.zylinderKnaufseite) fehlt.push('knaufseite');
+    return fehlt;
+  }
+  /* Eine Zeile für Anzeige und Kundenseite: „DZ 31/36 · Freidreh“ */
+  function zylinderKurzText(tuer) {
+    if (!tuer || tuer.brauchtZylinder === false) return '';
+    var teile = [bauformKurz(tuer)];
+    var laengen = zylinderPositionen(tuer).map(function (pos) {
+      var l = laengenText(tuer, pos);
+      return l && hatMehrerePositionen(tuer) ? pos.stk + '× ' + l : l;
+    }).filter(Boolean);
+    if (laengen.length) teile.push(laengen.join(' + '));
+    var aus = ausfuehrungText(tuer);
+    var kopf = teile.filter(Boolean).join(' ');
+    return aus ? (kopf ? kopf + ' · ' + aus : aus) : kopf;
+  }
+
+  function produktcode(projekt, tuer, position) {
     if (!tuer) return '';
     if (tuer.produktcode) return String(tuer.produktcode);
     if (tuer.brauchtZylinder === false) return '';
     var teile = [];
     var bauform = String(tuer.zylinderBauform || '');
     if (bauform) teile.push(BAUFORM_KURZ[bauform] || bauform.replace(/\s*\(.*\)\s*/, '').slice(0, 4).toUpperCase());
-    var a = String(tuer.masseAussen || '').trim(), i2 = String(tuer.masseInnen || '').trim();
+    var pos = position || zylinderPositionen(tuer)[0] || {};
+    var a = massWert(pos.aussen), i2 = massWert(pos.innen);
     if (a || i2) teile.push((a || '?') + '/' + (i2 || '?'));
     (tuer.zylinderAusfuehrung || []).forEach(function (x) {
       var kurz = String(x || '').replace(/\s*\(.*\)\s*/, '').trim();
@@ -1180,25 +1303,29 @@
           if (t.zylinderKnaufseite && t.zylinderBauform === 'Knaufzylinder') {
             zylBasis += ' (' + t.zylinderKnaufseite + ')';
           }
-          var aussen = String(t.masseAussen || '').trim();
-          var innen = String(t.masseInnen || '').trim();
-          var gesamt = '';
-          if (/^\d+([.,]\d+)?$/.test(aussen) && /^\d+([.,]\d+)?$/.test(innen)) {
-            /* Auf Zehntel gerundet wie im Formular - sonst stünde „75.30000000000001“ in der Liste */
-            gesamt = String(Math.round((parseFloat(aussen.replace(',', '.')) + parseFloat(innen.replace(',', '.'))) * 10) / 10);
-          }
-          addPos(b, {
-            gruppe: 'Zylinder',
-            bezeichnung: zylBasis,
-            mass: (aussen || innen) ? ((aussen || '?') + '/' + (innen || '?') + ' mm') : '',
-            ausfuehrung: (t.zylinderAusfuehrung || []).join(', '),
-            felder: {
-              laengeAussen: aussen,
-              laengeInnen: innen,
-              gesamtlaenge: gesamt,
-              knaufseite: (t.zylinderBauform === 'Knaufzylinder') ? (t.zylinderKnaufseite || '') : ''
-            },
-            menge: anzahl, tuer: t
+          /* Je Länge eine Position: baugleiche Türen können verschieden
+             lange Zylinder brauchen */
+          zylinderPositionen(t).forEach(function (pos) {
+            var aussen = String(pos.aussen || '').trim();
+            var innen = String(pos.innen || '').trim();
+            var gesamt = '';
+            if (/^\d+([.,]\d+)?$/.test(aussen) && /^\d+([.,]\d+)?$/.test(innen)) {
+              /* Auf Zehntel gerundet wie im Formular - sonst stünde „75.30000000000001“ in der Liste */
+              gesamt = String(Math.round((parseFloat(aussen.replace(',', '.')) + parseFloat(innen.replace(',', '.'))) * 10) / 10);
+            }
+            addPos(b, {
+              gruppe: 'Zylinder',
+              bezeichnung: zylBasis,
+              mass: (aussen || innen) ? ((aussen || '?') + '/' + (innen || '?') + ' mm') : '',
+              ausfuehrung: (t.zylinderAusfuehrung || []).join(', '),
+              felder: {
+                laengeAussen: aussen,
+                laengeInnen: innen,
+                gesamtlaenge: gesamt,
+                knaufseite: (t.zylinderBauform === 'Knaufzylinder') ? (t.zylinderKnaufseite || '') : ''
+              },
+              menge: pos.stk, tuer: t
+            });
           });
         }
 
@@ -1517,6 +1644,13 @@
         /* Beim Halbzylinder gibt es innen keine Länge zu bestellen */
         if (t.zylinderBauform !== 'Halbzylinder') {
           verlangen('masseInnen', 'Länge innen', 'zylinder');
+        }
+        /* Weitere Zylinder mit eigenen Längen brauchen ihre Längen ebenso */
+        if (hatMehrerePositionen(t)) {
+          alle.push({ schluessel: 'zylinderPositionen', label: 'Längen der weiteren Zylinder', abschnitt: 'zylinder',
+                      fehlt: zylinderPositionen(t).slice(1).some(function (pos) {
+                        return !pos.aussen || (t.zylinderBauform !== 'Halbzylinder' && !pos.innen);
+                      }) });
         }
       }
       if (t.zylinderBauform === 'Knaufzylinder') {
@@ -2236,7 +2370,8 @@
         neu[k] = (t && t[k] !== undefined) ? t[k] : tuerVorlage[k];
       });
       neu.id = t && typeof t.id === 'string' && t.id ? t.id : uid('tur');
-      typenAngleichen(neu, tuerVorlage, ['id', 'strukturId', 'fotos', 'zylinderAusfuehrung', 'beschlagOptionen', 'komponenten']);
+      typenAngleichen(neu, tuerVorlage, ['id', 'strukturId', 'fotos', 'zylinderAusfuehrung', 'beschlagOptionen', 'komponenten', 'zylinderPositionen']);
+      neu.zylinderPositionen = positionenBereinigen(neu.zylinderPositionen);
       neu.anzahl = anzahlNormieren(neu.anzahl);
       if (neu.strukturId !== null && typeof neu.strukturId !== 'string') neu.strukturId = null;
       ['zylinderAusfuehrung', 'beschlagOptionen', 'komponenten', 'fotos'].forEach(function (k) {
@@ -2401,6 +2536,9 @@
     berechtigungSetzenVerbund: berechtigungSetzenVerbund,
     istBerechtigt: istBerechtigt,
     produktcode: produktcode,
+    zylinderPositionen: zylinderPositionen, zylinderPositionenSetzen: zylinderPositionenSetzen, hatMehrerePositionen: hatMehrerePositionen,
+    laengenText: laengenText, bauformKurz: bauformKurz, ausfuehrungText: ausfuehrungText, zylinderBrauchtLaenge: zylinderBrauchtLaenge,
+    zylinderLuecken: zylinderLuecken, zylinderKurzText: zylinderKurzText, BAUFORM_KURZ: BAUFORM_KURZ,
     strukturPfad: strukturPfad,
     knotenMitUnter: knotenMitUnter,
     tuerenUnter: tuerenUnter,

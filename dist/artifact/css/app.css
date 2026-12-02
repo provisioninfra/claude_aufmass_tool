@@ -1243,6 +1243,9 @@ table.matrix td.tuername .gleich { font-size: 11.5px; color: var(--akzent); }
   table.matrix.europlan tbody td.links.nr { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
   table.matrix.europlan thead th.links.nr, table.matrix.europlan tbody td.links.nr { position: sticky; left: 0; z-index: 3; }
   table.matrix.europlan tbody td.links.stk, table.matrix.europlan tbody td.links.esl, table.matrix.europlan tbody td.links.zyl { min-width: 40px; }
+  /* Die Zylinderspalten brauchen hier zu viel Breite: Auf dem Telefon stehen
+     Bauform und Längen im Kreuzschließplan und in der Bestellübersicht. */
+  table.matrix.europlan .zylspalte, table.matrix.europlan td.zyl-zelle { display: none; }
 }
 
 /* Meldungen stapeln sich nicht endlos: höchstens drei, die ältesten gehen zuerst. */
@@ -1358,3 +1361,92 @@ table.matrix tr.gruppenzeile .gruppen-titel { position: sticky; left: 0; display
 
 /* Zeilen und Karten in Kästen mit overflow: hidden: die Fokusmarke liegt innen, sonst wird sie abgeschnitten */
 .tuer-zeile:focus-visible, tr.anklickbar:focus-visible, .knoten:focus-visible, .projekt-karte:focus-visible { outline-offset: -3px; }
+
+/* --- Zylinderangaben in beiden Plänen ------------------------------------- */
+table.matrix th.zyl-kopf {
+  position: sticky; top: 0; z-index: 4; background: var(--flaeche-3); vertical-align: bottom;
+  font-size: 11.5px; font-weight: 600; color: var(--text-schwach); padding: 6px 8px; text-align: left;
+  white-space: nowrap; border-right: 1px solid var(--rand-zart);
+}
+table.matrix th.zyl-kopf.ausf { border-right: 2px solid var(--rand); }
+table.matrix td.zyl-zelle {
+  padding: 4px 8px; font-size: 12.5px; white-space: nowrap; cursor: pointer; background: var(--flaeche);
+  border-right: 1px solid var(--rand-zart); color: var(--text); touch-action: manipulation; vertical-align: middle;
+}
+table.matrix td.zyl-zelle.bauform { font-weight: 700; text-align: center; min-width: 48px; }
+table.matrix td.zyl-zelle.aussen, table.matrix td.zyl-zelle.innen { text-align: right; font-variant-numeric: tabular-nums; min-width: 52px; }
+table.matrix td.zyl-zelle.ausf { max-width: 200px; overflow: hidden; text-overflow: ellipsis; color: var(--text-schwach); font-size: 12px; border-right: 2px solid var(--rand); }
+table.matrix td.zyl-zelle .pos { line-height: 1.35; }
+table.matrix td.zyl-zelle.fehlt { background: rgba(179,38,30,.10); color: var(--rot); font-weight: 700; }
+table.matrix td.zyl-zelle.ohne { color: var(--text-zart); }
+table.matrix td.zyl-zelle.wiederholt { color: var(--text-zart); }
+table.matrix td.zyl-zelle:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
+@media (hover: hover) { table.matrix td.zyl-zelle:hover { background: var(--akzent-bg); } table.matrix td.zyl-zelle.fehlt:hover { background: rgba(179,38,30,.18); } }
+table.matrix td.zyl-zelle.blinken { animation: zyl-blinken .4s ease-in-out 4 alternate; }
+@keyframes zyl-blinken { to { background: rgba(179,38,30,.35); } }
+table.matrix tfoot td.zyl-summe { text-align: left; color: var(--text-schwach); font-weight: 600; padding-left: 8px; }
+table.matrix.europlan thead th.links.zylspalte { top: calc(var(--kopfhoehe) + 26px); }
+table.matrix.europlan tr.teil td.links.zp, table.matrix.europlan tr.teil td.links.nr, table.matrix.europlan tr.teil td.links.raum { color: var(--text-zart); }
+
+/* Europlan: Tür.Nr. und Raum bleiben beim Rollen nach rechts stehen */
+table.matrix.europlan { --zp-breite: 38px; --nr-breite: 92px; --raum-breite: 170px; }
+table.matrix.europlan .links.zp { min-width: var(--zp-breite); max-width: var(--zp-breite); width: var(--zp-breite); box-sizing: border-box; }
+table.matrix.europlan .links.nr { position: sticky; left: var(--zp-breite); z-index: 3; min-width: var(--nr-breite); max-width: var(--nr-breite); width: var(--nr-breite); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+table.matrix.europlan .links.raum { position: sticky; left: calc(var(--zp-breite) + var(--nr-breite)); z-index: 3; min-width: var(--raum-breite); max-width: var(--raum-breite); width: var(--raum-breite); box-sizing: border-box; border-right: 2px solid var(--rand) !important; }
+table.matrix.europlan thead th.links.nr, table.matrix.europlan thead th.links.raum { z-index: 5; }
+@media (max-width: 960px) { table.matrix.europlan { --raum-breite: 130px; } }
+@media (max-width: 720px) { table.matrix.europlan { --nr-breite: 70px; --raum-breite: 110px; } }
+
+/* Leiste über dem Plan: Filter, Schalter, Großansicht */
+.plan-block { position: relative; }
+.plan-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+.plan-leiste .plan-suche { flex: 1 1 220px; max-width: 360px; min-height: 40px; }
+.schalter-klein { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-schwach); cursor: pointer; min-height: 40px; }
+.schalter-klein input { width: 18px; height: 18px; margin: 0; }
+table.matrix tr.gefiltert { display: none; }
+.zyl-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; margin-bottom: 8px; border-radius: var(--radius); font-size: 13px; }
+.zyl-status.fehlt { background: rgba(179,38,30,.08); color: var(--rot); border: 1px solid rgba(179,38,30,.25); }
+.zyl-status.ok { background: var(--hausfarbe-flaeche); color: var(--akzent); }
+.zyl-status .fuellen { flex: 1 1 260px; }
+
+/* Kompakt: kleinere Zellen, mehr auf einen Blick */
+.plan-block.kompakt table.matrix td.zelle { height: 32px; min-width: 32px; font-size: 13px; }
+.plan-block.kompakt table.matrix th.spaltenkopf { width: 32px; min-width: 32px; max-width: 32px; }
+.plan-block.kompakt table.matrix th.spaltenkopf .dreh { font-size: 11px; }
+.plan-block.kompakt table.matrix td.tuername { padding: 3px 8px; font-size: 12px; }
+.plan-block.kompakt table.matrix td.zyl-zelle, .plan-block.kompakt table.matrix.europlan tbody td.links { padding: 2px 6px; font-size: 12px; }
+.plan-block.kompakt table.matrix.europlan td.zelle { width: 30px; min-width: 30px; height: 30px; }
+.plan-block.kompakt table.matrix.europlan thead th.menge, .plan-block.kompakt table.matrix.europlan thead th.schlnr { width: 30px; min-width: 30px; max-width: 30px; }
+
+/* Großansicht: der Plan füllt den Bildschirm */
+.plan-block.gross {
+  position: fixed; inset: 0; z-index: 40; background: var(--flaeche-2); padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+.plan-block.gross .matrix-huelle { flex: 1 1 auto; min-height: 0; display: flex; }
+.plan-block.gross .matrix-rahmen { max-height: none; height: 100%; display: block; }
+body.plan-gross-offen { overflow: hidden; }
+
+/* Zylinder-Dialog */
+.zyl-dialog .schalter-zeile { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-weight: 600; }
+.zyl-dialog .schalter-zeile input { width: 20px; height: 20px; }
+table.zyl-positionen { border-collapse: collapse; }
+table.zyl-positionen th { font-size: 12px; font-weight: 600; color: var(--text-schwach); text-align: left; padding: 2px 8px 4px 0; }
+table.zyl-positionen td { padding: 3px 8px 3px 0; }
+table.zyl-positionen input { width: 82px; min-height: 40px; }
+table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
+
+/* Bestellübersicht */
+.karte.bestellung { margin-top: 18px; }
+.karte.bestellung > summary { cursor: pointer; font-size: 15px; padding: 2px 0; }
+.karte.bestellung h3 { font-size: 13.5px; margin: 16px 0 6px; color: var(--akzent); }
+.karte.bestellung .tabelle-rahmen { overflow-x: auto; }
+.karte.bestellung table.liste-tabelle { border-collapse: collapse; font-size: 13px; min-width: 420px; }
+.karte.bestellung table.liste-tabelle th { text-align: left; font-size: 12px; color: var(--text-schwach); font-weight: 600; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--rand); }
+.karte.bestellung table.liste-tabelle td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--rand-zart); vertical-align: top; }
+.karte.bestellung table.liste-tabelle .zahl { text-align: right; font-variant-numeric: tabular-nums; padding-right: 14px; }
+.karte.bestellung tr.unvollstaendig td { color: var(--rot); }
+.plan-leiste .werkzeuge.in-leiste { margin: 0 !important; padding: 0; border: 0; background: none; box-shadow: none; display: inline-flex; align-items: center; gap: 8px; }
+.plan-leiste .werkzeuge.in-leiste .zart { display: none; }
+.plan-leiste .werkzeuge.in-leiste .feld, .plan-leiste .werkzeuge.in-leiste label { margin: 0; font-size: 13px; }
+.karte.bestellung table.liste-tabelle th.zahl { text-align: right; padding-right: 14px; }

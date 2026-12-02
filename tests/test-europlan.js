@@ -12,6 +12,7 @@ const BILDER = process.env.AUFMASS_BILDER || '';
 let ok = 0, fehler = 0;
 function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler++; console.log('  FEHL ' + t + (i ? '\n         -> ' + String(i).slice(0, 400) : '')); } }
 const DLG = '.dialog-hinter:last-of-type .dialog';
+const kopfAlt = k => k.slice(0, 5).concat(['Type (Produktcode)']).concat(k.slice(9));
 
 /* ZIP (store) entpacken - ohne Bibliothek */
 function entpacken(bytes) {
@@ -88,11 +89,19 @@ function zellen(sheetXml) {
     await page.waitForSelector('table.matrix.europlan');
     pruefe(await page.$('.plan-schalter button[data-darstellung="euro"].aktiv') !== null, 'der Europlan ist gewählt');
     pruefe(/Europlan/.test(await page.textContent('h1')), 'die Überschrift wechselt');
-    const kopf = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim()));
+    const kopf = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim())).then(kopfAlt);
     pruefe(kopf.join('|') === 'ZP|Tür.Nr.|Raumbezeichnung|Stk.|ESL|Type (Produktcode)|Zyl.Nr.|HS|Z', 'Kopfzeile: ZP, Tür.Nr., Raumbezeichnung, Stk., ESL, Type, Zyl.Nr., HS, Z', kopf.join('|'));
     const mengen = await page.$$eval('table.matrix.europlan thead tr.menge th', n => n.map(x => x.textContent.trim()));
     pruefe(mengen.join('|') === '3|', 'Menge: 3 Hauptschlüssel, keine reinen Gruppenschlüssel', mengen.join('|'));
-    const zeile = async (raum) => page.$eval('table.matrix.europlan tbody tr:has(td.raum:text-is("' + raum + '"))', r => [].slice.call(r.querySelectorAll('td')).map(td => td.textContent.trim()));
+    /* Seit 1.6.0 stehen Bauform, Außen, Innen und Ausführung als eigene Spalten
+       (5 bis 8) statt der Type-Spalte. Die Prüfungen unten lesen die Zeilen im
+       alten Raster (Type als „DZ 31/36“); zeileRoh liefert die echten Zellen. */
+    const zeileRoh = async (raum) => page.$eval('table.matrix.europlan tbody tr:has(td.raum:text-is("' + raum + '"))', r => [].slice.call(r.querySelectorAll('td')).map(td => td.textContent.trim()));
+    const zeile = async (raum) => { const r = await zeileRoh(raum); return r && r.slice(0, 5).concat([r[5] === '?' || r[5] === '—' ? '' : [r[5], r[6] + '/' + r[7], r[8]].filter(Boolean).join(' ')]).concat(r.slice(9)); };
+    const rohKopf = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim()));
+    pruefe(rohKopf.slice(0, 10).join('|') === 'ZP|Tür.Nr.|Raumbezeichnung|Stk.|ESL|Bauform|Außen|Innen|Ausführung|Zyl.Nr.', 'Zylinderangaben als eigene Spalten: Bauform, Außen, Innen, Ausführung', rohKopf.join('|'));
+    const hausRoh = await zeileRoh('Haustür');
+    pruefe(hausRoh[5] === 'DZ' && hausRoh[6] === '31' && hausRoh[7] === '36', 'Haustür: Bauform DZ, außen 31, innen 36', hausRoh.join('|'));
     const haus = await zeile('Haustür');
     pruefe(haus.slice(1).join('|') === '1|Haustür|1||DZ 31/36|1|X|Z', 'Haustür: Zyl.Nr. 1, Type DZ 31/36, X und Z', haus.join('|'));
     const w1 = await zeile('Wohnung 1');
@@ -134,7 +143,7 @@ function zellen(sheetXml) {
     await page.waitForTimeout(300);
     const w3 = await zeile('Wohnung 3');
     pruefe(w3[8] === 'Z', 'Wohnung 3 wird von der Gruppe gesperrt: ' + w3[8], w3.join('|'));
-    const kopf2 = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim()));
+    const kopf2 = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim())).then(kopfAlt);
     pruefe(kopf2.length === 10 && kopf2[9] === '4', 'der Mieter von Wohnung 3 steht jetzt als eigene Spalte (Schl.Nr. 4 = seine Zyl.Nr.)', kopf2.join('|'));
     pruefe((await zeile('Haustür'))[9] === 'X' && w3[9] === 'X', 'seine Spalte zeigt die Haustür (über die Gruppe) und Wohnung 3', (await zeile('Haustür')).join('|'));
     pruefe((await page.evaluate(() => { const p = window.AppKern.Zustand.projekt; const m = p.mitarbeiter.filter(x => /Whg\. 3/.test(x.name))[0]; return m && m.gruppen.length; })) === 1, 'der Mieter bleibt in seiner Gruppe');
@@ -145,7 +154,7 @@ function zellen(sheetXml) {
     await (await zelle('Wohnung 3', 2)).click(); await page.waitForSelector(DLG + ' .wahl-liste');
     await page.click(DLG + ' .wahl-liste .wahl:has(b:text-is("I"))'); await page.waitForTimeout(300);
     const w3b = await zeile('Wohnung 3');
-    pruefe(w3b[8] === 'I' && (await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.length)) === 9, 'I setzt den vorhandenen Inhaber wieder in die Gruppe, die Extraspalte verschwindet', w3b.join('|'));
+    pruefe(w3b[8] === 'I' && (await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.length) - 3) === 9, 'I setzt den vorhandenen Inhaber wieder in die Gruppe, die Extraspalte verschwindet', w3b.join('|'));
     /* Neue Tür anlegen und I vergeben: Inhaber-Dialog */
     await page.click('button:has-text("+ Tür / Zylinder")');
     await page.waitForSelector(DLG + ' input');
@@ -220,7 +229,7 @@ function zellen(sheetXml) {
     await page.click('.plan-schalter button[data-darstellung="euro"]');
     await page.waitForSelector('table.matrix.europlan');
     const w2e = await zeile('Wohnung 2');
-    const kopf3 = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim()));
+    const kopf3 = await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.map(x => x.textContent.trim())).then(kopfAlt);
     const iNeu = kopf3.indexOf(w2e[1]);
     pruefe(w2e[8] === 'Z', 'im Europlan sperrt die Gruppe Wohnung 2 (Z)', w2e.join('|'));
     pruefe(iNeu > 8, 'der Mieter von Wohnung 2 steht als eigene Spalte mit seiner Zyl.Nr. ' + w2e[1], kopf3.join('|'));
@@ -231,7 +240,7 @@ function zellen(sheetXml) {
     await page.evaluate(() => { const p = window.AppKern.Zustand.projekt, M = window.Model; const t = p.tueren.filter(x => x.bezeichnung === 'Wohnung 2')[0]; const s = p.schliessungen.filter(x => x.art === 'gruppe')[0]; M.berechtigungSetzenVerbund(p, t.id, s.id, 'nein'); window.AppKern.speichern(); });
     await page.click('.plan-schalter button[data-darstellung="kreuz"]'); await page.waitForSelector('table.matrix:not(.europlan)');
     await page.click('.plan-schalter button[data-darstellung="euro"]'); await page.waitForSelector('table.matrix.europlan');
-    pruefe((await zeile('Wohnung 2'))[8] === 'I' && (await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.length)) === kopf3.length - 1, 'ohne das Gruppenkreuz ist der Mieter wieder gefaltet (I)');
+    pruefe((await zeile('Wohnung 2'))[8] === 'I' && (await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.length) - 3) === kopf3.length - 1, 'ohne das Gruppenkreuz ist der Mieter wieder gefaltet (I)');
 
     console.log('\n== EVVA-Formular (Excel) ==');
     const dateien = await page.evaluate(async () => {

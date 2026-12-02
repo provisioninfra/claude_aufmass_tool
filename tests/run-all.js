@@ -38,6 +38,8 @@ const reihen = [
   ['API & Claude Code','test-api.js'],
   ['Europlan (Modell)', 'test-europlan-modell.js'],
   ['Europlan (Browser)', 'test-europlan.js'],
+  ['Zylinder (Modell)', 'test-zylinder-modell.js'],
+  ['Zylinder (Pläne)', 'test-zylinder-plan.js'],
   ['Gleichlauf PHP↔JS','test-gleichlauf.js'],
   ['Offline-Betrieb', 'test-offline-pwa.js'],
   ['Aktualisierung',  'test-aktualisierung.js'],

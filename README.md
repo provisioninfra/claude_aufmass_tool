@@ -35,11 +35,17 @@ Es gibt es in zwei Fassungen:
   Plan; die Mitarbeiter- und Gruppenlisten stehen unter der Matrix. Spalten
   lassen sich mit einem langen Druck auf den Kopf greifen und verschieben
 * **Europlan** – derselbe Plan in der Schreibweise der Hersteller, per
-  Umschalter neben dem Kreuzschließplan: Zylinder mit Zyl.Nr., Stk., ESL
-  und Type, Schlüssel als Spalten mit X, I, Z, M und O. Beide Ansichten
-  sind bearbeitbar und immer synchron; gleichschließende Türen tragen
-  dieselbe Zyl.Nr. wie ihre Haupttür. Dazu das **EVVA-Bestellformular als
-  Excel**, wahlweise als Europlan oder als Kreuzschließplan
+  Umschalter neben dem Kreuzschließplan: Zylinder mit Zyl.Nr., Stk., ESL,
+  Bauform, Länge außen und innen und Ausführung, Schlüssel als Spalten mit
+  X, I, Z, M und O. Beide Ansichten sind bearbeitbar und immer synchron;
+  gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür. Dazu
+  das **EVVA-Bestellformular als Excel**, wahlweise als Europlan oder als
+  Kreuzschließplan, mit Blatt „Bestellung“
+* **Zylinderangaben als Bestellgrundlage** – Bauform, Längen und
+  Ausführung als Spalten in beiden Plänen, per Klick bearbeitbar, fehlende
+  Angaben rot markiert, verschiedene Längen bei baugleichen Türen, darunter
+  die Bestellübersicht (Zylinder nach Bauform und Länge, Schlüssel,
+  Eigenschlüssel). Filter, Kompakt-Ansicht und Großansicht für große Pläne
 * **PDF-Ausgaben** auf Knopfdruck: Türliste (kompakt und ausführlich),
   Kreuzschließplan, Europlan, Materialliste, Prüfprotokoll
 * **Projektdatei** zum Austausch zwischen iPad und Büro-Rechner

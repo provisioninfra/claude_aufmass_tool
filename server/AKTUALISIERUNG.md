@@ -2,10 +2,46 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.5.5** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.6.0** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.5.5 bringt** (gegenüber 1.5.4) – Zylindernummern wie im
+**Was 1.6.0 bringt** (gegenüber 1.5.5) – Zylinderangaben in beiden Plänen,
+Bestellübersicht, übersichtlichere Planansichten
+
+- **Bauform, Länge außen, Länge innen und Ausführung** stehen als eigene
+  Spalten im Kreuzschließplan (zwischen Tür und Schlüsselspalten, mit dem
+  Schalter „Zylinderangaben“ ausblendbar) und im Europlan (statt der
+  bisherigen Type-Spalte). So lässt sich der Plan direkt als
+  Bestellgrundlage nutzen.
+- **Direkt im Plan bearbeiten:** Ein Klick auf Bauform, Länge oder
+  Ausführung öffnet einen kleinen Dialog. Was dort eingetragen wird, steht
+  sofort in beiden Plänen, in Türliste und Materialliste.
+- **Fehlende Angaben fallen auf:** rot mit „?“, darüber ein Zähler mit
+  „Zur ersten Lücke“ und „Nacheinander ergänzen“ (öffnet eine Lücke nach
+  der anderen).
+- **Verschiedene Längen bei baugleichen Türen:** Im Dialog „+ weitere
+  Länge“. Der Europlan zeigt dann je Länge eine Zeile mit eigener
+  Stückzahl und derselben Zyl.Nr.; der Kreuzschließplan zeigt die Längen
+  untereinander. Auch das Türformular bietet „Verschiedene Längen …“.
+- **Bestellübersicht** unter beiden Plänen, als letzte Seite der beiden
+  Plan-PDFs und als Blatt „Bestellung“ im EVVA-Excel: Zylinder
+  zusammengefasst nach System, Bauform, Länge und Ausführung mit den
+  Türen, dazu die Schlüssel je Spalte und die Eigenschlüssel je Zyl.Nr.
+- **Weniger Scrollen:** Türen filtern (Nummer, Raum, Bereich), Schalter
+  „Kompakt“ für kleinere Zellen, „Großansicht“ für den ganzen Bildschirm
+  (Esc schließt). Im Europlan bleiben Tür.Nr. und Raum beim Rollen nach
+  rechts stehen. Der Schalter „Türen und Spalten entfernen“ sitzt in der
+  Leiste über dem Plan statt in einer eigenen Karte.
+- **PDF:** Beide Pläne zeigen die Zylinderspalten auf jedem Blatt (A4
+  quer, Kopfzeile und Türspalten wiederholen sich auf Folgeseiten).
+- **Kundenseite:** Der Kunde sieht unter jeder Tür Bauform, Längen und
+  Ausführung, nur zum Lesen.
+- **Anbindung für Claude Code:** `tuer_aendern` nimmt verschiedene Längen
+  als `zylinderPositionen`, zum Beispiel `["2x30/35", "1x40/45"]`.
+- Das Server-Plugin reicht die Zylinderangabe in Kurzlinks an die
+  Kundenseite weiter; deshalb Plugin und Werkzeug gemeinsam einspielen.
+
+**Was 1.5.5 brachte** (gegenüber 1.5.4) – Zylindernummern wie im
 EVVA-Formular
 
 - **Gleichschließende Zylinder tragen dieselbe Zyl.Nr.** Im EVVA-Formular
@@ -409,7 +445,7 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.5.5**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.6.0**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
 der Aufrufe“** erscheinen, weiter unten der Abschnitt **„Tür einsprechen
@@ -480,7 +516,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.5.5**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.6.0**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -543,10 +579,10 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.5.5. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.6.0. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.5.5). Unter *Schließplan* steht oben rechts der Umschalter
+   1.6.0). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.

@@ -777,9 +777,14 @@
     }
 
     var b = doc.inhaltsBreite();
-    var tuerSpalte = Math.min(78, Math.max(52, b * 0.26));
+    /* Zylinderangaben (Bauform, Außen, Innen, Ausführung) stehen zwischen
+       Tür und Schlüsselspalten und wiederholen sich auf jedem Spaltenblock */
+    var mitZyl = optionen.zylinder !== false;
+    var tuerSpalte = mitZyl ? Math.min(62, Math.max(48, b * 0.22)) : Math.min(78, Math.max(52, b * 0.26));
+    var zylBreiten = mitZyl ? ZYL_PDF_BREITEN : [];
+    var zylGesamt = zylBreiten.reduce(function (s, w) { return s + w; }, 0);
     var spaltenBreite = optionen.spaltenBreite || 7.2;
-    var verfuegbar = b - tuerSpalte;
+    var verfuegbar = b - tuerSpalte - zylGesamt;
     var proSeite = Math.max(1, Math.floor(verfuegbar / spaltenBreite));
 
     var bloecke = [];
@@ -796,15 +801,127 @@
                  doc.rand.links, doc.y, { size: 7.5, color: FARBE.grau });
         doc.y += 5;
       }
-      matrixBlock(doc, projekt, gruppen, block, tuerSpalte, spaltenBreite, einstellungen);
+      matrixBlock(doc, projekt, gruppen, block, tuerSpalte, spaltenBreite, einstellungen, zylBreiten);
     });
 
     legende(doc, projekt, schliessungen);
+    if (optionen.bestellung !== false) bestellSeite(doc, projekt);
     return doc;
   }
 
-  function matrixBlock(doc, projekt, gruppen, block, tuerSpalte, spaltenBreite, einstellungen) {
+  /* --- Zylinderangaben im PDF ------------------------------------------- */
+  var ZYL_PDF_BREITEN = [13, 10, 10, 22];
+  var ZYL_PDF_TITEL = ['Bauform', 'Außen', 'Innen', 'Ausführung'];
+  /* Texte der vier Zellen; pos = eine Position oder null (alle Längen) */
+  function zylPdfTexte(t, pos) {
+    if (t.brauchtZylinder === false) return [{ t: '—' }, { t: '' }, { t: '' }, { t: '' }];
+    var positionen = pos ? [pos] : M.zylinderPositionen(t);
+    var mehrere = positionen.length > 1;
+    function laenge(seite) {
+      var braucht = M.zylinderBrauchtLaenge(t, seite), fehlt = false;
+      var teile = positionen.map(function (x) {
+        var w = seite === 'aussen' ? x.aussen : x.innen;
+        if (!braucht) return '–';
+        if (!w) { fehlt = true; return '?'; }
+        return (mehrere ? x.stk + '×' : '') + w;
+      });
+      return { t: teile.join('\n'), fehlt: fehlt };
+    }
+    var bauform = M.bauformKurz(t);
+    var knauf = t.zylinderBauform === 'Knaufzylinder' && !t.zylinderKnaufseite;
+    var ausf = M.ausfuehrungText(t);
+    return [{ t: bauform || '?', fehlt: !bauform, bold: true }, laenge('aussen'), laenge('innen'),
+            { t: knauf ? (ausf ? ausf + ', Knaufseite ?' : 'Knaufseite ?') : ausf, fehlt: knauf }];
+  }
+  function zylPdfKopf(doc, x, y, hoehe, breiten, unten) {
+    unten = unten || 0;
+    breiten.forEach(function (w, i) {
+      doc.text(ZYL_PDF_TITEL[i], x + 1.2, y + hoehe - unten - 4.6, { size: 7, bold: true });
+      x += w;
+      doc.linie(x, y + hoehe - unten - 6.5, x, y + hoehe, { color: FARBE.linie, width: 0.25 });
+    });
+  }
+  function zylPdfZellen(doc, x, y, zeilenHoehe, breiten, texte) {
+    texte.forEach(function (z, i) {
+      var w = breiten[i];
+      var zeilen = String(z.t || '').split('\n');
+      var rechts = i === 1 || i === 2;
+      zeilen.forEach(function (zt, j) {
+        var text = doc.kuerzen(zt, w - 2, 7, !!z.bold);
+        doc.text(text, rechts ? x + w - 1.2 : (i === 0 ? x + w / 2 : x + 1.2), y + 1.1 + j * 3.1,
+                 { size: 7, bold: !!z.bold || !!z.fehlt, align: rechts ? 'right' : (i === 0 ? 'center' : 'left'), color: z.fehlt ? FARBE.fehler : (i === 3 ? FARBE.grau : FARBE.text) });
+      });
+      x += w;
+    });
+  }
+  function zylPdfZeilen(t, pos) {
+    if (pos || t.brauchtZylinder === false) return 1;
+    return Math.max(1, M.zylinderPositionen(t).length);
+  }
+
+  /* --- Bestellübersicht als eigene Seite -------------------------------- */
+  function bestellSeite(doc, projekt) {
+    var E = global.Europlan;
+    if (!E || !E.bestellung) return;
+    var best = E.bestellung(projekt);
+    if (!best.zylinder.length && !best.schluessel.some(function (s) { return s.menge > 0; }) && !best.eigenschluessel.length) return;
+    doc.neueSeite();
+    doc.text('Bestellübersicht', doc.rand.links, doc.y, { size: 12, bold: true, color: FARBE.akzent });
+    doc.y += 6;
+    doc.text(plural(best.summeZylinder, 'Zylinder', 'Zylinder') + ' · ' + plural(best.summeSchluessel, 'Schlüssel', 'Schlüssel') + ' insgesamt',
+             doc.rand.links, doc.y, { size: 8, color: FARBE.grau });
+    doc.y += 5;
+    if (best.luecken.length) {
+      doc.textFliessend(plural(best.luecken.length, 'Tür hat', 'Türen haben') + ' noch unvollständige Zylinderangaben (rot markiert): ' +
+        best.luecken.slice(0, 12).map(function (l) { return l.tuer.nummer || l.tuer.bezeichnung; }).join(', ') + (best.luecken.length > 12 ? ', …' : '') + '.',
+        doc.rand.links, doc.inhaltsBreite(), { size: 7.5, color: FARBE.fehler });
+      doc.y += 3;
+    }
+    var b = doc.inhaltsBreite();
+    function ueberschrift(text) {
+      return { hoehe: 7, zeichnen: function () { doc.text(text, doc.rand.links, doc.y, { size: 9.5, bold: true, color: FARBE.akzent }); doc.y += 6; } };
+    }
+    if (best.zylinder.length) {
+      var mitSystem = best.zylinder.some(function (z, i, l) { return z.system !== l[0].system; });
+      var spalten = [{ titel: 'Stk.', breite: 12, align: 'right', render: function (z) { return String(z.stk); }, bold: true }];
+      if (mitSystem) spalten.push({ titel: 'System', breite: 34, render: function (z) { return z.system || '–'; } });
+      spalten = spalten.concat([
+        { titel: 'Bauform', breite: 34, render: function (z) { return (z.bauform || '?') + (z.bauformLang ? '  ' + z.bauformLang : ''); } },
+        { titel: 'Außen', breite: 14, align: 'right', render: function (z) { return z.aussen || (z.brauchtAussen ? '?' : '–'); } },
+        { titel: 'Innen', breite: 14, align: 'right', render: function (z) { return z.innen || (z.brauchtInnen ? '?' : '–'); } },
+        { titel: 'Ausführung', breite: 52, render: function (z) { return z.ausfuehrung || ''; } }
+      ]);
+      var rest = b - spalten.reduce(function (s, c) { return s + c.breite; }, 0);
+      spalten.push({ titel: 'Türen', breite: Math.max(30, rest), render: function (z) { return (z.unvollstaendig ? 'UNVOLLSTÄNDIG · ' : '') + z.tueren.join(', '); }, maxLines: 4 });
+      tabelle(doc, spalten, best.zylinder, { vorspann: ueberschrift('Zylinder') });
+      doc.y += 4;
+    }
+    var schl = best.schluessel.filter(function (s) { return s.menge > 0; });
+    if (schl.length) {
+      tabelle(doc, [
+        { titel: 'Menge', breite: 14, align: 'right', bold: true, render: function (s) { return String(s.menge); } },
+        { titel: 'Schl.Nr', breite: 30, render: function (s) { return s.schlNr; } },
+        { titel: 'Funktion', breite: 90, render: function (s) { return s.funktion; } },
+        { titel: 'Art', breite: 30, render: function (s) { return s.art === 'gruppe' ? 'Gruppenschlüssel' : 'Schlüssel'; } }
+      ], schl, { vorspann: ueberschrift('Schlüssel') });
+      doc.y += 4;
+    }
+    if (best.eigenschluessel.length) {
+      tabelle(doc, [
+        { titel: 'Menge', breite: 14, align: 'right', bold: true, render: function (x) { return String(x.menge); } },
+        { titel: 'Zyl.Nr.', breite: 22, render: function (x) { return x.zylNr; } },
+        { titel: 'Tür', breite: 70, render: function (x) { return x.raum || x.tuer; } },
+        { titel: 'Inhaber', breite: 80, render: function (x) { return x.inhaber || ''; } }
+      ], best.eigenschluessel, { vorspann: ueberschrift('Eigenschlüssel (ESL)') });
+    }
+  }
+
+  function matrixBlock(doc, projekt, gruppen, block, tuerSpalte, spaltenBreite, einstellungen, zylBreiten) {
+    zylBreiten = zylBreiten || [];
     var x0 = doc.rand.links;
+    var zylGesamt = zylBreiten.reduce(function (s, w) { return s + w; }, 0);
+    var tuerSpalte0 = tuerSpalte;
+    tuerSpalte = tuerSpalte0 + zylGesamt;     /* alles vor der ersten Schlüsselspalte */
     var gesamtBreite = tuerSpalte + block.length * spaltenBreite;
     var zeilenHoehe = 5.4;
 
@@ -825,6 +942,10 @@
       var y = doc.y;
       doc.rechteck(x0, y, gesamtBreite, kopfHoehe, { fill: FARBE.kopfBg, stroke: FARBE.linie, width: 0.3 });
       doc.text('Tür / Schließung', x0 + 2, y + kopfHoehe - 5, { size: 7.5, bold: true });
+      if (zylGesamt) {
+        doc.linie(x0 + tuerSpalte0, y + kopfHoehe - medienZeile - 6.5, x0 + tuerSpalte0, y + kopfHoehe, { color: FARBE.linie, width: 0.25 });
+        zylPdfKopf(doc, x0 + tuerSpalte0, y, kopfHoehe, zylBreiten, medienZeile);
+      }
       block.forEach(function (s, i) {
         var cx = x0 + tuerSpalte + i * spaltenBreite;
         doc.linie(cx, y, cx, y + kopfHoehe, { color: FARBE.linie, width: 0.25 });
@@ -862,30 +983,38 @@
         /* Die letzte Zeile nimmt die Summenzeile mit, damit diese nicht
            allein mit wiederholtem Kopf auf einer neuen Seite steht. */
         var letzte = gi === gruppen.length - 1 && ti === g.tueren.length - 1;
-        if (doc.platzPruefen(letzte ? zeilenHoehe * 2 + 2 : zeilenHoehe)) { kopfZeichnen(); zebra = 0; }
+        var zh = zylGesamt ? Math.max(zeilenHoehe, zylPdfZeilen(t) * 3.1 + 2.3) : zeilenHoehe;
+        if (doc.platzPruefen(letzte ? zh + zeilenHoehe + 2 : zh)) { kopfZeichnen(); zebra = 0; }
         var y = doc.y;
-        if (zebra % 2 === 1) doc.rechteck(x0, y, gesamtBreite, zeilenHoehe, { fill: FARBE.zebraBg });
+        if (zebra % 2 === 1) doc.rechteck(x0, y, gesamtBreite, zh, { fill: FARBE.zebraBg });
 
         var label = (t.nummer ? t.nummer + ' ' : '') + (t.bezeichnung || '');
         if (anzahlVon(t) > 1) label += ' (' + anzahlVon(t) + 'x)';
-        doc.text(doc.kuerzen(label || '–', tuerSpalte - 4, 7, false), x0 + 2, y + 1.1, { size: 7 });
+        doc.text(doc.kuerzen(label || '–', tuerSpalte0 - 4, 7, false), x0 + 2, y + 1.1, { size: 7 });
+        if (zylGesamt) {
+          zylPdfZellen(doc, x0 + tuerSpalte0, y, zh, zylBreiten, zylPdfTexte(t, null));
+          var zx = x0 + tuerSpalte0;
+          var zylLinien = [[zx, y, zx, y + zh]];
+          zylBreiten.forEach(function (w) { zx += w; zylLinien.push([zx, y, zx, y + zh]); });
+          doc.linienGruppe(zylLinien, { color: FARBE.linieHell, width: 0.15 });
+        }
 
         var raster = [];
         block.forEach(function (s, i) {
           var cx = x0 + tuerSpalte + i * spaltenBreite;
           var wert = M.getBerechtigung(projekt, t.id, s.id);
           var zeichen = K.berechtigungZeichen(wert);
-          raster.push([cx, y, cx, y + zeilenHoehe]);
+          raster.push([cx, y, cx, y + zh]);
           if (zeichen) {
             var farbe = wert === 'sperr' ? FARBE.fehler : (wert === 'ja' ? FARBE.akzent : FARBE.warn);
             doc.text(zeichen, cx + spaltenBreite / 2, y + 0.9,
                      { size: 8, bold: true, align: 'center', color: farbe });
           }
         });
-        raster.push([x0, y + zeilenHoehe, x0 + gesamtBreite, y + zeilenHoehe]);
+        raster.push([x0, y + zh, x0 + gesamtBreite, y + zh]);
         doc.linienGruppe(raster, { color: FARBE.linieHell, width: 0.15 });
-        doc.linie(x0 + tuerSpalte, y, x0 + tuerSpalte, y + zeilenHoehe, { color: FARBE.linie, width: 0.4 });
-        doc.y = y + zeilenHoehe;
+        doc.linie(x0 + tuerSpalte, y, x0 + tuerSpalte, y + zh, { color: FARBE.linie, width: 0.4 });
+        doc.y = y + zh;
         zebra++;
       });
     });
@@ -895,6 +1024,10 @@
     var sy = doc.y;
     doc.rechteck(x0, sy, gesamtBreite, zeilenHoehe, { fill: FARBE.kopfBg, stroke: FARBE.linie, width: 0.3 });
     doc.text('Summe berechtigter Türen', x0 + 2, sy + 1.1, { size: 7, bold: true });
+    if (zylGesamt) {
+      var zylSumme = projekt.tueren.reduce(function (s, x) { return s + (x.brauchtZylinder === false ? 0 : anzahlVon(x)); }, 0);
+      doc.text(zylSumme + ' Zylinder', x0 + tuerSpalte0 + 1.2, sy + 1.1, { size: 7, color: FARBE.grau });
+    }
     block.forEach(function (s, i) {
       var cx = x0 + tuerSpalte + i * spaltenBreite;
       var summe = 0;
@@ -1075,15 +1208,22 @@
     /* Ein langes Objekt bricht in eine zweite Zeile um, statt über den Rand zu laufen */
     doc.y += doc.textBlock(kopfText, doc.rand.links, doc.y, b, { size: 7.5, color: FARBE.grau, maxLines: 2 }) + 1.7;
 
+    /* Bauform, Außen, Innen und Ausführung als eigene Spalten; Type nur,
+       wenn ein Code von Hand vergeben ist. */
+    var mitType = projekt.tueren.some(function (t) { return t.produktcode; });
+    function zylText(i) { return function (z) { return zylPdfTexte(z.tuer, z.position)[i]; }; }
     var linke = [
       { t: 'ZP', w: 7, f: function (z, i) { return String(i + 1); }, align: 'right' },
       { t: 'Tür.Nr.', w: 16, f: function (z) { return z.tuer.nummer || ''; }, bold: true },
-      { t: 'Raumbezeichnung', w: 40, f: function (z) { return z.tuer.bezeichnung || ''; } },
+      { t: 'Raumbezeichnung', w: mitType ? 27 : 33, f: function (z) { return z.tuer.bezeichnung || ''; } },
       { t: 'Stk.', w: 8, f: function (z) { return String(z.stk); }, align: 'center' },
       { t: 'ESL', w: 8, f: function (z) { return z.esl === null || z.esl === undefined ? '' : String(z.esl); }, align: 'center' },
-      { t: 'Type (Produktcode)', w: 30, f: function (z) { return z.produktcode || ''; } },
-      { t: 'Zyl.Nr.', w: 14, f: function (z) { return z.zylNr || ''; }, bold: true, align: 'center' }
-    ];
+      { t: 'Bauform', w: 13, zyl: zylText(0), align: 'center' },
+      { t: 'Außen', w: 10, zyl: zylText(1), align: 'right' },
+      { t: 'Innen', w: 10, zyl: zylText(2), align: 'right' },
+      { t: 'Ausführung', w: 22, zyl: zylText(3) }
+    ].concat(mitType ? [{ t: 'Type', w: 20, f: function (z) { return z.tuer.produktcode ? z.produktcode : ''; } }] : [])
+     .concat([{ t: 'Zyl.Nr.', w: 14, f: function (z) { return z.zylNr || ''; }, bold: true, align: 'center' }]);
     var linksBreite = linke.reduce(function (s, l) { return s + l.w; }, 0);
     var spaltenBreite = optionen.spaltenBreite || 7.2;
     var proSeite = Math.max(1, Math.floor((b - linksBreite) / spaltenBreite));
@@ -1120,7 +1260,7 @@
         doc.rechteck(x0, y, gesamt, kopfHoehe, { fill: FARBE.kopfBg, stroke: FARBE.linie, width: 0.3 });
         var lx = x0;
         linke.forEach(function (l) {
-          doc.text(l.t, lx + 1.5, y + kopfHoehe - unterZeilen - 5.2, { size: 7, bold: true });
+          doc.text(l.t, lx + 1.2, y + kopfHoehe - unterZeilen - 5.2, { size: 7, bold: true });
           lx += l.w;
           doc.linie(lx, y + kopfHoehe - unterZeilen - 6.5, lx, y + kopfHoehe, { color: FARBE.linie, width: 0.25 });
         });
@@ -1161,9 +1301,16 @@
         if (zebra % 2 === 1) doc.rechteck(x0, y, gesamt, zeilenHoehe, { fill: FARBE.zebraBg });
         var lx = x0;
         linke.forEach(function (l) {
-          var text = doc.kuerzen(l.f(z, index), l.w - 2.5, 7, !!l.bold);
           var tx = l.align === 'center' ? lx + l.w / 2 : (l.align === 'right' ? lx + l.w - 1.2 : lx + 1.2);
-          doc.text(text, tx, y + 1.2, { size: 7, bold: !!l.bold, align: l.align || 'left', color: z.mitlaeufer && l.t !== 'Zyl.Nr.' ? FARBE.grau : FARBE.text });
+          if (l.zyl) {
+            var zt = l.zyl(z);
+            var grau = (z.teil && (l.t === 'Bauform' || l.t === 'Ausführung')) || l.t === 'Ausführung';
+            doc.text(doc.kuerzen(zt.t || '', l.w - 2, 7, !!zt.bold), tx, y + 1.2, { size: 7, bold: !!zt.bold || !!zt.fehlt, align: l.align || 'left',
+              color: zt.fehlt ? FARBE.fehler : (grau ? FARBE.grau : FARBE.text) });
+          } else {
+            var text = doc.kuerzen(l.f(z, index), l.w - 2.5, 7, !!l.bold);
+            doc.text(text, tx, y + 1.2, { size: 7, bold: !!l.bold, align: l.align || 'left', color: (z.mitlaeufer || z.teil) && l.t !== 'Zyl.Nr.' ? FARBE.grau : FARBE.text });
+          }
           lx += l.w;
         });
         var raster = [];
@@ -1192,7 +1339,8 @@
       ['Z', 'Zentralzylinder: alle Eigenschlüssel der Gruppe sperren'], ['M', 'Mitschließung: die Gruppe sperrt diesen Zylinder mit eigenem Schlüssel mit'],
       ['O', 'vorgeplant (Reserve): vorbereitet, sperrt noch nicht']];
     var eslText = 'ESL = Stückzahl der Eigenschlüssel je Zylinder (leer: kein Eigenschlüssel, 0: vorgeplant). Zyl.Nr. = Türnummer der Haupttür; gleichschließende Türen tragen dieselbe Zyl.Nr. ' +
-      'Menge = Stück je Schlüsselspalte; bei einer Gruppe die Schlüssel der Mitglieder ohne eigene Tür.';
+      'Menge = Stück je Schlüsselspalte; bei einer Gruppe die Schlüssel der Mitglieder ohne eigene Tür. ' +
+      'Außen/Innen = Zylinderlängen in mm; brauchen baugleiche Türen verschiedene Längen, steht je Länge eine Zeile mit derselben Zyl.Nr. Rotes ? = Angabe fehlt noch.';
     var hinweisText = plan.hinweise.length ? 'Hinweise: ' + plan.hinweise.join(' ') : '';
     var legendeHoehe = 2 + 5 + legendeTexte.length * 4 + doc.blockHoehe(eslText, b, { size: 7 }) + 3 +
                        (hinweisText ? doc.blockHoehe(hinweisText, b, { size: 7 }) + 3 : 0);
@@ -1211,6 +1359,7 @@
       doc.textFliessend(hinweisText, doc.rand.links, b, { size: 7, color: FARBE.warn });
       doc.y += 3;
     }
+    if (optionen.bestellung !== false) bestellSeite(doc, projekt);
     return doc;
   }
 

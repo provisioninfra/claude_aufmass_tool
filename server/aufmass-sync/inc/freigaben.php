@@ -293,12 +293,16 @@ class Aufmass_Freigaben {
             if (!is_array($zeile) || !isset($zeile[0]) || self::kennung($zeile[0]) === '') {
                 return new WP_Error('tuer_unlesbar', 'Eine Tür in der Freigabe ist nicht lesbar.', array('status' => 400));
             }
-            $t[] = array(
+            $tuer = array(
                 self::kennung($zeile[0]),
                 self::text(isset($zeile[1]) ? $zeile[1] : '', 100),
                 self::text(isset($zeile[2]) ? $zeile[2] : '', 255),
                 self::text(isset($zeile[3]) ? $zeile[3] : '', 255)
             );
+            /* Zylinderangaben zum Lesen (Bauform, Längen, Ausführung) */
+            $zyl = self::text(isset($zeile[4]) ? $zeile[4] : '', 120);
+            if ($zyl !== '') { $tuer[] = $zyl; }
+            $t[] = $tuer;
         }
         $s = array();
         foreach ($daten['s'] as $zeile) {

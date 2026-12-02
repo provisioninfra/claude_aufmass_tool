@@ -519,6 +519,20 @@
        * laufende Eingabe zerreißen, und mit dem Stift wäre das fatal. */
       ziel.appendChild(gesamtAnzeige);
       gesamtlaengeZeigen();
+      /* Baugleiche Türen mit verschieden langen Zylindern: je Länge eine
+       * Position mit Stückzahl. Die Felder oben gelten für die erste. */
+      var ZYL = global.ViewsEuroplan && global.ViewsEuroplan.zylinder;
+      if (ZYL && (M.hatMehrerePositionen(t) || (parseInt(t.anzahl, 10) || 1) > 1)) {
+        ziel.appendChild(el('div', { class: 'zyl-positionen-hinweis', style: { margin: '6px 0 10px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } }, [
+          el('span', { class: 'zart', text: M.hatMehrerePositionen(t)
+            ? 'Verschiedene Längen: ' + M.zylinderPositionen(t).map(function (x) { return x.stk + '× ' + M.laengenText(t, x); }).join(' + ')
+            : 'Alle ' + t.anzahl + ' Zylinder haben dieselbe Länge.' }),
+          el('button', { type: 'button', class: 'klein', text: M.hatMehrerePositionen(t) ? 'Längen bearbeiten …' : 'Verschiedene Längen …',
+            onclick: function () {
+              ZYL.dialog(p, t, 'aussen', function () { A.alsGeaendertMarkieren(); ansichtNeu(); }, { ohneSpeichern: true });
+            } })
+        ]));
+      }
       ziel.appendChild(A.chipFeld(t, 'zylinderAusfuehrung',
         'Ausführung <span class="einheit">(nur wenn zutreffend)</span>',
         liste('ZYLINDER_AUSFUEHRUNG'),
