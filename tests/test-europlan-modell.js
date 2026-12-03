@@ -305,5 +305,24 @@ console.log('\n== Kreuze im Kreuzschließplan kommen vollständig im Europlan an
   void g2s;
 }
 
+console.log('\n== Viele gleiche Schlüsselnummern ==');
+{
+  /* 60 Personen mit demselben Kürzel: Ab der 27. blieb der Anhang bei „z“
+     hängen, die Schleife lief endlos (Bestellformular und PDF hingen). */
+  const { baueTestprojekt } = require('./fixture.js');
+  const pv = baueTestprojekt();
+  for (let i = 0; i < 60; i++) {
+    const m = M.neuerMitarbeiter({ name: 'Mitarbeiter mit sehr langem Namen Nummer ' + i, medien: [{ typ: 'Schlüssel', anzahl: 1 }] });
+    pv.mitarbeiter.push(m); M.spalteFuer(pv, 'mitarbeiter', m.id);
+  }
+  M.spaltenAngleichen(pv);
+  const t0 = Date.now();
+  const ev = E.europlan(pv);
+  const nummern = ev.spalten.map(s => String(s.schlNr || '').toUpperCase()).filter(Boolean);
+  p(Date.now() - t0 < 5000 && nummern.length >= 60, 'der Europlan mit 60 gleichen Kürzeln entsteht sofort', (Date.now() - t0) + ' ms, ' + nummern.length + ' Spalten');
+  p(new Set(nummern).size === nummern.length, 'jede Schlüsselnummer kommt nur einmal vor', nummern.slice(-5).join(','));
+  p(nummern.every(n => n.length <= 10), 'auch mit Anhang höchstens 10 Zeichen (EVVA-Formular)', nummern.filter(n => n.length > 10).join(','));
+}
+
 console.log('\n' + ok + ' ok, ' + fehler + ' Fehler');
 process.exit(fehler ? 1 : 0);

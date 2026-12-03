@@ -363,11 +363,19 @@
     spalten.forEach(function (sp) {
       var basis = String(sp.schlNr || ''), k = basis.toUpperCase(), n = 0;
       if (!k) return;
-      while (vergeben[k]) { n++; k = (basis + String.fromCharCode(96 + Math.min(26, n))).toUpperCase(); }
-      if (n) sp.schlNr = basis + String.fromCharCode(96 + Math.min(26, n));
+      while (vergeben[k]) { n++; k = (basis + anhang(n)).toUpperCase(); }
+      if (n) sp.schlNr = basis + anhang(n);
       vergeben[k] = true;
     });
     return spalten;
+  }
+  /* a … z, aa, ab … : Jede Zahl gibt einen anderen Anhang. Vorher blieb
+     es ab der 27. gleichen Nummer bei „z“, und die Schleife lief endlos
+     (Bestellformular und Schließplan-PDF hingen). */
+  function anhang(n) {
+    var s = '';
+    while (n > 0) { n--; s = String.fromCharCode(97 + n % 26) + s; n = Math.floor(n / 26); }
+    return s;
   }
 
   /* --- Der Europlan ------------------------------------------------------- */

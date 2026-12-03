@@ -46,6 +46,10 @@ erneuern.**
 
 *Bedienung*
 
+- **Viele Mitarbeiter mit ähnlichen Namen** (ab 27 gleichen Kürzeln):
+  Bestellformular, Europlan und Schließplan-PDF hingen, der Browser
+  reagierte nicht mehr. Die Schlüsselnummern laufen jetzt weiter
+  (…z, …aa, …ab) und bleiben eindeutig.
 - **Türformular:** Escape und ✕ fragen bei ungespeicherten Eingaben
   nach. Ein Tipp neben das Fenster schließt es dann nicht mehr.
 - **„Duplizieren“** speichert zuerst die Tür selbst. Vorher trug nur die

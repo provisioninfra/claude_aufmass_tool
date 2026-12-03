@@ -13,6 +13,15 @@ const SEITE = 'file://' + path.join(__dirname, '..', 'src', 'index.html');
 
 let ok = 0, fehler = 0;
 function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler++; console.log('  FEHL ' + t + (i ? '\n         -> ' + i : '')); } }
+/* Escape schließt ein Türformular mit Eingaben erst nach der Frage
+ * „Änderungen verwerfen?“: hier bewusst verwerfen. */
+async function verwerfen(seite) {
+  await seite.keyboard.press('Escape');
+  await seite.waitForTimeout(250);
+  const frage = await seite.$('.dialog h2:has-text("Änderungen verwerfen?")');
+  if (frage) { await seite.click('.dialog .fuss button:has-text("Verwerfen")'); await seite.waitForTimeout(250); }
+  return !!frage;
+}
 
 /* Angaben mit festem Raster - sie dürfen nicht mehr frei getippt werden */
 const MIT_RASTER = ['masseAussen', 'masseInnen', 'tuerblattstaerke', 'dornmass',
@@ -207,7 +216,9 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
   pruefe(getippt.typ === 'text' && getippt.modus === 'numeric' && getippt.wert === '48',
     'die Zahl lässt sich auch schreiben', JSON.stringify(getippt));
 
-  await page.keyboard.press('Escape');
+  /* Ein Türformular mit Eingaben fragt beim Schließen nach */
+  const gefragt = await verwerfen(page);
+  pruefe(gefragt && (await page.$('.dialog')) === null, 'Escape fragt bei Eingaben im Türformular nach, „Verwerfen“ schließt es');
   await page.waitForTimeout(300);
 
   /* Ein noch nicht erfasster Wert bleibt leer - "0" wäre eine Aussage.
@@ -244,7 +255,7 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
     document.querySelector(sel + ' .zahl-anzeige').value, leerFeld);
   pruefe(nachPlusLeer === '1', 'aus leer wird mit + die 1', nachPlusLeer);
 
-  await page.keyboard.press('Escape');
+  await verwerfen(page);
   await page.waitForTimeout(300);
 
   /* =======================================================================
@@ -349,7 +360,7 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
     tuerProbe.kaputt.join(', '));
   pruefe(tuerProbe.geprueft >= 15,
     'die Probe hat auch wirklich alle Felder erreicht (' + tuerProbe.geprueft + ')');
-  await page.keyboard.press('Escape');
+  await verwerfen(page);
   await page.waitForTimeout(300);
 
   /* Geführter Ablauf, Schritt für Schritt */
@@ -375,7 +386,7 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
   pruefe(kaputteSchritte.length === 0,
     'auch im geführten Ablauf übersteht jedes Feld die Eingabe (' +
     schritte + ' Schritte, ' + gepruefteSchritte + ' Felder)', kaputteSchritte.join(', '));
-  await page.keyboard.press('Escape');
+  await verwerfen(page);
   await page.waitForTimeout(300);
 
   /* Spalte, Gruppe und Mitarbeiter samt Medienliste */

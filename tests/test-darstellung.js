@@ -89,8 +89,16 @@ async function laden(browser, geraet, theme) {
     return { sichtbar, zpWeg: !zp || zp.offsetParent === null };
   });
   pruefe(euro.sichtbar >= 2 && euro.zpWeg, 'im Europlan sind auf dem Telefon mindestens zwei Schlüsselspalten im Bild (ZP ausgeblendet)', JSON.stringify(euro));
-  const zellen = await page.$$('table.matrix.europlan tbody tr:not(.gruppe) td.zelle');
-  await zellen[4].click(); await page.waitForSelector('.dialog.klein'); await page.waitForTimeout(300);
+  /* Seit dem verdichteten Europlan schaltet eine Personen-Spalte direkt um;
+     die Auswahl als Blatt öffnet eine Gruppenspalte. */
+  const gruppenZelle = await page.evaluateHandle(() => {
+    const koepfe = [...document.querySelectorAll('table.matrix.europlan thead th.spaltenkopf')];
+    const i = koepfe.findIndex(th => th.classList.contains('art-gruppe') || th.classList.contains('auto'));
+    const zeile = [...document.querySelectorAll('table.matrix.europlan tbody tr')].find(x => x.querySelector('td.zelle'));
+    return i >= 0 && zeile ? zeile.querySelectorAll('td.zelle')[i] : null;
+  });
+  pruefe(!!(await gruppenZelle.asElement()), 'der Europlan zeigt eine Gruppenspalte');
+  await gruppenZelle.asElement().click(); await page.waitForSelector('.dialog.klein'); await page.waitForTimeout(300);
   const blatt = await page.$eval('.dialog.klein', d => { const r = d.getBoundingClientRect(); return { unten: Math.round(r.bottom), hoehe: Math.round(r.height) }; });
   pruefe(blatt.unten >= 840 && blatt.hoehe < 700, 'der Auswahldialog liegt als Blatt am unteren Rand', JSON.stringify(blatt));
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
