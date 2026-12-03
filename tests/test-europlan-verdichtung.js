@@ -121,8 +121,14 @@ let W3 = wohnhaus(false, 3);
 const ehe = M.neuerMitarbeiter({ name: 'Frau Mieter 1', medien: [{ typ: 'Schlüssel', anzahl: 2 }] }); W3.p.mitarbeiter.push(ehe);
 const eheS = M.spalteFuer(W3.p, 'mitarbeiter', ehe.id);
 [W3.w[0], W3.t.haus, W3.t.muell, W3.t.rad].forEach(x => M.berechtigungSetzenVerbund(W3.p, x.id, eheS.id, 'ja'));
+/* Sie öffnet die Tiefgarage nicht, er schon: Ein I an der Wohnung gälte für
+   beide - also bleiben beide Spalten */
 plan = E.europlan(W3.p);
-pruefe(zeile(plan, W3.w[0]).esl === 5 && !plan.spalten.some(s => s.spalte.art === 'mitarbeiter'), 'Ehepaar mit zwei Spalten: ESL 3 + 2 = 5 an der gemeinsamen Wohnung', zeile(plan, W3.w[0]).esl);
+pruefe(plan.spalten.some(s => s.id === eheS.id) && plan.spalten.some(s => s.id === W3.spalten[0].id) && plan.hinweise.some(h => /andere weitere Türen/.test(h)),
+  'Ehepaar mit verschiedenen Türen (nur er hat die Tiefgarage): beide bleiben Spalten, mit Hinweis', J(plan.hinweise));
+M.berechtigungSetzenVerbund(W3.p, W3.t.tg.id, eheS.id, 'ja');
+plan = E.europlan(W3.p);
+pruefe(zeile(plan, W3.w[0]).esl === 5 && !plan.spalten.some(s => s.spalte.art === 'mitarbeiter'), 'mit denselben Türen: ESL 3 + 2 = 5 an der gemeinsamen Wohnung', zeile(plan, W3.w[0]).esl);
 /* zeitlich begrenzt an einer gemeinsamen Tür */
 M.berechtigungSetzenVerbund(W3.p, W3.t.muell.id, W3.spalten[1].id, 'zeit');
 plan = E.europlan(W3.p);

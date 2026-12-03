@@ -746,11 +746,15 @@
    * Die erste Position gilt immer für die Felder masseAussen/masseInnen der
    * Tür; die Stückzahl der Tür bleibt maßgeblich: Die erste Position nimmt,
    * was die übrigen nicht belegen. */
+  /* Längen einheitlich mit Komma: „27.5“ und „27,5“ sind derselbe Zylinder -
+     sonst stünden sie in Bestellung und Materialliste als zwei Positionen. */
   function massWert(v) {
     if (v === null || v === undefined) return '';
-    if (typeof v === 'number') return isFinite(v) ? String(v) : '';
-    return typeof v === 'string' ? v.trim().slice(0, 20) : '';
+    if (typeof v === 'number') return isFinite(v) ? String(v).replace('.', ',') : '';
+    return typeof v === 'string' ? v.trim().slice(0, 20).replace(/^(\d+)\.(\d+)$/, '$1,$2') : '';
   }
+  /* Eine Länge als Zahl in deutscher Schreibweise (57,5) */
+  function massText(zahl) { return String(Math.round(zahl * 10) / 10).replace('.', ','); }
   function positionenBereinigen(liste) {
     if (!Array.isArray(liste)) return [];
     var aus = liste.filter(function (x) { return x && typeof x === 'object' && !Array.isArray(x); }).slice(0, 50).map(function (x) {
@@ -1313,7 +1317,7 @@
             var gesamt = '';
             if (/^\d+([.,]\d+)?$/.test(aussen) && /^\d+([.,]\d+)?$/.test(innen)) {
               /* Auf Zehntel gerundet wie im Formular - sonst stünde „75.30000000000001“ in der Liste */
-              gesamt = String(Math.round((parseFloat(aussen.replace(',', '.')) + parseFloat(innen.replace(',', '.'))) * 10) / 10);
+              gesamt = massText(parseFloat(aussen.replace(',', '.')) + parseFloat(innen.replace(',', '.')));
             }
             addPos(b, {
               gruppe: 'Zylinder',
@@ -2549,7 +2553,7 @@
     istBerechtigt: istBerechtigt,
     produktcode: produktcode,
     zylinderPositionen: zylinderPositionen, zylinderPositionenSetzen: zylinderPositionenSetzen, hatMehrerePositionen: hatMehrerePositionen,
-    laengenText: laengenText, bauformKurz: bauformKurz, ausfuehrungText: ausfuehrungText, zylinderBrauchtLaenge: zylinderBrauchtLaenge,
+    laengenText: laengenText, massWert: massWert, massText: massText, bauformKurz: bauformKurz, ausfuehrungText: ausfuehrungText, zylinderBrauchtLaenge: zylinderBrauchtLaenge,
     zylinderLuecken: zylinderLuecken, zylinderKurzText: zylinderKurzText, BAUFORM_KURZ: BAUFORM_KURZ,
     strukturPfad: strukturPfad,
     knotenMitUnter: knotenMitUnter,

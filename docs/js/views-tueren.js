@@ -1255,7 +1255,7 @@
     var a = parseFloat(String(t.masseAussen || '').replace(',', '.'));
     var i = parseFloat(String(t.masseInnen || '').replace(',', '.'));
     if (!isFinite(a) || !isFinite(i)) return '';
-    return String(Math.round((a + i) * 10) / 10);
+    return M.massText(a + i);
   }
 
   /* Eine neue Tür beginnt bewusst leer: Es werden keine Angaben der zuvor

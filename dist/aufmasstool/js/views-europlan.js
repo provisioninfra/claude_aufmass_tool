@@ -284,6 +284,7 @@
         kopf1.appendChild(el('th', { class: 'spaltenkopf art-' + s.art + (sp.auto ? ' auto' : ''), 'data-spalte': sp.id,
           title: titel + (sp.auto ? ' · automatisch gebildet aus ' + sp.auto.mitglieder.map(function (f) { return f.name; }).join(', ') + ' · antippen: umbenennen' : ' · antippen: Spalte bearbeiten'), onclick: function () {
             if (sp.auto) { zentralDialog(p, sp, aendern); return; }
+            if (sp.virtuell) { A.toast((sp.funktion || 'Diese Person') + ' gehört mehreren Gruppen an und hat keine eigene Spalte im Kreuzschließplan. Ihr Schlüssel öffnet die Türen aller ihrer Gruppen; ändern Sie das in den Gruppen oder unter Mitarbeiter.'); return; }
             if (sp.art === 'gruppe') { var g = M.gruppeVon(p, s.gruppeId); if (g) VPers.gruppeBearbeiten(g, neuZeichnen); }
             else VPlan.schliessungBearbeiten(s, neuZeichnen);
           }, style: { cursor: 'pointer' } }, [
@@ -616,7 +617,7 @@
         var gesamt = el('td', { class: 'zart' });
         function gesamtZeigen() {
           var x = parseFloat(String(pos.aussen || '').replace(',', '.')), y = parseFloat(String(pos.innen || '').replace(',', '.'));
-          gesamt.textContent = isFinite(x) && isFinite(y) && mitInnen ? (Math.round((x + y) * 10) / 10) + ' mm' : '';
+          gesamt.textContent = isFinite(x) && isFinite(y) && mitInnen ? M.massText(x + y) + ' mm' : '';
         }
         var stk = el('input', { type: 'text', inputmode: 'numeric', value: String(pos.stk), 'data-zyl-feld': 'stk', 'aria-label': 'Stückzahl',
           oninput: function (e) { var roh = String(e.target.value).replace(/[^0-9]/g, ''); e.target.value = roh; pos.stk = parseInt(roh, 10) || 0; } });

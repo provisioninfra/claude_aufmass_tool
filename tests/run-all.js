@@ -39,6 +39,7 @@ const reihen = [
   ['Europlan (Modell)', 'test-europlan-modell.js'],
   ['Europlan (Browser)', 'test-europlan.js'],
   ['Europlan-Verdichtung', 'test-europlan-verdichtung.js'],
+  ['Plausibilität (Zufallsprojekte)', 'test-plausibilitaet.js'],
   ['Zylinder (Modell)', 'test-zylinder-modell.js'],
   ['Zylinder (Pläne)', 'test-zylinder-plan.js'],
   ['Gleichlauf PHP↔JS','test-gleichlauf.js'],
