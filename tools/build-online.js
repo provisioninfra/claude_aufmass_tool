@@ -16,20 +16,27 @@ const ZIEL = path.join(WURZEL, 'dist', 'aufmasstool');
 
 /* Genau die Dateien, die die Seiten auch anfordern. */
 const DATEIEN = [
+  /* Die Schutzkopfzeilen für Apache gehören mit in den Ordner. */
+  '.htaccess',
   'index.html', 'freigabe.html', 'manifest.webmanifest', 'sw.js',
   'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'css/app.css',
-  'js/catalog.js', 'js/model.js', 'js/pdf.js', 'js/reports.js', 'js/store.js',
-  'js/verlauf.js', 'js/freigabe.js', 'js/pipedrive.js',
+  'js/catalog.js', 'js/model.js', 'js/europlan.js', 'js/xlsx.js', 'js/pdf.js', 'js/reports.js', 'js/store.js',
+  'js/verlauf.js', 'js/freigabe.js', 'js/pipedrive.js', 'js/diktat.js',
   'js/zusammenfuehren.js', 'js/abgleich.js',
-  'js/app.js', 'js/views-projekt.js', 'js/views-tueren.js', 'js/views-plan.js',
+  'js/app.js', 'js/views-projekt.js', 'js/views-tueren.js', 'js/views-personen.js', 'js/views-europlan.js', 'js/views-plan.js',
   'js/abgleich-ui.js', 'js/main.js', 'js/aktualisierung.js'
 ];
 
 function bauen() {
+  /* Das Anbindungs-Paket (build-anbindung.js) liegt auch hier zum Herunterladen
+     und wird beim Neubau aufgehoben - sonst fehlt es nach build:online allein. */
+  const anbindung = path.join(ZIEL, 'aufmass-anbindung.zip');
+  const anbindungInhalt = fs.existsSync(anbindung) ? fs.readFileSync(anbindung) : null;
   fs.rmSync(ZIEL, { recursive: true, force: true });
   fs.mkdirSync(path.join(ZIEL, 'js'), { recursive: true });
   fs.mkdirSync(path.join(ZIEL, 'css'), { recursive: true });
+  if (anbindungInhalt) fs.writeFileSync(anbindung, anbindungInhalt);
 
   const fehlend = [];
   DATEIEN.forEach(rel => {

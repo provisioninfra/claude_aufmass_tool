@@ -25,11 +25,62 @@
   var nutztFallback = false;
 
   /* --- IndexedDB öffnen ---------------------------------------------------- */
+  /* Gleichzeitige Aufrufe warten auf dasselbe Öffnen (samt Übernahme der
+     Reste aus dem einfachen Speicher, siehe unten). */
+  var oeffnenLaeuft = null;
   function oeffnen() {
+    if (db) return Promise.resolve(db);
+    if (nutztFallback) return Promise.resolve(null);
+    if (!oeffnenLaeuft) {
+      oeffnenLaeuft = oeffnenRoh().then(function (d) { oeffnenLaeuft = null; return d; });
+    }
+    return oeffnenLaeuft;
+  }
+
+  /* Hing die Datenbank bei einem früheren Start, wurde in dieser Sitzung im
+     einfachen Speicher (localStorage) gearbeitet. Diese Aufmaße holt der
+     nächste normale Start in die Datenbank - sonst wären sie unsichtbar. */
+  function rueckfallUebernehmen(d) {
+    var schluessel = [];
+    try {
+      for (var i = 0; i < global.localStorage.length; i++) {
+        var k = global.localStorage.key(i);
+        if (k && (k.indexOf(LS_PRAEFIX + 'projekt.') === 0 || k.indexOf(LS_PRAEFIX + 'abgleich.') === 0)) schluessel.push(k);
+      }
+    } catch (e) { return Promise.resolve(); }
+    if (!schluessel.length) return Promise.resolve();
+    return new Promise(function (fertig) {
+      var t;
+      try { t = d.transaction([STORE_PROJEKTE, STORE_ABGLEICH], 'readwrite'); } catch (e) { return fertig(); }
+      schluessel.forEach(function (k) {
+        var wert = lsLesen(k, null);
+        if (!wert || typeof wert !== 'object' || !wert.id) return;
+        var istProjekt = k.indexOf(LS_PRAEFIX + 'projekt.') === 0;
+        var ablage = t.objectStore(istProjekt ? STORE_PROJEKTE : STORE_ABGLEICH);
+        var da = ablage.get(wert.id);
+        da.onsuccess = function () {
+          var feld = istProjekt ? 'geaendert' : 'zuletzt';
+          if (!da.result || String(wert[feld] || '') > String(da.result[feld] || '')) ablage.put(wert);
+        };
+      });
+      t.oncomplete = function () {
+        schluessel.forEach(function (k) { try { global.localStorage.removeItem(k); } catch (e) {} });
+        fertig();
+      };
+      t.onabort = function () { fertig(); };
+    });
+  }
+
+  function oeffnenRoh() {
     return new Promise(function (resolve) {
       if (db) return resolve(db);
+      /* Einmal Rückfall, immer Rückfall - und zwar sofort: Sonst öffnete jeder
+         weitere Aufruf die Datenbank erneut, und gelänge das nun, käme nie
+         eine Antwort (siehe onsuccess). Beim Start laufen zwei Aufrufe
+         parallel; der zweite hing dann für immer. */
+      if (nutztFallback) return resolve(null);
       if (!global.indexedDB) { nutztFallback = true; return resolve(null); }
-      var anfrage;
+      var anfrage, gilt = false;
       try { anfrage = global.indexedDB.open(DB_NAME, DB_VERSION); }
       catch (e) { nutztFallback = true; return resolve(null); }
 
@@ -45,18 +96,56 @@
           d.createObjectStore(STORE_ABGLEICH, { keyPath: 'id' });
         }
       };
-      anfrage.onsuccess = function (e) { db = e.target.result; resolve(db); };
+      anfrage.onsuccess = function (e) {
+        /* Kam die Antwort erst nach dem Rückfall, bleibt es beim Rückfall:
+           Sonst lägen die inzwischen gespeicherten Projekte im einfachen
+           Speicher und verschwänden aus der Liste, sobald die Datenbank
+           doch noch antwortet. Die Entscheidung wird nie nachträglich
+           gekippt. */
+        if (nutztFallback) { try { e.target.result.close(); } catch (e2) {} return resolve(null); }
+        var d = e.target.result;
+        /* Schließt der Browser die Verbindung (Hintergrund, Speicherdruck) oder
+           will ein anderer Tab eine neuere Fassung, wird beim nächsten Zugriff
+           neu geöffnet, statt dauerhaft „connection is closing“ zu werfen. */
+        d.onclose = function () { if (db === d) db = null; };
+        d.onversionchange = function () { try { d.close(); } catch (e3) {} if (db === d) db = null; };
+        gilt = true;
+        rueckfallUebernehmen(d).then(function () {
+          if (nutztFallback) { try { d.close(); } catch (e4) {} return resolve(null); }
+          db = d;
+          resolve(d);
+        });
+      };
       anfrage.onerror = function () {
         /* Bei privatem Modus in Safari kann IndexedDB blockiert sein. */
         nutztFallback = true; resolve(null);
       };
+      /* Ein zweiter Tab mit alter Fassung hält die Datenbank fest: dann
+         ebenfalls der einfache Speicher, statt endlos zu warten. */
+      anfrage.onblocked = function () { if (!gilt) { nutztFallback = true; resolve(null); } };
       /* Safari im privaten Modus blockiert gelegentlich ohne Event */
-      setTimeout(function () { if (!db && !nutztFallback) { nutztFallback = true; resolve(null); } }, 3000);
+      setTimeout(function () { if (!gilt && !nutztFallback) { nutztFallback = true; resolve(null); } }, 3000);
     });
   }
 
   function tx(store, modus) {
     return db.transaction(store, modus).objectStore(store);
+  }
+  /* Schreiben gilt erst, wenn die Transaktion abgeschlossen ist: Ist der
+     Speicher voll, bricht der Browser sie erst beim Abschluss ab - die
+     Anfrage selbst meldete vorher schon Erfolg. */
+  function schreiben(store, wirken) {
+    return new Promise(function (resolve, reject) {
+      var t = db.transaction(store, 'readwrite');
+      var anfrage = wirken(t.objectStore(store));
+      t.oncomplete = function () { resolve(anfrage ? anfrage.result : undefined); };
+      t.onabort = function () {
+        var f = t.error || (anfrage && anfrage.error);
+        reject((f && f.name === 'QuotaExceededError')
+          ? new Error('Speicher voll. Bitte Fotos reduzieren oder Projekte exportieren und löschen.')
+          : (f || new Error('Speichern abgebrochen.')));
+      };
+    });
   }
   function alsPromise(anfrage) {
     return new Promise(function (resolve, reject) {
@@ -129,7 +218,7 @@
         }
         return projekt;
       }
-      return alsPromise(tx(STORE_PROJEKTE, 'readwrite').put(projekt)).then(function () { return projekt; });
+      return schreiben(STORE_PROJEKTE, function (s) { return s.put(projekt); }).then(function () { return projekt; });
     }).then(function (gespeichert) {
       if (global.Abgleich && !(optionen && optionen.vomAbgleich)) {
         try { global.Abgleich.projektGeaendert(gespeichert); } catch (e) { /* nie im Weg stehen */ }
@@ -141,7 +230,7 @@
   function projektLoeschen(id) {
     return oeffnen().then(function (d) {
       if (!d) { global.localStorage.removeItem(LS_PRAEFIX + 'projekt.' + id); return true; }
-      return alsPromise(tx(STORE_PROJEKTE, 'readwrite').delete(id)).then(function () { return true; });
+      return schreiben(STORE_PROJEKTE, function (s) { return s.delete(id); }).then(function () { return true; });
     });
   }
 
@@ -167,7 +256,7 @@
         catch (e) { /* Der Abgleich darf das Speichern nie blockieren */ }
         return satz;
       }
-      return alsPromise(tx(STORE_ABGLEICH, 'readwrite').put(satz)).then(function () { return satz; });
+      return schreiben(STORE_ABGLEICH, function (s) { return s.put(satz); }).then(function () { return satz; });
     }).catch(function () { return satz; });
   }
 
@@ -190,7 +279,7 @@
   function abgleichLoeschen(id) {
     return oeffnen().then(function (d) {
       if (!d) { global.localStorage.removeItem(LS_PRAEFIX + 'abgleich.' + id); return true; }
-      return alsPromise(tx(STORE_ABGLEICH, 'readwrite').delete(id)).then(function () { return true; });
+      return schreiben(STORE_ABGLEICH, function (s) { return s.delete(id); }).then(function () { return true; });
     }).catch(function () { return false; });
   }
 
@@ -200,11 +289,14 @@
     firmaZusatz: '',
     firmaTelefon: '',
     firmaEmail: '',
+    /* Adresse der im Internet erreichbaren Kundenseite (freigabe.html). Nur
+       nötig, wenn das Werkzeug als lokale Datei läuft: Der lange Freigabe-Link
+       führt dann dorthin statt auf eine Datei, die der Kunde nicht hat. */
+    freigabeSeite: '',
     logoDataUrl: '',
     standardBearbeiter: '',
     eigeneSysteme: [],
     eigeneZylinderarten: [],
-    eigeneZutrittsarten: [],
     eigeneBeschlagarten: [],
     eigeneSchlossarten: [],
     /* Pipedrive: Der Schlüssel verbleibt auf diesem Gerät und wird weder
@@ -236,21 +328,28 @@
         return e ? e.wert : {};
       });
     }).then(function (gespeichert) {
+      /* Die Listen der Vorlage werden kopiert, nie geteilt: Sonst schriebe
+         „Eintrag hinzufügen“ in die Vorlage selbst, und „Zurücksetzen“
+         brächte die Einträge nicht mehr weg. */
+      var vorlage = einstellungenStandard();
       var out = {};
-      Object.keys(EINSTELLUNGEN_STANDARD).forEach(function (k) {
-        out[k] = (gespeichert && gespeichert[k] !== undefined) ? gespeichert[k] : EINSTELLUNGEN_STANDARD[k];
+      Object.keys(vorlage).forEach(function (k) {
+        out[k] = (gespeichert && gespeichert[k] !== undefined) ? gespeichert[k] : vorlage[k];
       });
       return out;
-    }).catch(function () { return Object.assign({}, EINSTELLUNGEN_STANDARD); });
+    }).catch(function () { return einstellungenStandard(); });
   }
+
+  function einstellungenStandard() { return JSON.parse(JSON.stringify(EINSTELLUNGEN_STANDARD)); }
 
   function einstellungenSpeichern(werte) {
     return oeffnen().then(function (d) {
       if (!d) {
-        global.localStorage.setItem(LS_PRAEFIX + 'einstellungen', JSON.stringify(werte));
+        try { global.localStorage.setItem(LS_PRAEFIX + 'einstellungen', JSON.stringify(werte)); }
+        catch (e) { return Promise.reject(new Error('Die Einstellungen ließen sich nicht ablegen (Speicher voll oder gesperrt).')); }
         return werte;
       }
-      return alsPromise(tx(STORE_META, 'readwrite').put({ schluessel: 'einstellungen', wert: werte }))
+      return schreiben(STORE_META, function (s) { return s.put({ schluessel: 'einstellungen', wert: werte }); })
         .then(function () { return werte; });
     });
   }
@@ -282,10 +381,22 @@
   }
 
   /* Liest eine exportierte Datei und gibt ein migriertes Projekt zurück. */
+  /* Größte Datei, die der Import überhaupt liest (Fotos eingerechnet). */
+  var IMPORT_MAX = 64 * 1024 * 1024;
+
   function importParsen(text) {
     var daten;
     try { daten = JSON.parse(text); }
     catch (e) { throw new Error('Die Datei ist keine gültige JSON-Datei.'); }
+
+    /* „Alle Projekte sichern“ schreibt mehrere Projekte in eine Datei -
+       die muss sich auch wieder einlesen lassen, gerade im Ernstfall. */
+    if (daten && daten.typ === 'schliessanlagen-aufmass-sicherung' && Array.isArray(daten.projekte)) {
+      var projekte = daten.projekte.filter(function (x) { return x && Array.isArray(x.tueren); })
+        .map(function (x) { return global.Model.migriere(x); });
+      if (!projekte.length) throw new Error('Die Sicherung enthält kein Aufmaß-Projekt.');
+      return { projekt: projekte[0], projekte: projekte, sicherung: true, einstellungen: null };
+    }
 
     var projekt = null;
     if (daten && daten.typ === 'schliessanlagen-aufmass' && daten.projekt) projekt = daten.projekt;
@@ -293,7 +404,7 @@
     else throw new Error('Die Datei enthält kein Aufmaß-Projekt.');
 
     var migriert = global.Model.migriere(projekt);
-    return { projekt: migriert, einstellungen: daten.einstellungen || null };
+    return { projekt: migriert, projekte: [migriert], sicherung: false, einstellungen: daten.einstellungen || null };
   }
 
   /* Vergibt neue IDs, damit ein Import ein bestehendes Projekt nicht überschreibt. */
@@ -315,6 +426,13 @@
     kopie.tueren.forEach(function (t) {
       tuerMap[t.id] = M.uid('tur'); t.id = tuerMap[t.id];
       if (t.strukturId) t.strukturId = idMap[t.strukturId] || null;
+      /* Fotos bekommen eigene Kennungen: Auf dem Server gehört ein Foto zu
+         genau einem Aufmaß - sonst verschwände es mit dem Original. */
+      (t.fotos || []).forEach(function (f) { if (f && f.id) f.id = M.uid('foto'); });
+    });
+    /* Gleichschließend verweist auf eine Tür - auf die neue Kennung umstellen */
+    kopie.tueren.forEach(function (t) {
+      if (t.gleichschliessendMit) t.gleichschliessendMit = tuerMap[t.gleichschliessendMit] || '';
     });
     kopie.schliessungen.forEach(function (s) { schlMap[s.id] = M.uid('sch'); s.id = schlMap[s.id]; });
 
@@ -444,6 +562,7 @@
   }
 
   global.Store = {
+    IMPORT_MAX: IMPORT_MAX,
     oeffnen: oeffnen,
     alleProjekte: alleProjekte,
     projektLaden: projektLaden,
@@ -456,6 +575,7 @@
     einstellungenLaden: einstellungenLaden,
     einstellungenSpeichern: einstellungenSpeichern,
     EINSTELLUNGEN_STANDARD: EINSTELLUNGEN_STANDARD,
+    einstellungenStandard: einstellungenStandard,
     exportDaten: exportDaten,
     exportDateiname: exportDateiname,
     importParsen: importParsen,
