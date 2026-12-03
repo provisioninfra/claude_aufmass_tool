@@ -70,6 +70,8 @@
        * Rückmeldung, zweimal eingelesen oder vom Kunden nachgebessert, nichts
        * doppelt an. Dazu die Kennzeichen bereits übernommener Rückmeldungen. */
       kundenKennungen: {},
+      europlanNamen: {},          // Name und Schl.Nr. automatischer Zentralgruppen im Europlan, vom Anwender geändert
+      europlanVorschlaegeAus: [], // abgelehnte Vorschläge „gleichschließend“ (Türkennungen, mit Komma)
       freigabeAntworten: [],
       /* Mitarbeiter und Gruppen des Kunden. Die Spalten des Plans beziehen
        * sich darauf: eine Gruppe (alle Mitglieder), ein einzelner
@@ -2348,8 +2350,18 @@
       out[k] = (projekt && projekt[k] !== undefined) ? projekt[k] : vorlage[k];
     });
     out.schemaVersion = SCHEMA_VERSION;
-    typenAngleichen(out, vorlage, ['id', 'schemaVersion', 'pipedrive', 'freigabenLokal', 'kundenKennungen', 'freigabeAntworten', 'mitarbeiter', 'gruppen', 'freigabe', 'standorte', 'tueren', 'schliessungen', 'matrix']);
+    typenAngleichen(out, vorlage, ['id', 'schemaVersion', 'pipedrive', 'freigabenLokal', 'kundenKennungen', 'europlanNamen', 'europlanVorschlaegeAus', 'freigabeAntworten', 'mitarbeiter', 'gruppen', 'freigabe', 'standorte', 'tueren', 'schliessungen', 'matrix']);
     out.kundenKennungen = (out.kundenKennungen && typeof out.kundenKennungen === 'object' && !Array.isArray(out.kundenKennungen)) ? out.kundenKennungen : {};
+    /* Europlan: nur Einträge der Form auto-… → { name, nummer } als Text */
+    var namenRoh = (out.europlanNamen && typeof out.europlanNamen === 'object' && !Array.isArray(out.europlanNamen)) ? out.europlanNamen : {};
+    out.europlanNamen = {};
+    Object.keys(namenRoh).forEach(function (k) {
+      var v = namenRoh[k];
+      if (!/^auto-[a-z0-9]{1,16}$/.test(k) || !v || typeof v !== 'object') return;
+      out.europlanNamen[k] = { name: typeof v.name === 'string' ? v.name.slice(0, 80) : '', nummer: typeof v.nummer === 'string' ? v.nummer.slice(0, 10) : '' };
+    });
+    out.europlanVorschlaegeAus = (Array.isArray(out.europlanVorschlaegeAus) ? out.europlanVorschlaegeAus : [])
+      .filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return x.slice(0, 400); }).slice(0, 500);
     out.freigabeAntworten = Array.isArray(out.freigabeAntworten) ? out.freigabeAntworten : [];
     out.standorte = Array.isArray(out.standorte) ? out.standorte : [];
     out.tueren = Array.isArray(out.tueren) ? out.tueren : [];

@@ -144,9 +144,9 @@
     var plan = E().europlan(p);
 
     seite.appendChild(el('p', { class: 'hinweis', text:
-      'Zeilen sind die Zylinder mit Bauform und Längen, Spalten die übergeordneten Schlüssel (X) und die Gruppen der Eigenschlüssel (I = gehört zur Gruppe, ' +
-      'Z = Zentralzylinder, M = Mitschließung, O = vorgeplant). Zyl.Nr. ist die Türnummer; gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür. ' +
-      'Alles, was Sie hier setzen, steht sofort auch im Kreuzschließplan. Unter dem Plan steht die Bestellübersicht.' }));
+      'Der Europlan verdichtet den Kreuzschließplan: Der Schlüssel einer Person mit eigener Tür steht dort als Eigenschlüssel (ESL), ' +
+      'Türen, die viele gemeinsam öffnen (Haustür, Müllraum …), stehen als Z in einer Gruppenspalte. Spalten bleiben nur für übergeordnete Schlüssel (X) und Gruppen ' +
+      '(I = Eigenschlüssel gehört zur Gruppe, Z = Zentralzylinder, M = Mitschließung, O = vorgeplant). Alles, was Sie hier setzen, steht sofort auch im Kreuzschließplan.' }));
 
     seite.appendChild(el('div', { class: 'werkzeugleiste links', style: { marginBottom: '12px' } }, [
       el('button', { class: 'haupt', text: '+ Tür / Zylinder', onclick: function () { tuerDialog(p, neuZeichnen); } }),
@@ -159,8 +159,58 @@
     seite.appendChild(hinweisKnoten);
     function hinweiseZeichnen() {
       A.leeren(hinweisKnoten);
+      /* Was die Verdichtung gebracht hat: Spalten vorher und nachher */
+      var kreuzSpalten = M.spaltenSortiert(p).length;
+      var esl = plan.analyse ? Object.keys(plan.analyse.gefaltet).length : 0;
+      if (kreuzSpalten) {
+        hinweisKnoten.appendChild(el('div', { class: 'euro-verdichtung', id: 'euro-verdichtung' }, [
+          el('b', { text: kreuzSpalten + ' Spalten im Kreuzschließplan → ' + plan.spalten.length + ' Spalten im Europlan' }),
+          el('span', { class: 'zart', text: esl ? '  ·  ' + esl + (esl === 1 ? ' Schlüssel steht' : ' Schlüssel stehen') + ' als Eigenschlüssel (ESL) an ihrer Tür' +
+            (plan.autoGruppen && plan.autoGruppen.length ? ', gemeinsame Türen in ' + plan.autoGruppen.length + (plan.autoGruppen.length === 1 ? ' Gruppenspalte' : ' Gruppenspalten') : '') : '' })
+        ]));
+      }
+      /* Vorschläge: gleichschließende Türen */
+      var vs = plan.vorschlaege || [];
+      if (vs.length) {
+        var kasten = el('div', { class: 'meldung info euro-vorschlaege', id: 'euro-vorschlaege' });
+        var inhalt = el('div', { style: { width: '100%' } }, [
+          el('b', { text: vs.length === 1 ? 'Vorschlag: gleichschließende Türen' : vs.length + ' Vorschläge: gleichschließende Türen' }),
+          el('div', { class: 'zart', style: { margin: '2px 0 8px', fontSize: '13px' }, text: 'Diese Türen öffnet jeweils nur ein Schlüssel. Nach EVVA sind ihre Zylinder dann gleichschließend: dieselbe Zyl.Nr., der Eigenschlüssel steht an der ersten Tür, und der Schlüssel braucht keine eigene Spalte mehr.' })
+        ]);
+        vs.slice(0, 5).forEach(function (v) {
+          inhalt.appendChild(el('div', { class: 'euro-vorschlag', 'data-schluessel': v.schluessel }, [
+            el('div', { class: 'fuellen' }, [
+              el('div', {}, [el('b', { text: v.tueren.map(function (b) { return b.bezeichnung || b.nummer; }).join(' + ') }), el('span', { class: 'zart', text: '  (Schlüssel: ' + v.name + ')' })]),
+              v.folgen && v.folgen.length ? el('div', { class: 'zart', style: { fontSize: '12.5px' }, text: 'Dabei gilt: ' + v.folgen.join('; ') + '.' }) : null
+            ]),
+            el('button', { type: 'button', class: 'klein haupt', text: 'Übernehmen', onclick: function () {
+              aendern('Gleichschließend: ' + v.tueren.map(function (b) { return b.nummer || b.bezeichnung; }).join(' + '), function () { E().vorschlagUebernehmen(p, v.schluessel); });
+            } }),
+            el('button', { type: 'button', class: 'klein', text: 'Nicht vorschlagen', onclick: function () {
+              aendern('Vorschlag ausgeblendet', function () { E().vorschlagAusblenden(p, v.schluessel); });
+            } })
+          ]));
+        });
+        if (vs.length > 5) {
+          inhalt.appendChild(el('div', { class: 'zart', style: { paddingTop: '6px', borderTop: '1px solid var(--rand-zart)', fontSize: '13px' },
+            text: 'und ' + (vs.length - 5) + ' weitere gleicher Art: ' + vs.slice(5, 10).map(function (v) { return v.tueren.map(function (b) { return b.bezeichnung || b.nummer; }).join(' + '); }).join('; ') + (vs.length > 10 ? '; …' : '') + '.' }));
+        }
+        if (vs.length > 1) {
+          inhalt.appendChild(el('div', { class: 'knopfleiste', style: { marginTop: '8px' } }, [
+            el('button', { type: 'button', class: 'haupt', id: 'euro-vorschlaege-alle', text: 'Alle ' + vs.length + ' übernehmen', onclick: function () {
+              aendern('Gleichschließend: ' + vs.length + ' Vorschläge', function () { vs.forEach(function (v) { E().vorschlagUebernehmen(p, v.schluessel); }); });
+              A.toast(vs.length + ' Paare sind jetzt gleichschließend.', 'ok');
+            } })
+          ]));
+        }
+        kasten.appendChild(inhalt);
+        hinweisKnoten.appendChild(kasten);
+      }
       if (plan.hinweise.length) {
-        hinweisKnoten.appendChild(el('div', { class: 'meldung info' }, el('div', {}, plan.hinweise.map(function (h) { return el('div', { text: '• ' + h }); }))));
+        hinweisKnoten.appendChild(el('details', { class: 'meldung info euro-hinweise' }, [
+          el('summary', { text: plan.hinweise.length === 1 ? '1 Hinweis zum Europlan' : plan.hinweise.length + ' Hinweise zum Europlan' }),
+          el('div', {}, plan.hinweise.map(function (h) { return el('div', { text: '• ' + h }); }))
+        ]));
       }
     }
     hinweiseZeichnen();
@@ -231,12 +281,14 @@
       plan.spalten.forEach(function (sp) {
         var s = sp.spalte;
         var titel = sp.funktion || sp.schlNr || '–';
-        kopf1.appendChild(el('th', { class: 'spaltenkopf art-' + s.art, title: titel + ' · antippen: Spalte bearbeiten', onclick: function () {
+        kopf1.appendChild(el('th', { class: 'spaltenkopf art-' + s.art + (sp.auto ? ' auto' : ''), 'data-spalte': sp.id,
+          title: titel + (sp.auto ? ' · automatisch gebildet aus ' + sp.auto.mitglieder.map(function (f) { return f.name; }).join(', ') + ' · antippen: umbenennen' : ' · antippen: Spalte bearbeiten'), onclick: function () {
+            if (sp.auto) { zentralDialog(p, sp, aendern); return; }
             if (sp.art === 'gruppe') { var g = M.gruppeVon(p, s.gruppeId); if (g) VPers.gruppeBearbeiten(g, neuZeichnen); }
             else VPlan.schliessungBearbeiten(s, neuZeichnen);
           }, style: { cursor: 'pointer' } }, [
           el('span', { class: 'dreh', text: titel }),
-          el('span', { class: 'art', text: sp.art === 'gruppe' ? 'Gruppe' : (s.art === 'mitarbeiter' ? 'Mitarb.' : (s.typ ? String(s.typ).toUpperCase() : '')) })
+          el('span', { class: 'art', text: sp.auto ? (sp.auto.gleich ? 'gleich' : 'auto') : (sp.art === 'gruppe' ? 'Gruppe' : (s.art === 'mitarbeiter' ? 'Mitarb.' : (s.typ ? String(s.typ).toUpperCase() : ''))) })
         ]));
         kopf2.appendChild(el('th', { class: 'menge', text: sp.menge > 0 ? String(sp.menge) : '', title: sp.art === 'gruppe' ? 'Stück Gruppenschlüssel (Mitglieder ohne eigene Tür)' : 'Stück Schlüssel' }));
         kopf3.appendChild(el('th', { class: 'schlnr', text: sp.schlNr || '', title: 'Schlüsselnummer' }));
@@ -293,10 +345,35 @@
     [['X', 'sperrt'], ['I', 'Eigenschlüssel gehört zur Gruppe'], ['Z', 'Zentralzylinder (alle der Gruppe)'], ['M', 'Mitschließung'], ['O', 'vorgeplant']].forEach(function (x) {
       legende.appendChild(el('span', {}, [el('b', { text: x[0] }), x[1]]));
     });
-    legende.appendChild(el('span', { text: 'Zelle antippen: Zeichen wählen · Zyl.Nr. antippen: gleichschließend · ESL antippen: Eigenschlüssel · Bauform oder Länge antippen: Zylinder bearbeiten · rotes ? = Angabe fehlt' }));
+    legende.appendChild(el('span', { text: 'Z1, Z2 … = automatisch gebildete Gruppen (Spaltenkopf antippen: umbenennen) · Zelle antippen: Zeichen wählen · Zyl.Nr. antippen: gleichschließend · ESL antippen: Eigenschlüssel · Bauform oder Länge antippen: Zylinder bearbeiten · rotes ? = Angabe fehlt' }));
     seite.appendChild(legende);
     seite.appendChild(bestellKnoten);
     seite.appendChild(VPers.listenKarte(neuZeichnen));
+  }
+
+  /* --- Zentralgruppe: Name und Schl.Nr. ------------------------------------ */
+  function zentralDialog(p, sp, aendern) {
+    var g = sp.auto;
+    var gespeichert = (p.europlanNamen && p.europlanNamen[sp.id]) || {};
+    var o = { name: gespeichert.name || '', nummer: gespeichert.nummer || '' };
+    var inhalt = el('div', {}, [
+      el('p', { class: 'hinweis', style: { marginTop: '0' }, text: g.gleich
+        ? 'Diese Spalte fasst gleiche Schlüssel ohne eigene Tür zusammen: ' + g.mitglieder.map(function (f) { return f.name; }).join(', ') + '. Menge ' + (g.menge || 0) + '.'
+        : 'Automatisch gebildet: ' + g.mitglieder.map(function (f) { return f.name; }).join(', ') + ' öffnen gemeinsam ' + g.zentral.map(function (b) { return b.bezeichnung || b.nummer; }).join(', ') + '. Die Spalte folgt den Kreuzen im Kreuzschließplan.' }),
+      el('div', { class: 'raster' }, [
+        A.textFeld(o, 'name', 'Funktion (Name der Spalte)', { platzhalter: g.vorschlagName, fluechtig: true }),
+        A.textFeld(o, 'nummer', 'Schl.Nr.', { platzhalter: g.nummer, fluechtig: true })
+      ]),
+      el('p', { class: 'zart', style: { fontSize: '13px' }, text: 'Leer lassen = Vorschlag verwenden. Ändern sich die Mitglieder, entsteht eine neue Spalte mit neuem Vorschlag.' })
+    ]);
+    var dlg = A.dialogOeffnen({ titel: 'Gruppenspalte ' + sp.schlNr, inhalt: inhalt, klein: true, knoepfe: [
+      { fuellen: true }, { text: 'Abbrechen' },
+      { text: 'Übernehmen', klasse: 'haupt', aktion: function (schliessen) {
+        aendern('Gruppenspalte ' + sp.schlNr + ' benannt', function () { E().zentralBenennen(p, sp.id, o.name, o.nummer); });
+        schliessen(); return false;
+      } }
+    ] });
+    setTimeout(function () { var f = dlg.kasten.querySelector('input'); if (f) f.focus(); }, 60);
   }
 
   /* --- Zellen bearbeiten --------------------------------------------------- */
@@ -309,6 +386,22 @@
       return;
     }
     var moeglich = E().moeglicheZeichen(p, t.id, sp.id);
+    if (sp.auto) {
+      var texteAuto = {
+        '': zeichen === 'I' ? 'Eigenschlüssel aus der Gruppe nehmen (er öffnet die Türen der Gruppe nicht mehr)' : 'die Gruppe sperrt diese Tür nicht',
+        Z: 'Zentralzylinder: alle Schlüssel der Gruppe sperren (' + sp.auto.mitglieder.map(function (f) { return f.name; }).slice(0, 4).join(', ') + (sp.auto.mitglieder.length > 4 ? ' …' : '') + ')',
+        M: 'Mitschließung: die Gruppe sperrt diese Tür mit eigenem Schlüssel mit',
+        I: 'Eigenschlüssel dieser Tür kommt in die Gruppe (öffnet dann alle ihre Z-Türen)'
+      };
+      wahlDialog((t.nummer || '') + ' ' + (t.bezeichnung || '') + ' × ' + (sp.funktion || sp.schlNr), 'Die Spalte entsteht aus den Kreuzen im Kreuzschließplan - jede Wahl setzt dort die Kreuze der Mitglieder.',
+        moeglich.map(function (m) { return { wert: m, zeichen: m, text: texteAuto[m] || '', aktiv: m === zeichen }; }),
+        function (wahl) {
+          var e = aendern('Europlan: ' + (t.nummer || t.bezeichnung) + ' / ' + (sp.schlNr || sp.funktion), function () { return E().zelleSetzen(p, t.id, sp.id, wahl); });
+          if (e && e.ok && e.hinweis) A.toast(e.hinweis, 'ok');
+          else if (e && e.ok === false && e.text) A.toast(e.text, 'fehler');
+        });
+      return;
+    }
     var texte = {
       '': z.mitlaeufer ? 'keine Berechtigung der Gruppe' : (zeichen === 'I' ? 'Eigenschlüssel aus der Gruppe nehmen' : 'keine Berechtigung der Gruppe'),
       I: 'Eigenschlüssel dieser Tür gehört zur Gruppe' + (z.inhaber.length ? ' (' + z.inhaber.map(function (i) { return i.m.name; }).join(', ') + ')' : ' – Inhaber wird angelegt'),

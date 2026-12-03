@@ -1451,3 +1451,15 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
 .plan-leiste .werkzeuge.in-leiste .zart { display: none; }
 .plan-leiste .werkzeuge.in-leiste .feld, .plan-leiste .werkzeuge.in-leiste label { margin: 0; font-size: 13px; }
 .karte.bestellung table.liste-tabelle th.zahl { text-align: right; padding-right: 14px; }
+
+/* --- Europlan: Verdichtung, Vorschläge, automatische Gruppen --------------- */
+.euro-verdichtung { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 8px 12px; margin-bottom: 10px;
+  border-radius: var(--radius); background: var(--hausfarbe-flaeche); color: var(--akzent); font-size: 13.5px; }
+.euro-verdichtung .zart { font-size: 13px; }
+.euro-vorschlaege { margin-bottom: 10px; }
+.euro-vorschlag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--rand-zart); }
+.euro-vorschlag .fuellen { flex: 1 1 260px; min-width: 0; }
+.euro-hinweise { margin-bottom: 10px; display: block; }
+.euro-hinweise > summary { cursor: pointer; font-weight: 600; }
+table.matrix.europlan th.spaltenkopf.auto { background: var(--akzent-bg); }
+table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }

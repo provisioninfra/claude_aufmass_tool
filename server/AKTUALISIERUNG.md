@@ -2,10 +2,40 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.6.1** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.7.0** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.6.1 bringt** (gegenüber 1.6.0) – einfache Kundenseite
+**Was 1.7.0 bringt** (gegenüber 1.6.1) – der Europlan verdichtet wirklich
+
+- **Personen werden Eigenschlüssel.** Im Kreuzschließplan hat jede Person
+  eine Spalte mit ihrer Tür und den gemeinsamen Türen (Haustür, Müllraum
+  …). Im Europlan steht ihr Schlüssel jetzt als ESL an ihrer Tür. Das gilt
+  für jede Person und Einzelschließung mit genau einer eigenen Tür, auch
+  ohne angelegte Gruppe. Teilen sich mehrere eine Tür (Ehepaar,
+  gemeinsames Büro), steht dort die Summe.
+- **Gemeinsame Türen in automatischen Gruppenspalten.** Türen, die von
+  denselben Eigenschlüsseln geöffnet werden, stehen mit Z in einer Spalte
+  (Z1, Z2 …, benannt nach den Türen); die Türen der Mitglieder tragen dort
+  ein I. Beispiel Wohnhaus mit acht Mietern, Hausmeister und GHS: aus 10
+  Spalten im Kreuzschließplan werden 3 im Europlan. Den Spaltenkopf
+  antippen, um Name und Schl.Nr. zu ändern; das bleibt gespeichert.
+- **Gleiche Schlüssel ohne eigene Tür** (etwa mehrere Reinigungskräfte
+  mit denselben Kreuzen) werden eine Spalte mit Menge.
+- **Vorschlag „gleichschließend“:** Öffnet ein Schlüssel als einziger
+  zwei oder drei Türen (Wohnung und Keller), schlägt der Europlan vor,
+  sie gleichschließend zu machen, einzeln oder alle auf einmal. Folgen
+  stehen dabei, etwa „GHS öffnet dann auch Wohnung 1“. Abgelehnte
+  Vorschläge bleiben ausgeblendet.
+- **Weiter bearbeitbar:** Ein Z in einer Gruppenspalte setzt oder nimmt
+  die Kreuze aller Mitglieder im Kreuzschließplan, ein I nimmt den
+  Eigenschlüssel einer Tür in die Gruppe auf. Der Kreuzschließplan
+  behält eine Spalte je Person.
+- Über dem Europlan steht, wie viele Spalten er spart; Hinweise, warum
+  ein Schlüssel Spalte bleibt, sind eingeklappt.
+- PDF, EVVA-Excel und Bestellübersicht folgen dem verdichteten Plan; die
+  Schlüsselliste (EVVA-Kreuzplan) führt weiter jede Person einzeln.
+
+**Was 1.6.1 brachte** (gegenüber 1.6.0) – einfache Kundenseite
 
 - **Der Kunde setzt nur Kreuze und legt neue Mitarbeiter an.** Mehr kann
   er auf der Freigabeseite nicht ändern. Vorhandene Mitarbeiter und
@@ -470,7 +500,7 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.6.1**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.7.0**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
 der Aufrufe“** erscheinen, weiter unten der Abschnitt **„Tür einsprechen
@@ -541,7 +571,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.6.1**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.7.0**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -604,10 +634,10 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.6.1. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.7.0. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.6.1). Unter *Schließplan* steht oben rechts der Umschalter
+   1.7.0). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.

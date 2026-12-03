@@ -37,7 +37,9 @@ Es gibt es in zwei Fassungen:
 * **Europlan** – derselbe Plan in der Schreibweise der Hersteller, per
   Umschalter neben dem Kreuzschließplan: Zylinder mit Zyl.Nr., Stk., ESL,
   Bauform, Länge außen und innen und Ausführung, Schlüssel als Spalten mit
-  X, I, Z, M und O. Beide Ansichten sind bearbeitbar und immer synchron;
+  X, I, Z, M und O. Der Europlan verdichtet: Personen mit eigener Tür
+  werden Eigenschlüssel, gemeinsame Türen stehen in automatischen
+  Gruppenspalten, gleichschließende Türen werden vorgeschlagen. Beide Ansichten sind bearbeitbar und immer synchron;
   gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür. Dazu
   das **EVVA-Bestellformular als Excel**, wahlweise als Europlan oder als
   Kreuzschließplan, mit Blatt „Bestellung“

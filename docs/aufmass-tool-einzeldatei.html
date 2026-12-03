@@ -1483,13 +1483,25 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
 .plan-leiste .werkzeuge.in-leiste .feld, .plan-leiste .werkzeuge.in-leiste label { margin: 0; font-size: 13px; }
 .karte.bestellung table.liste-tabelle th.zahl { text-align: right; padding-right: 14px; }
 
+/* --- Europlan: Verdichtung, Vorschläge, automatische Gruppen --------------- */
+.euro-verdichtung { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 8px 12px; margin-bottom: 10px;
+  border-radius: var(--radius); background: var(--hausfarbe-flaeche); color: var(--akzent); font-size: 13.5px; }
+.euro-verdichtung .zart { font-size: 13px; }
+.euro-vorschlaege { margin-bottom: 10px; }
+.euro-vorschlag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--rand-zart); }
+.euro-vorschlag .fuellen { flex: 1 1 260px; min-width: 0; }
+.euro-hinweise { margin-bottom: 10px; display: block; }
+.euro-hinweise > summary { cursor: pointer; font-weight: 600; }
+table.matrix.europlan th.spaltenkopf.auto { background: var(--akzent-bg); }
+table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
+
 </style>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IkF1Zm1hw58tVG9vbCI+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMDQiIGZpbGw9IiMwMjA5MmIiLz4KICA8IS0tIFTDvHJibGF0dCAtLT4KICA8cmVjdCB4PSIxMTIiIHk9Ijk2IiB3aWR0aD0iMTk2IiBoZWlnaHQ9IjMyMCIgcng9IjEwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMjIiLz4KICA8IS0tIFp5bGluZGVyIC8gU2NobMO8c3NlbGxvY2ggaW4gZGVyIEhhdXNmYXJiZSAtLT4KICA8Y2lyY2xlIGN4PSIyNjIiIGN5PSIyNTIiIHI9IjIwIiBmaWxsPSIjZmNjOTFkIi8+CiAgPHJlY3QgeD0iMjUzIiB5PSIyNjIiIHdpZHRoPSIxOCIgaGVpZ2h0PSI0MiIgcng9IjYiIGZpbGw9IiNmY2M5MWQiLz4KICA8IS0tIE1hw59wZmVpbCByZWNodHMgLS0+CiAgPHBhdGggZD0iTTM2OCAxMjAgdjI3MiIgc3Ryb2tlPSIjZmNjOTFkIiBzdHJva2Utd2lkdGg9IjE2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8cGF0aCBkPSJNMzQ4IDE0NiBsMjAgLTI2IGwyMCAyNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmNjOTFkIiBzdHJva2Utd2lkdGg9IjE2IgogICAgICAgIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0zNDggMzY2IGwyMCAyNiBsMjAgLTI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmY2M5MWQiIHN0cm9rZS13aWR0aD0iMTYiCiAgICAgICAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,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">
 <link rel="icon" type="image/png" sizes="192x192" href="data:image/png;base64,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">
 <!-- Eigenständige Fassung: enthält Programm und Gestaltung vollständig.
      Kann lokal gespeichert und ohne Internetverbindung geöffnet werden.
-     Erzeugt am 2026-12-02 -->
+     Erzeugt am 2026-12-03 -->
 </head>
 <body>
 <div id="app">
@@ -2148,6 +2160,8 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
        * Rückmeldung, zweimal eingelesen oder vom Kunden nachgebessert, nichts
        * doppelt an. Dazu die Kennzeichen bereits übernommener Rückmeldungen. */
       kundenKennungen: {},
+      europlanNamen: {},          // Name und Schl.Nr. automatischer Zentralgruppen im Europlan, vom Anwender geändert
+      europlanVorschlaegeAus: [], // abgelehnte Vorschläge „gleichschließend“ (Türkennungen, mit Komma)
       freigabeAntworten: [],
       /* Mitarbeiter und Gruppen des Kunden. Die Spalten des Plans beziehen
        * sich darauf: eine Gruppe (alle Mitglieder), ein einzelner
@@ -4426,8 +4440,18 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
       out[k] = (projekt && projekt[k] !== undefined) ? projekt[k] : vorlage[k];
     });
     out.schemaVersion = SCHEMA_VERSION;
-    typenAngleichen(out, vorlage, ['id', 'schemaVersion', 'pipedrive', 'freigabenLokal', 'kundenKennungen', 'freigabeAntworten', 'mitarbeiter', 'gruppen', 'freigabe', 'standorte', 'tueren', 'schliessungen', 'matrix']);
+    typenAngleichen(out, vorlage, ['id', 'schemaVersion', 'pipedrive', 'freigabenLokal', 'kundenKennungen', 'europlanNamen', 'europlanVorschlaegeAus', 'freigabeAntworten', 'mitarbeiter', 'gruppen', 'freigabe', 'standorte', 'tueren', 'schliessungen', 'matrix']);
     out.kundenKennungen = (out.kundenKennungen && typeof out.kundenKennungen === 'object' && !Array.isArray(out.kundenKennungen)) ? out.kundenKennungen : {};
+    /* Europlan: nur Einträge der Form auto-… → { name, nummer } als Text */
+    var namenRoh = (out.europlanNamen && typeof out.europlanNamen === 'object' && !Array.isArray(out.europlanNamen)) ? out.europlanNamen : {};
+    out.europlanNamen = {};
+    Object.keys(namenRoh).forEach(function (k) {
+      var v = namenRoh[k];
+      if (!/^auto-[a-z0-9]{1,16}$/.test(k) || !v || typeof v !== 'object') return;
+      out.europlanNamen[k] = { name: typeof v.name === 'string' ? v.name.slice(0, 80) : '', nummer: typeof v.nummer === 'string' ? v.nummer.slice(0, 10) : '' };
+    });
+    out.europlanVorschlaegeAus = (Array.isArray(out.europlanVorschlaegeAus) ? out.europlanVorschlaegeAus : [])
+      .filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return x.slice(0, 400); }).slice(0, 500);
     out.freigabeAntworten = Array.isArray(out.freigabeAntworten) ? out.freigabeAntworten : [];
     out.standorte = Array.isArray(out.standorte) ? out.standorte : [];
     out.tueren = Array.isArray(out.tueren) ? out.tueren : [];
@@ -4695,7 +4719,35 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
 
   function istGruppe(s) { return s && s.art === 'gruppe'; }
 
-  /* --- Analyse: Inhaber, faltbare Spalten, Schließungen ------------------- */
+  /* --- Analyse: Eigenschlüssel, Zentralgruppen, Vorschläge ----------------
+   *
+   * Im Kreuzschließplan hat jede Person (und jede Einzelschließung) eine
+   * Spalte. Im Europlan stehen dagegen nur die übergeordneten Schlüssel und
+   * die Gruppen als Spalten; der Schlüssel einer Person ist der
+   * Eigenschlüssel (ESL) ihrer Tür. So wird gefaltet:
+   *
+   * 1. Kandidaten sind Personen-Spalten und Einzelschließungen (EZ).
+   * 2. Eine Tür gehört einem Kandidaten allein, wenn kein anderer Kandidat
+   *    sie öffnet (übergeordnete Schlüssel zählen nicht). Hat ein Kandidat
+   *    genau eine solche Tür, ist das seine Tür: er wird dort ESL.
+   *    Mehrere eigene Türen (Hausmeister) - er bleibt eine Spalte.
+   * 3. Seine übrigen Türen öffnen auch andere: Das sind Zentralzylinder.
+   *    Türen, die von denselben Eigenschlüsseln geöffnet werden, bilden eine
+   *    automatische Gruppenspalte - Z an diesen Türen, I an den Türen der
+   *    Mitglieder. Was eine angelegte Gruppe der Person schon sperrt, steht
+   *    dort und nicht noch einmal.
+   * 4. Nicht gefaltet wird, wo der Europlan es nicht ausdrücken kann:
+   *    vorgeplante oder gesperrte Felder, zeitlich begrenzte oder befristete
+   *    Berechtigungen an gemeinsamen Türen, eine eigene Tür, die auch die
+   *    eigene Gruppe sperrt.
+   * 5. Öffnet ein Schlüssel als einziger mehrere Türen mit genau denselben
+   *    Schlüsseln (Wohnung 3 und Keller 3), sind die Zylinder nach EVVA
+   *    gleichschließend: Das wird vorgeschlagen, nicht still angenommen. */
+  function kurzHash(text) {
+    var h = 5381;
+    for (var i = 0; i < text.length; i++) { h = ((h << 5) + h + text.charCodeAt(i)) | 0; }
+    return (h >>> 0).toString(36);
+  }
   function analyse(p) {
     M.spaltenAngleichen(p);
     var spalten = M.spaltenSortiert(p);
@@ -4709,54 +4761,192 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     function wert(b, s) { return M.getBerechtigung(p, b.id, s.id); }
 
     var gruppenSpalten = spalten.filter(istGruppe);
-    var inhaber = Object.create(null);        /* basisId -> [{ m, spalte, gruppen }] - faltbare Inhaber (I in der Gruppenspalte) */
-    var eigentuemer = Object.create(null);    /* basisId -> [{ m, spalte, gruppen }] - alle Mitarbeiter, deren Spalte genau diese Schließung sperrt */
-    var heimVon = Object.create(null);        /* Spaltenkennung eines Mitarbeiters -> seine Schließung (Haupttür) */
+    var inhaber = Object.create(null);        /* basisId -> [{ m, spalte, gruppen }] - gefaltete Personen (ESL an dieser Tür) */
+    var eigentuemer = Object.create(null);    /* basisId -> [{ m, spalte, gruppen }] - Personen, denen diese Tür allein gehört */
+    var heimVon = Object.create(null);        /* Spaltenkennung einer Person -> ihre Tür (Haupttür) */
     var gefaltet = Object.create(null);       /* Spaltenkennung -> true, wenn die Spalte im Europlan nicht erscheint */
-    var ezJeBasis = Object.create(null);      /* basisId -> [EZ-Schließungen] */
-    var hinweise = [];
+    var gefaltetArt = Object.create(null);    /* Spaltenkennung -> 'einzel' (nur die eigene Tür) | 'zentral' (dazu Zentralzylinder) */
+    var ezJeBasis = Object.create(null);      /* basisId -> [gefaltete Einzelschließungen] */
+    var faltJeHeim = Object.create(null);     /* basisId -> [gefaltete Schlüssel { s, m, heim, geteilt }] */
+    var hinweise = [], vorschlaege = [];
 
-    spalten.forEach(function (s) {
-      if (s.art === 'mitarbeiter') {
-        var m = M.mitarbeiterVon(p, s.mitarbeiterId);
-        if (!m) return;
-        var berechtigt = basen.filter(function (b) { return M.istBerechtigt(wert(b, s)); });
-        var sonst = basen.filter(function (b) { var w = wert(b, s); return w === 'plan' || w === 'sperr'; });
-        var gruppen = gruppenSpalten.filter(function (g) { return (m.gruppen || []).indexOf(g.gruppeId) !== -1; });
-        if (!berechtigt.length && !sonst.length) {
-          hinweise.push('Die Spalte „' + (m.name || s.kuerzel) + '“ hat keine einzige Berechtigung - sie steht leer im Plan.');
-        } else if (berechtigt.length === 1 && sonst.length) {
-          hinweise.push('„' + (m.name || s.kuerzel) + '“ hat neben seiner Tür noch vorgeplante oder gesperrte Felder - sein Schlüssel steht als eigene Spalte im Plan.');
-        } else if (berechtigt.length > 1 && gruppen.length) {
-          hinweise.push('„' + (m.name || s.kuerzel) + '“ sperrt mehr als eine Schließung - sein Schlüssel steht als eigene Spalte im Plan, nicht als I in der Gruppe.');
-        }
-        if (berechtigt.length === 1 && !sonst.length) {
-          var b = berechtigt[0];
-          heimVon[s.id] = b;
-          (eigentuemer[b.id] = eigentuemer[b.id] || []).push({ m: m, spalte: s, gruppen: gruppen });
-          if (gruppen.length) {
-            var konflikt = gruppen.some(function (g) { return wert(b, g) !== 'nein'; });
-            if (!konflikt) {
-              gefaltet[s.id] = true;
-              (inhaber[b.id] = inhaber[b.id] || []).push({ m: m, spalte: s, gruppen: gruppen });
-              return;
-            }
-            hinweise.push('„' + (m.name || s.kuerzel) + '“: Die eigene Tür wird auch von seiner Gruppe gesperrt - er steht deshalb als eigene Spalte im Plan, mit allem, was seine Gruppe sperrt.');
-          } else {
-            hinweise.push('„' + (m.name || s.kuerzel) + '“ gehört keiner Gruppe mit Spalte an - sein Schlüssel steht als eigene Spalte im Plan.');
+    /* 1. Kandidaten und wer welche Tür öffnet */
+    var kandidaten = spalten.filter(function (s) {
+      if (s.art === 'mitarbeiter') return !!M.mitarbeiterVon(p, s.mitarbeiterId);
+      return s.art === 'schliessung' && s.typ === 'ez';
+    });
+    var info = Object.create(null), oeffner = Object.create(null);
+    kandidaten.forEach(function (s) {
+      var m = s.art === 'mitarbeiter' ? M.mitarbeiterVon(p, s.mitarbeiterId) : null;
+      var ber = basen.filter(function (b) { return M.istBerechtigt(wert(b, s)); });
+      var sonst = basen.filter(function (b) { var w = wert(b, s); return w === 'plan' || w === 'sperr'; });
+      var gruppen = m ? gruppenSpalten.filter(function (g) { return (m.gruppen || []).indexOf(g.gruppeId) !== -1; }) : [];
+      info[s.id] = { m: m, ber: ber, sonst: sonst, gruppen: gruppen, name: m ? (m.name || s.kuerzel) : (s.bezeichnung || s.kuerzel || 'Einzelschließung') };
+      ber.forEach(function (b) { (oeffner[b.id] = oeffner[b.id] || []).push(s); });
+    });
+    var ausgeblendet = Array.isArray(p.europlanVorschlaegeAus) ? p.europlanVorschlaegeAus : [];
+
+    /* 2. bis 4.: falten, wo es geht
+       Die eigene Tür eines Schlüssels ist die Tür, die er mit den wenigsten
+       anderen Schlüsseln teilt - eindeutig. Teilen sich mehrere Schlüssel
+       diese Tür (Ehepaar, gemeinsames Büro), haben alle dieselbe eigene Tür:
+       ESL ist dann die Summe. Wer eine Tür mit einem Schlüssel teilt, der
+       anderswo zu Hause ist oder nicht gefaltet werden kann, bleibt Spalte. */
+    var faltbar = [], ohneTuer = [];
+    var setVon = function (b) { return oeffner[b.id].map(function (x) { return x.id; }).sort().join(','); };
+    var stand = Object.create(null);   /* s.id -> { heim, eigen, geteilt, grund } */
+    kandidaten.forEach(function (s) {
+      var i = info[s.id], st = { heim: null, eigen: [], geteilt: [], grund: '' };
+      stand[s.id] = st;
+      if (!i.ber.length) { st.grund = i.sonst.length ? 'sonst' : 'leer'; return; }
+      var kleinst = Math.min.apply(null, i.ber.map(function (b) { return oeffner[b.id].length; }));
+      var kleinste = i.ber.filter(function (b) { return oeffner[b.id].length === kleinst; });
+      var gleicheMenge = kleinste.every(function (b) { return setVon(b) === setVon(kleinste[0]); });
+      st.eigen = gleicheMenge ? kleinste : [];
+      if (kleinste.length !== 1) { st.grund = gleicheMenge ? 'mehrere' : 'unklar'; return; }
+      var heim = kleinste[0];
+      st.heim = heim;
+      if (i.sonst.length) { st.grund = 'sonst'; return; }
+      if (i.gruppen.some(function (g) { return wert(heim, g) !== 'nein'; })) { st.grund = 'konflikt'; return; }
+      st.geteilt = i.ber.filter(function (b) {
+        return b.id !== heim.id && !i.gruppen.some(function (g) { return M.istBerechtigt(wert(b, g)); });
+      });
+      if (st.geteilt.some(function (b) { return wert(b, s) !== 'ja'; })) { st.grund = 'zeit'; return; }
+      st.ok = true;
+    });
+    /* Wer die eigene Tür mit anderen teilt: alle müssen dort zu Hause und faltbar sein */
+    var geaendert = true;
+    while (geaendert) {
+      geaendert = false;
+      kandidaten.forEach(function (s) {
+        var st = stand[s.id];
+        if (!st.ok) return;
+        var fremd = oeffner[st.heim.id].filter(function (k) { var sk = stand[k.id]; return !sk.ok || sk.heim.id !== st.heim.id; });
+        if (fremd.length) { st.ok = false; st.grund = 'geteilt'; st.mit = fremd; geaendert = true; }
+      });
+    }
+    kandidaten.forEach(function (s) {
+      var i = info[s.id], st = stand[s.id];
+      if (st.heim && i.m) {
+        heimVon[s.id] = st.heim;
+        (eigentuemer[st.heim.id] = eigentuemer[st.heim.id] || []).push({ m: i.m, spalte: s, gruppen: i.gruppen });
+      }
+      if (st.ok) {
+        gefaltet[s.id] = true;
+        gefaltetArt[s.id] = st.geteilt.length ? 'zentral' : 'einzel';
+        if (i.m) (inhaber[st.heim.id] = inhaber[st.heim.id] || []).push({ m: i.m, spalte: s, gruppen: i.gruppen });
+        else (ezJeBasis[st.heim.id] = ezJeBasis[st.heim.id] || []).push(s);
+        var f = { s: s, m: i.m, name: i.name, heim: st.heim, geteilt: st.geteilt };
+        faltbar.push(f);
+        (faltJeHeim[st.heim.id] = faltJeHeim[st.heim.id] || []).push(f);
+        return;
+      }
+      /* Nicht gefaltet: warum? */
+      if (st.grund === 'leer') {
+        if (i.m) hinweise.push('Die Spalte „' + i.name + '“ hat keine einzige Berechtigung - sie steht leer im Plan.');
+      } else if (st.grund === 'sonst') {
+        hinweise.push('„' + i.name + '“ hat vorgeplante oder gesperrte Felder - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'konflikt') {
+        hinweise.push('„' + i.name + '“: Die eigene Tür wird auch von seiner Gruppe gesperrt - er steht deshalb als eigene Spalte im Plan, mit allem, was seine Gruppe sperrt.');
+      } else if (st.grund === 'zeit') {
+        hinweise.push('„' + i.name + '“ hat an einer gemeinsamen Tür eine zeitlich begrenzte oder befristete Berechtigung - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'geteilt') {
+        hinweise.push('„' + i.name + '“ teilt ' + (st.heim.bezeichnung || st.heim.nummer) + ' mit ' + st.mit.map(function (k) { return info[k.id] ? info[k.id].name : (k.kuerzel || k.bezeichnung); }).join(', ') +
+          ', dessen Schlüssel woanders hingehört - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'mehrere') {
+        var eigen = st.eigen;
+        if (eigen.length <= 3) {
+          /* 5. Zwei oder drei eigene Türen (Wohnung und Keller): gleichschließend?
+             Nur, wenn der eigene Schlüssel sie gleich öffnet. Unterscheiden sich
+             übergeordnete Schlüssel, nennt der Vorschlag die Folge - beim
+             Gleichschließen werden die Kreuze vereinigt. */
+          var gleich = eigen.every(function (b) { return wert(b, s) === wert(eigen[0], s); });
+          var schluessel = eigen.map(function (b) { return b.id; }).sort().join(',');
+          if (gleich && ausgeblendet.indexOf(schluessel) === -1 && !vorschlaege.some(function (v) { return v.schluessel === schluessel; })) {
+            var folgen = [];
+            spalten.forEach(function (x) {
+              if (x.id === s.id) return;
+              var offen = eigen.filter(function (b) { return wert(b, x) !== 'nein'; });
+              if (!offen.length || offen.length === eigen.length) return;
+              eigen.forEach(function (b) {
+                if (wert(b, x) === 'nein') folgen.push((x.kuerzel || x.bezeichnung || 'Spalte') + ' öffnet dann auch ' + (b.bezeichnung || b.nummer));
+              });
+            });
+            vorschlaege.push({ schluessel: schluessel, spalteId: s.id, name: i.name, tueren: eigen, folgen: folgen });
+          } else if (!gleich) {
+            hinweise.push('„' + i.name + '“ öffnet ' + eigen.map(function (b) { return b.bezeichnung || b.nummer; }).join(' und ') + ' als einziger, aber nicht gleich (z. B. eine befristet) - sein Schlüssel steht als eigene Spalte im Plan.');
           }
-        }
-      } else if (s.art === 'schliessung' && s.typ === 'ez') {
-        var ber = basen.filter(function (b) { return M.istBerechtigt(wert(b, s)); });
-        var son = basen.filter(function (b) { var w = wert(b, s); return w === 'plan' || w === 'sperr'; });
-        if (ber.length === 1 && !son.length) {
-          gefaltet[s.id] = true;
-          (ezJeBasis[ber[0].id] = ezJeBasis[ber[0].id] || []).push(s);
+        } else {
+          hinweise.push('„' + i.name + '“ öffnet ' + eigen.length + ' Türen als einziger - sein Schlüssel steht als eigene Spalte im Plan (wie ein Hausmeisterschlüssel).');
         }
       }
+      /* Ein reiner Schlüssel ohne eigene Tür: gleiche werden unten zusammengefasst */
+      if ((st.grund === 'unklar' || st.grund === 'mehrere' || st.grund === 'geteilt') && !i.sonst.length && !i.gruppen.length &&
+          i.ber.every(function (b) { return wert(b, s) === 'ja'; })) {
+        ohneTuer.push({ s: s, m: i.m, name: i.name, ber: i.ber });
+      }
     });
+
+    /* 3. Zentralgruppen: Türen mit denselben Eigenschlüsseln */
+    var jeTuer = Object.create(null);
+    faltbar.forEach(function (f) { f.geteilt.forEach(function (b) { (jeTuer[b.id] = jeTuer[b.id] || []).push(f); }); });
+    var autoGruppen = [], nachMitgliedern = Object.create(null);
+    basen.forEach(function (b) {
+      var fs = jeTuer[b.id];
+      if (!fs) return;
+      var key = fs.map(function (f) { return f.s.id; }).sort().join(',');
+      var g = nachMitgliedern[key];
+      if (!g) {
+        g = nachMitgliedern[key] = { id: 'auto-' + kurzHash(key), mitglieder: fs.slice(), zentral: [] };
+        autoGruppen.push(g);
+      }
+      g.zentral.push(b);
+    });
+    /* Gleiche Schlüssel ohne eigene Tür (z. B. mehrere Reinigungskräfte mit
+       denselben Kreuzen): eine Spalte, Menge = alle ihre Schlüssel */
+    var nachTueren = Object.create(null), gleicheReihe = [];
+    ohneTuer.forEach(function (o) {
+      var key = o.ber.map(function (b) { return b.id; }).join(',');
+      if (!nachTueren[key]) { nachTueren[key] = []; gleicheReihe.push(key); }
+      nachTueren[key].push(o);
+    });
+    gleicheReihe.forEach(function (key) {
+      var liste = nachTueren[key];
+      if (liste.length < 2) return;
+      var g = { id: 'auto-' + kurzHash('gleich:' + liste.map(function (o) { return o.s.id; }).sort().join(',')), gleich: true,
+                mitglieder: liste.map(function (o) { return { s: o.s, m: o.m, name: o.name, heim: null, geteilt: o.ber }; }),
+                zentral: liste[0].ber.slice() };
+      liste.forEach(function (o) { gefaltet[o.s.id] = true; gefaltetArt[o.s.id] = 'gleich'; });
+      autoGruppen.push(g);
+    });
+    autoGruppen.forEach(function (g) {
+      g.menge = g.gleich ? g.mitglieder.reduce(function (sum, f) {
+        return sum + (f.m ? M.mitarbeiterMedienAnzahl(f.m) : M.medienAnzahl(p, f.s));
+      }, 0) : 0;
+    });
+    /* Namen: gespeichert (vom Anwender geändert) oder aus den Türen; Nummern Z1, Z2 … */
+    var namen = (p.europlanNamen && typeof p.europlanNamen === 'object') ? p.europlanNamen : {};
+    var vergeben = Object.create(null);
+    spalten.forEach(function (s) { if (s.kuerzel) vergeben[String(s.kuerzel).toUpperCase()] = true; });
+    autoGruppen.forEach(function (g) { var n = namen[g.id]; if (n && n.nummer) vergeben[String(n.nummer).toUpperCase()] = true; });
+    var lfd = 1;
+    autoGruppen.forEach(function (g) {
+      var n = namen[g.id] || {};
+      var tuerNamen = g.gleich ? g.mitglieder.map(function (f) { return f.name; }) : g.zentral.map(function (b) { return b.bezeichnung || b.nummer || '?'; });
+      g.vorschlagName = tuerNamen.slice(0, 3).join(', ') + (tuerNamen.length > 3 ? ' …' : '');
+      g.name = String(n.name || '').trim() || g.vorschlagName;
+      var nummer = String(n.nummer || '').trim();
+      if (!nummer) {
+        while (vergeben['Z' + lfd]) lfd++;
+        nummer = 'Z' + lfd; vergeben[nummer] = true;
+      }
+      g.nummer = nummer;
+    });
+
     return { spalten: spalten, tueren: tueren, basen: basen, basisVon: basisVon, gruppenSpalten: gruppenSpalten,
-             inhaber: inhaber, eigentuemer: eigentuemer, heimVon: heimVon, gefaltet: gefaltet, ezJeBasis: ezJeBasis, hinweise: hinweise, wert: wert };
+             inhaber: inhaber, eigentuemer: eigentuemer, heimVon: heimVon, gefaltet: gefaltet, gefaltetArt: gefaltetArt,
+             ezJeBasis: ezJeBasis, faltJeHeim: faltJeHeim, autoGruppen: autoGruppen, vorschlaege: vorschlaege,
+             hinweise: hinweise, wert: wert };
   }
 
   /* Hat ein Mitarbeiter eine eigene Spalte im Plan? */
@@ -4809,6 +4999,21 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
         mitglieder: gruppe ? M.gruppenMitglieder(p, s.gruppeId) : M.spaltenMitglieder(p, s)
       };
     });
+    /* Zentralgruppen: hinter der letzten angelegten Gruppe, sonst am Ende */
+    var autoSpalten = a.autoGruppen.map(function (g) {
+      return {
+        id: g.id, auto: g, art: 'gruppe',
+        spalte: { id: g.id, art: 'gruppe', auto: true, kuerzel: g.nummer, bezeichnung: g.name },
+        schlNr: g.nummer, funktion: g.name, menge: g.menge || 0,
+        mitglieder: g.mitglieder.map(function (f) { return f.m || { name: f.name }; })
+      };
+    });
+    if (autoSpalten.length) {
+      var nachGruppe = -1;
+      spalten.forEach(function (sp, i) { if (sp.art === 'gruppe') nachGruppe = i; });
+      var stelle = nachGruppe === -1 ? spalten.length : nachGruppe + 1;
+      spalten = spalten.slice(0, stelle).concat(autoSpalten).concat(spalten.slice(stelle));
+    }
     var zeilen = [];
     M.tuerenGruppiert(p).forEach(function (g) {
       g.tueren.forEach(function (t) {
@@ -4817,6 +5022,13 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
         var inh = a.inhaber[basis.id] || [];
         var zellen = Object.create(null);
         spalten.forEach(function (sp) {
+          if (sp.auto) {
+            var zentral = sp.auto.zentral.some(function (b) { return b.id === basis.id; });
+            /* Hat die Tür selbst Eigenschlüssel, sperrt die Gruppe sie mit: M */
+            zellen[sp.id] = zentral ? ((a.faltJeHeim[basis.id] || []).length || (a.ezJeBasis[basis.id] || []).length ? 'M' : 'Z')
+              : (!mitlaeufer && sp.auto.mitglieder.some(function (f) { return f.heim && f.heim.id === basis.id; }) ? 'I' : '');
+            return;
+          }
           var w = M.getBerechtigung(p, t.id, sp.id), z = '';
           /* Eigene Spalte eines Gruppenmitglieds: sein Schlüssel sperrt auch die
              Zentralzylinder seiner Gruppen - die Spalte muss sie zeigen */
@@ -4843,7 +5055,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
         });
       });
     });
-    return { spalten: spalten, zeilen: zeilen, hinweise: a.hinweise, analyse: a };
+    return { spalten: spalten, zeilen: zeilen, hinweise: a.hinweise, vorschlaege: a.vorschlaege, autoGruppen: a.autoGruppen, analyse: a };
   }
 
   /* Eine Tür, deren Zylinder verschiedene Längen brauchen, steht mit einer
@@ -4931,7 +5143,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     var a = analyse(p);
     var spalten = [];
     a.spalten.forEach(function (s) {
-      var direkt = (s.art === 'schliessung' && !a.gefaltet[s.id])
+      var direkt = (s.art === 'schliessung' && a.gefaltetArt[s.id] !== 'einzel')
         || (s.art === 'gruppe' && !M.gruppenMitglieder(p, s.gruppeId).length)          /* Gruppe ohne Mitglieder: ein Gruppenschlüssel */
         || (s.art === 'mitarbeiter' && !M.mitarbeiterVon(p, s.mitarbeiterId));          /* Mitarbeiter gelöscht, Spalte bewusst behalten */
       if (direkt) {
@@ -4960,7 +5172,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
           var w = sp.zelle(t);
           zellen[sp.id] = M.istBerechtigt(w) ? 'X' : (w === 'plan' ? 'O' : '');
         });
-        var ez = a.ezJeBasis[basis.id] || [];
+        var ez = (a.ezJeBasis[basis.id] || []).filter(function (s) { return a.gefaltetArt[s.id] === 'einzel'; });
         var esl = mitlaeufer ? null : (ez.length ? ez.reduce(function (sum, s) { return sum + M.medienAnzahl(p, s); }, 0) : (basis.eigenschluesselVorgeplant ? 0 : null));
         positionsZeilen(p, t, zeilen, { tuer: t, basis: basis, mitlaeufer: mitlaeufer, bereich: g.titel, zylNr: M.zylinderNummer(p, t),
                       esl: esl, zellen: zellen });
@@ -4972,6 +5184,19 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
   /* --- Bearbeiten im Europlan --------------------------------------------- */
   /* Welche Zeichen sind in dieser Zelle möglich? */
   function moeglicheZeichen(p, tuerId, spalteId) {
+    if (/^auto-/.test(String(spalteId))) {
+      var tt = M.tuerVon(p, tuerId);
+      if (!tt) return [];
+      var aa = analyse(p), bb = M.basisTuer(p, tt) || tt;
+      var gg = aa.autoGruppen.filter(function (x) { return x.id === spalteId; })[0];
+      if (!gg) return [];
+      if (gg.gleich) return ['', 'Z'];
+      /* Hat die Tür eigene Schlüssel, sperrt die Gruppe sie mit (M) */
+      var eigene = (aa.faltJeHeim[bb.id] || []).length || (aa.ezJeBasis[bb.id] || []).length;
+      var zm = eigene ? 'M' : 'Z';
+      if (M.istMitlaeufer(p, tt) || gg.zentral.some(function (b) { return b.id === bb.id; })) return ['', zm];
+      return (aa.faltJeHeim[bb.id] || []).length ? ['', 'I', 'M'] : ['', 'Z'];
+    }
     var s = (p.schliessungen || []).filter(function (x) { return x.id === spalteId; })[0];
     var t = M.tuerVon(p, tuerId);
     if (!s || !t) return [];
@@ -4987,7 +5212,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
   function gruppeSperrt(p, t, s) {
     var a = analyse(p);
     var basis = M.basisTuer(p, t) || t;
-    var fremdeInhaber = (a.eigentuemer[basis.id] || []).filter(function (i) { return (i.m.gruppen || []).indexOf(s.gruppeId) === -1 && i.gruppen.length; });
+    var fremdeInhaber = (a.eigentuemer[basis.id] || []).filter(function (i) { return (i.m.gruppen || []).indexOf(s.gruppeId) === -1; });
     var ez = a.ezJeBasis[basis.id] || [];
     return (fremdeInhaber.length || ez.length) ? 'M' : 'Z';
   }
@@ -4999,6 +5224,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
    */
   function zelleSetzen(p, tuerId, spalteId, zeichen, optionen) {
     optionen = optionen || {};
+    if (/^auto-/.test(String(spalteId))) return zentralZelleSetzen(p, tuerId, spalteId, zeichen);
     var s = (p.schliessungen || []).filter(function (x) { return x.id === spalteId; })[0];
     var t = M.tuerVon(p, tuerId);
     if (!s || !t) return { ok: false, text: 'Tür oder Spalte nicht gefunden.' };
@@ -5041,6 +5267,67 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     if (jetzt !== 'nein') { M.berechtigungSetzenVerbund(p, t.id, s.id, 'nein'); return { ok: true }; }
     inh.forEach(function (i) { i.m.gruppen = (i.m.gruppen || []).filter(function (g) { return g !== s.gruppeId; }); });
     return { ok: true };
+  }
+
+  /* Zelle einer Zentralgruppe: Sie besteht aus den Kreuzen ihrer Mitglieder
+   * im Kreuzschließplan. Z setzt das Kreuz bei allen Mitgliedern, leer nimmt
+   * es weg; I nimmt den Eigenschlüssel der Tür in die Gruppe auf (Kreuze an
+   * allen Zentralzylindern der Gruppe), leer an einer I-Tür nimmt ihn heraus. */
+  function zentralZelleSetzen(p, tuerId, spalteId, zeichen) {
+    var t = M.tuerVon(p, tuerId);
+    var a = analyse(p);
+    var g = a.autoGruppen.filter(function (x) { return x.id === spalteId; })[0];
+    if (!t || !g) return { ok: false, text: 'Tür oder Spalte nicht gefunden.' };
+    zeichen = String(zeichen || '').toUpperCase();
+    var basis = M.basisTuer(p, t) || t;
+    function alle(b, wert) { g.mitglieder.forEach(function (f) { M.berechtigungSetzenVerbund(p, b.id, f.s.id, wert); }); }
+    var istZentral = g.zentral.some(function (b) { return b.id === basis.id; });
+    var mitglied = g.mitglieder.filter(function (f) { return f.heim && f.heim.id === basis.id; });
+    if (zeichen === 'Z' || zeichen === 'M') {
+      alle(basis, 'ja');
+      return { ok: true };
+    }
+    if (zeichen === 'I') {
+      if (g.gleich) return { ok: false, text: 'Diese Spalte fasst gleiche Schlüssel ohne eigene Tür zusammen - hier gibt es kein I.' };
+      var neu = (a.faltJeHeim[basis.id] || []).filter(function (f) { return !g.mitglieder.some(function (x) { return x.s.id === f.s.id; }); });
+      if (!neu.length) return { ok: false, text: 'An dieser Tür gibt es keinen Eigenschlüssel, der in die Gruppe kommen könnte. Legen Sie die Person im Kreuzschließplan an.' };
+      neu.forEach(function (f) { g.zentral.forEach(function (b) { M.berechtigungSetzenVerbund(p, b.id, f.s.id, 'ja'); }); });
+      return { ok: true };
+    }
+    if (istZentral) { alle(basis, 'nein'); return { ok: true }; }
+    if (mitglied.length) {
+      mitglied.forEach(function (f) { g.zentral.forEach(function (b) { M.berechtigungSetzenVerbund(p, b.id, f.s.id, 'nein'); }); });
+      return { ok: true, hinweis: mitglied.map(function (f) { return f.name; }).join(', ') + ' öffnet die Türen dieser Gruppe nicht mehr.' };
+    }
+    return { ok: true };
+  }
+
+  /* Name und Schl.Nr. einer Zentralgruppe ändern (leer = wie vorgeschlagen) */
+  function zentralBenennen(p, spalteId, name, nummer) {
+    if (!/^auto-[a-z0-9]+$/.test(String(spalteId))) return false;
+    if (!p.europlanNamen || typeof p.europlanNamen !== 'object' || Array.isArray(p.europlanNamen)) p.europlanNamen = {};
+    name = String(name || '').trim().slice(0, 80); nummer = String(nummer || '').trim().slice(0, 10);
+    if (!name && !nummer) delete p.europlanNamen[spalteId];
+    else p.europlanNamen[spalteId] = { name: name, nummer: nummer };
+    return true;
+  }
+
+  /* Vorschlag „gleichschließend“ übernehmen oder nicht mehr zeigen */
+  function vorschlagUebernehmen(p, schluessel) {
+    var ids = String(schluessel || '').split(',').filter(Boolean);
+    var tueren = ids.map(function (id) { return M.tuerVon(p, id); }).filter(Boolean);
+    if (tueren.length < 2) return false;
+    /* Die Tür, die im Plan zuerst steht, wird Haupttür */
+    var reihe = (p.tueren || []).filter(function (t) { return ids.indexOf(t.id) !== -1; });
+    var haupt = reihe[0];
+    var ok = true;
+    reihe.slice(1).forEach(function (t) { if (!M.gleichschliessendSetzen(p, t.id, haupt.id)) ok = false; });
+    return ok;
+  }
+  function vorschlagAusblenden(p, schluessel) {
+    if (!Array.isArray(p.europlanVorschlaegeAus)) p.europlanVorschlaegeAus = [];
+    if (p.europlanVorschlaegeAus.indexOf(schluessel) === -1) p.europlanVorschlaegeAus.push(String(schluessel).slice(0, 400));
+    return true;
   }
 
   /* Inhaber des Eigenschlüssels einer Tür anlegen: Mitarbeiter mit Medien,
@@ -5091,6 +5378,9 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
       while (andere.length && summeAndere >= n) { var weg = andere.pop(); summeAndere -= weg.anzahl; }
       ziel.m.medien = [{ typ: da[0] ? da[0].typ : typ, anzahl: Math.max(1, n - summeAndere) }].concat(andere);
       return { ok: true };
+    }
+    if ((n === null || n === 0) && ez.some(function (s) { return a.gefaltetArt[s.id] === 'zentral'; })) {
+      return { ok: false, text: 'Die Einzelschließung ' + ez.map(function (s) { return s.kuerzel || s.bezeichnung; }).join(', ') + ' öffnet noch weitere Türen - bitte im Kreuzschließplan entfernen.' };
     }
     if (n === null || n === 0) {
       ez.forEach(function (s) { p.schliessungen = p.schliessungen.filter(function (x) { return x.id !== s.id; }); });
@@ -5328,6 +5618,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     analyse: analyse, europlan: europlan, kreuzplan: kreuzplan,
     moeglicheZeichen: moeglicheZeichen, zelleSetzen: zelleSetzen, inhaberAnlegen: inhaberAnlegen,
     eslSetzen: eslSetzen, tuerAnlegen: tuerAnlegen, gruppenMenge: gruppenMenge, eigeneSpalte: eigeneSpalte, bestellung: bestellung,
+    zentralBenennen: zentralBenennen, vorschlagUebernehmen: vorschlagUebernehmen, vorschlagAusblenden: vorschlagAusblenden,
     evvaBlatt: evvaBlatt, evvaMappe: evvaMappe, dateiName: dateiName, alsText: alsText, spaltenName: spaltenName
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Europlan; }
@@ -10920,7 +11211,7 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.6.1';
+  var FASSUNG = '1.7.0';
 
   /* =========================================================================
    * DOM-Hilfsmittel
@@ -14639,9 +14930,9 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     var plan = E().europlan(p);
 
     seite.appendChild(el('p', { class: 'hinweis', text:
-      'Zeilen sind die Zylinder mit Bauform und Längen, Spalten die übergeordneten Schlüssel (X) und die Gruppen der Eigenschlüssel (I = gehört zur Gruppe, ' +
-      'Z = Zentralzylinder, M = Mitschließung, O = vorgeplant). Zyl.Nr. ist die Türnummer; gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür. ' +
-      'Alles, was Sie hier setzen, steht sofort auch im Kreuzschließplan. Unter dem Plan steht die Bestellübersicht.' }));
+      'Der Europlan verdichtet den Kreuzschließplan: Der Schlüssel einer Person mit eigener Tür steht dort als Eigenschlüssel (ESL), ' +
+      'Türen, die viele gemeinsam öffnen (Haustür, Müllraum …), stehen als Z in einer Gruppenspalte. Spalten bleiben nur für übergeordnete Schlüssel (X) und Gruppen ' +
+      '(I = Eigenschlüssel gehört zur Gruppe, Z = Zentralzylinder, M = Mitschließung, O = vorgeplant). Alles, was Sie hier setzen, steht sofort auch im Kreuzschließplan.' }));
 
     seite.appendChild(el('div', { class: 'werkzeugleiste links', style: { marginBottom: '12px' } }, [
       el('button', { class: 'haupt', text: '+ Tür / Zylinder', onclick: function () { tuerDialog(p, neuZeichnen); } }),
@@ -14654,8 +14945,58 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     seite.appendChild(hinweisKnoten);
     function hinweiseZeichnen() {
       A.leeren(hinweisKnoten);
+      /* Was die Verdichtung gebracht hat: Spalten vorher und nachher */
+      var kreuzSpalten = M.spaltenSortiert(p).length;
+      var esl = plan.analyse ? Object.keys(plan.analyse.gefaltet).length : 0;
+      if (kreuzSpalten) {
+        hinweisKnoten.appendChild(el('div', { class: 'euro-verdichtung', id: 'euro-verdichtung' }, [
+          el('b', { text: kreuzSpalten + ' Spalten im Kreuzschließplan → ' + plan.spalten.length + ' Spalten im Europlan' }),
+          el('span', { class: 'zart', text: esl ? '  ·  ' + esl + (esl === 1 ? ' Schlüssel steht' : ' Schlüssel stehen') + ' als Eigenschlüssel (ESL) an ihrer Tür' +
+            (plan.autoGruppen && plan.autoGruppen.length ? ', gemeinsame Türen in ' + plan.autoGruppen.length + (plan.autoGruppen.length === 1 ? ' Gruppenspalte' : ' Gruppenspalten') : '') : '' })
+        ]));
+      }
+      /* Vorschläge: gleichschließende Türen */
+      var vs = plan.vorschlaege || [];
+      if (vs.length) {
+        var kasten = el('div', { class: 'meldung info euro-vorschlaege', id: 'euro-vorschlaege' });
+        var inhalt = el('div', { style: { width: '100%' } }, [
+          el('b', { text: vs.length === 1 ? 'Vorschlag: gleichschließende Türen' : vs.length + ' Vorschläge: gleichschließende Türen' }),
+          el('div', { class: 'zart', style: { margin: '2px 0 8px', fontSize: '13px' }, text: 'Diese Türen öffnet jeweils nur ein Schlüssel. Nach EVVA sind ihre Zylinder dann gleichschließend: dieselbe Zyl.Nr., der Eigenschlüssel steht an der ersten Tür, und der Schlüssel braucht keine eigene Spalte mehr.' })
+        ]);
+        vs.slice(0, 5).forEach(function (v) {
+          inhalt.appendChild(el('div', { class: 'euro-vorschlag', 'data-schluessel': v.schluessel }, [
+            el('div', { class: 'fuellen' }, [
+              el('div', {}, [el('b', { text: v.tueren.map(function (b) { return b.bezeichnung || b.nummer; }).join(' + ') }), el('span', { class: 'zart', text: '  (Schlüssel: ' + v.name + ')' })]),
+              v.folgen && v.folgen.length ? el('div', { class: 'zart', style: { fontSize: '12.5px' }, text: 'Dabei gilt: ' + v.folgen.join('; ') + '.' }) : null
+            ]),
+            el('button', { type: 'button', class: 'klein haupt', text: 'Übernehmen', onclick: function () {
+              aendern('Gleichschließend: ' + v.tueren.map(function (b) { return b.nummer || b.bezeichnung; }).join(' + '), function () { E().vorschlagUebernehmen(p, v.schluessel); });
+            } }),
+            el('button', { type: 'button', class: 'klein', text: 'Nicht vorschlagen', onclick: function () {
+              aendern('Vorschlag ausgeblendet', function () { E().vorschlagAusblenden(p, v.schluessel); });
+            } })
+          ]));
+        });
+        if (vs.length > 5) {
+          inhalt.appendChild(el('div', { class: 'zart', style: { paddingTop: '6px', borderTop: '1px solid var(--rand-zart)', fontSize: '13px' },
+            text: 'und ' + (vs.length - 5) + ' weitere gleicher Art: ' + vs.slice(5, 10).map(function (v) { return v.tueren.map(function (b) { return b.bezeichnung || b.nummer; }).join(' + '); }).join('; ') + (vs.length > 10 ? '; …' : '') + '.' }));
+        }
+        if (vs.length > 1) {
+          inhalt.appendChild(el('div', { class: 'knopfleiste', style: { marginTop: '8px' } }, [
+            el('button', { type: 'button', class: 'haupt', id: 'euro-vorschlaege-alle', text: 'Alle ' + vs.length + ' übernehmen', onclick: function () {
+              aendern('Gleichschließend: ' + vs.length + ' Vorschläge', function () { vs.forEach(function (v) { E().vorschlagUebernehmen(p, v.schluessel); }); });
+              A.toast(vs.length + ' Paare sind jetzt gleichschließend.', 'ok');
+            } })
+          ]));
+        }
+        kasten.appendChild(inhalt);
+        hinweisKnoten.appendChild(kasten);
+      }
       if (plan.hinweise.length) {
-        hinweisKnoten.appendChild(el('div', { class: 'meldung info' }, el('div', {}, plan.hinweise.map(function (h) { return el('div', { text: '• ' + h }); }))));
+        hinweisKnoten.appendChild(el('details', { class: 'meldung info euro-hinweise' }, [
+          el('summary', { text: plan.hinweise.length === 1 ? '1 Hinweis zum Europlan' : plan.hinweise.length + ' Hinweise zum Europlan' }),
+          el('div', {}, plan.hinweise.map(function (h) { return el('div', { text: '• ' + h }); }))
+        ]));
       }
     }
     hinweiseZeichnen();
@@ -14726,12 +15067,14 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
       plan.spalten.forEach(function (sp) {
         var s = sp.spalte;
         var titel = sp.funktion || sp.schlNr || '–';
-        kopf1.appendChild(el('th', { class: 'spaltenkopf art-' + s.art, title: titel + ' · antippen: Spalte bearbeiten', onclick: function () {
+        kopf1.appendChild(el('th', { class: 'spaltenkopf art-' + s.art + (sp.auto ? ' auto' : ''), 'data-spalte': sp.id,
+          title: titel + (sp.auto ? ' · automatisch gebildet aus ' + sp.auto.mitglieder.map(function (f) { return f.name; }).join(', ') + ' · antippen: umbenennen' : ' · antippen: Spalte bearbeiten'), onclick: function () {
+            if (sp.auto) { zentralDialog(p, sp, aendern); return; }
             if (sp.art === 'gruppe') { var g = M.gruppeVon(p, s.gruppeId); if (g) VPers.gruppeBearbeiten(g, neuZeichnen); }
             else VPlan.schliessungBearbeiten(s, neuZeichnen);
           }, style: { cursor: 'pointer' } }, [
           el('span', { class: 'dreh', text: titel }),
-          el('span', { class: 'art', text: sp.art === 'gruppe' ? 'Gruppe' : (s.art === 'mitarbeiter' ? 'Mitarb.' : (s.typ ? String(s.typ).toUpperCase() : '')) })
+          el('span', { class: 'art', text: sp.auto ? (sp.auto.gleich ? 'gleich' : 'auto') : (sp.art === 'gruppe' ? 'Gruppe' : (s.art === 'mitarbeiter' ? 'Mitarb.' : (s.typ ? String(s.typ).toUpperCase() : ''))) })
         ]));
         kopf2.appendChild(el('th', { class: 'menge', text: sp.menge > 0 ? String(sp.menge) : '', title: sp.art === 'gruppe' ? 'Stück Gruppenschlüssel (Mitglieder ohne eigene Tür)' : 'Stück Schlüssel' }));
         kopf3.appendChild(el('th', { class: 'schlnr', text: sp.schlNr || '', title: 'Schlüsselnummer' }));
@@ -14788,10 +15131,35 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
     [['X', 'sperrt'], ['I', 'Eigenschlüssel gehört zur Gruppe'], ['Z', 'Zentralzylinder (alle der Gruppe)'], ['M', 'Mitschließung'], ['O', 'vorgeplant']].forEach(function (x) {
       legende.appendChild(el('span', {}, [el('b', { text: x[0] }), x[1]]));
     });
-    legende.appendChild(el('span', { text: 'Zelle antippen: Zeichen wählen · Zyl.Nr. antippen: gleichschließend · ESL antippen: Eigenschlüssel · Bauform oder Länge antippen: Zylinder bearbeiten · rotes ? = Angabe fehlt' }));
+    legende.appendChild(el('span', { text: 'Z1, Z2 … = automatisch gebildete Gruppen (Spaltenkopf antippen: umbenennen) · Zelle antippen: Zeichen wählen · Zyl.Nr. antippen: gleichschließend · ESL antippen: Eigenschlüssel · Bauform oder Länge antippen: Zylinder bearbeiten · rotes ? = Angabe fehlt' }));
     seite.appendChild(legende);
     seite.appendChild(bestellKnoten);
     seite.appendChild(VPers.listenKarte(neuZeichnen));
+  }
+
+  /* --- Zentralgruppe: Name und Schl.Nr. ------------------------------------ */
+  function zentralDialog(p, sp, aendern) {
+    var g = sp.auto;
+    var gespeichert = (p.europlanNamen && p.europlanNamen[sp.id]) || {};
+    var o = { name: gespeichert.name || '', nummer: gespeichert.nummer || '' };
+    var inhalt = el('div', {}, [
+      el('p', { class: 'hinweis', style: { marginTop: '0' }, text: g.gleich
+        ? 'Diese Spalte fasst gleiche Schlüssel ohne eigene Tür zusammen: ' + g.mitglieder.map(function (f) { return f.name; }).join(', ') + '. Menge ' + (g.menge || 0) + '.'
+        : 'Automatisch gebildet: ' + g.mitglieder.map(function (f) { return f.name; }).join(', ') + ' öffnen gemeinsam ' + g.zentral.map(function (b) { return b.bezeichnung || b.nummer; }).join(', ') + '. Die Spalte folgt den Kreuzen im Kreuzschließplan.' }),
+      el('div', { class: 'raster' }, [
+        A.textFeld(o, 'name', 'Funktion (Name der Spalte)', { platzhalter: g.vorschlagName, fluechtig: true }),
+        A.textFeld(o, 'nummer', 'Schl.Nr.', { platzhalter: g.nummer, fluechtig: true })
+      ]),
+      el('p', { class: 'zart', style: { fontSize: '13px' }, text: 'Leer lassen = Vorschlag verwenden. Ändern sich die Mitglieder, entsteht eine neue Spalte mit neuem Vorschlag.' })
+    ]);
+    var dlg = A.dialogOeffnen({ titel: 'Gruppenspalte ' + sp.schlNr, inhalt: inhalt, klein: true, knoepfe: [
+      { fuellen: true }, { text: 'Abbrechen' },
+      { text: 'Übernehmen', klasse: 'haupt', aktion: function (schliessen) {
+        aendern('Gruppenspalte ' + sp.schlNr + ' benannt', function () { E().zentralBenennen(p, sp.id, o.name, o.nummer); });
+        schliessen(); return false;
+      } }
+    ] });
+    setTimeout(function () { var f = dlg.kasten.querySelector('input'); if (f) f.focus(); }, 60);
   }
 
   /* --- Zellen bearbeiten --------------------------------------------------- */
@@ -14804,6 +15172,22 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
       return;
     }
     var moeglich = E().moeglicheZeichen(p, t.id, sp.id);
+    if (sp.auto) {
+      var texteAuto = {
+        '': zeichen === 'I' ? 'Eigenschlüssel aus der Gruppe nehmen (er öffnet die Türen der Gruppe nicht mehr)' : 'die Gruppe sperrt diese Tür nicht',
+        Z: 'Zentralzylinder: alle Schlüssel der Gruppe sperren (' + sp.auto.mitglieder.map(function (f) { return f.name; }).slice(0, 4).join(', ') + (sp.auto.mitglieder.length > 4 ? ' …' : '') + ')',
+        M: 'Mitschließung: die Gruppe sperrt diese Tür mit eigenem Schlüssel mit',
+        I: 'Eigenschlüssel dieser Tür kommt in die Gruppe (öffnet dann alle ihre Z-Türen)'
+      };
+      wahlDialog((t.nummer || '') + ' ' + (t.bezeichnung || '') + ' × ' + (sp.funktion || sp.schlNr), 'Die Spalte entsteht aus den Kreuzen im Kreuzschließplan - jede Wahl setzt dort die Kreuze der Mitglieder.',
+        moeglich.map(function (m) { return { wert: m, zeichen: m, text: texteAuto[m] || '', aktiv: m === zeichen }; }),
+        function (wahl) {
+          var e = aendern('Europlan: ' + (t.nummer || t.bezeichnung) + ' / ' + (sp.schlNr || sp.funktion), function () { return E().zelleSetzen(p, t.id, sp.id, wahl); });
+          if (e && e.ok && e.hinweis) A.toast(e.hinweis, 'ok');
+          else if (e && e.ok === false && e.text) A.toast(e.text, 'fehler');
+        });
+      return;
+    }
     var texte = {
       '': z.mitlaeufer ? 'keine Berechtigung der Gruppe' : (zeichen === 'I' ? 'Eigenschlüssel aus der Gruppe nehmen' : 'keine Berechtigung der Gruppe'),
       I: 'Eigenschlüssel dieser Tür gehört zur Gruppe' + (z.inhaber.length ? ' (' + z.inhaber.map(function (i) { return i.m.name; }).join(', ') + ')' : ' – Inhaber wird angelegt'),

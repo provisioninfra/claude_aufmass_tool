@@ -209,7 +209,8 @@ console.log('\n== Bearbeiten im Europlan: ein Plan entsteht von Hand ==');
   p(K.berechtigungZeichen('plan') === 'O' && !M.istBerechtigt('plan') && !M.istBerechtigt('sperr') && M.istBerechtigt('zeit'), 'Katalog: plan zeigt O, zählt aber nicht als berechtigt');
   p(E.zelleSetzen(pr, w2.id, gs.id, '').ok && pr.mitarbeiter.filter(m => m.name === 'Familie Zwei')[0].gruppen.length === 0, 'I entfernen nimmt den Inhaber aus der Gruppe');
   e = E.europlan(pr);
-  p(e.hinweise.length === 1 && /Familie Zwei/.test(e.hinweise[0]) && e.spalten.some(s => s.spalte.art === 'mitarbeiter'), 'ohne Gruppe steht der Schlüssel als eigene Spalte, mit Hinweis');
+  p(!e.spalten.some(s => s.spalte.art === 'mitarbeiter') && e.zeilen.filter(x => x.tuer.id === w2.id)[0].esl > 0 && !e.hinweise.some(h => /Familie Zwei/.test(h)),
+    'auch ohne Gruppe wird ihr Schlüssel zum Eigenschlüssel ihrer Tür (ESL), keine eigene Spalte', JSON.stringify(e.hinweise));
   const text = E.alsText(e);
   p(/Zyl\.Nr/.test(text) && /Keller 1/.test(text), 'Textdarstellung enthält die Zylindernummern');
   /* Rückfahrkarte: Migration hält alles zusammen */

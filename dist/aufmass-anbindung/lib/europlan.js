@@ -43,7 +43,35 @@
 
   function istGruppe(s) { return s && s.art === 'gruppe'; }
 
-  /* --- Analyse: Inhaber, faltbare Spalten, Schließungen ------------------- */
+  /* --- Analyse: Eigenschlüssel, Zentralgruppen, Vorschläge ----------------
+   *
+   * Im Kreuzschließplan hat jede Person (und jede Einzelschließung) eine
+   * Spalte. Im Europlan stehen dagegen nur die übergeordneten Schlüssel und
+   * die Gruppen als Spalten; der Schlüssel einer Person ist der
+   * Eigenschlüssel (ESL) ihrer Tür. So wird gefaltet:
+   *
+   * 1. Kandidaten sind Personen-Spalten und Einzelschließungen (EZ).
+   * 2. Eine Tür gehört einem Kandidaten allein, wenn kein anderer Kandidat
+   *    sie öffnet (übergeordnete Schlüssel zählen nicht). Hat ein Kandidat
+   *    genau eine solche Tür, ist das seine Tür: er wird dort ESL.
+   *    Mehrere eigene Türen (Hausmeister) - er bleibt eine Spalte.
+   * 3. Seine übrigen Türen öffnen auch andere: Das sind Zentralzylinder.
+   *    Türen, die von denselben Eigenschlüsseln geöffnet werden, bilden eine
+   *    automatische Gruppenspalte - Z an diesen Türen, I an den Türen der
+   *    Mitglieder. Was eine angelegte Gruppe der Person schon sperrt, steht
+   *    dort und nicht noch einmal.
+   * 4. Nicht gefaltet wird, wo der Europlan es nicht ausdrücken kann:
+   *    vorgeplante oder gesperrte Felder, zeitlich begrenzte oder befristete
+   *    Berechtigungen an gemeinsamen Türen, eine eigene Tür, die auch die
+   *    eigene Gruppe sperrt.
+   * 5. Öffnet ein Schlüssel als einziger mehrere Türen mit genau denselben
+   *    Schlüsseln (Wohnung 3 und Keller 3), sind die Zylinder nach EVVA
+   *    gleichschließend: Das wird vorgeschlagen, nicht still angenommen. */
+  function kurzHash(text) {
+    var h = 5381;
+    for (var i = 0; i < text.length; i++) { h = ((h << 5) + h + text.charCodeAt(i)) | 0; }
+    return (h >>> 0).toString(36);
+  }
   function analyse(p) {
     M.spaltenAngleichen(p);
     var spalten = M.spaltenSortiert(p);
@@ -57,54 +85,192 @@
     function wert(b, s) { return M.getBerechtigung(p, b.id, s.id); }
 
     var gruppenSpalten = spalten.filter(istGruppe);
-    var inhaber = Object.create(null);        /* basisId -> [{ m, spalte, gruppen }] - faltbare Inhaber (I in der Gruppenspalte) */
-    var eigentuemer = Object.create(null);    /* basisId -> [{ m, spalte, gruppen }] - alle Mitarbeiter, deren Spalte genau diese Schließung sperrt */
-    var heimVon = Object.create(null);        /* Spaltenkennung eines Mitarbeiters -> seine Schließung (Haupttür) */
+    var inhaber = Object.create(null);        /* basisId -> [{ m, spalte, gruppen }] - gefaltete Personen (ESL an dieser Tür) */
+    var eigentuemer = Object.create(null);    /* basisId -> [{ m, spalte, gruppen }] - Personen, denen diese Tür allein gehört */
+    var heimVon = Object.create(null);        /* Spaltenkennung einer Person -> ihre Tür (Haupttür) */
     var gefaltet = Object.create(null);       /* Spaltenkennung -> true, wenn die Spalte im Europlan nicht erscheint */
-    var ezJeBasis = Object.create(null);      /* basisId -> [EZ-Schließungen] */
-    var hinweise = [];
+    var gefaltetArt = Object.create(null);    /* Spaltenkennung -> 'einzel' (nur die eigene Tür) | 'zentral' (dazu Zentralzylinder) */
+    var ezJeBasis = Object.create(null);      /* basisId -> [gefaltete Einzelschließungen] */
+    var faltJeHeim = Object.create(null);     /* basisId -> [gefaltete Schlüssel { s, m, heim, geteilt }] */
+    var hinweise = [], vorschlaege = [];
 
-    spalten.forEach(function (s) {
-      if (s.art === 'mitarbeiter') {
-        var m = M.mitarbeiterVon(p, s.mitarbeiterId);
-        if (!m) return;
-        var berechtigt = basen.filter(function (b) { return M.istBerechtigt(wert(b, s)); });
-        var sonst = basen.filter(function (b) { var w = wert(b, s); return w === 'plan' || w === 'sperr'; });
-        var gruppen = gruppenSpalten.filter(function (g) { return (m.gruppen || []).indexOf(g.gruppeId) !== -1; });
-        if (!berechtigt.length && !sonst.length) {
-          hinweise.push('Die Spalte „' + (m.name || s.kuerzel) + '“ hat keine einzige Berechtigung - sie steht leer im Plan.');
-        } else if (berechtigt.length === 1 && sonst.length) {
-          hinweise.push('„' + (m.name || s.kuerzel) + '“ hat neben seiner Tür noch vorgeplante oder gesperrte Felder - sein Schlüssel steht als eigene Spalte im Plan.');
-        } else if (berechtigt.length > 1 && gruppen.length) {
-          hinweise.push('„' + (m.name || s.kuerzel) + '“ sperrt mehr als eine Schließung - sein Schlüssel steht als eigene Spalte im Plan, nicht als I in der Gruppe.');
-        }
-        if (berechtigt.length === 1 && !sonst.length) {
-          var b = berechtigt[0];
-          heimVon[s.id] = b;
-          (eigentuemer[b.id] = eigentuemer[b.id] || []).push({ m: m, spalte: s, gruppen: gruppen });
-          if (gruppen.length) {
-            var konflikt = gruppen.some(function (g) { return wert(b, g) !== 'nein'; });
-            if (!konflikt) {
-              gefaltet[s.id] = true;
-              (inhaber[b.id] = inhaber[b.id] || []).push({ m: m, spalte: s, gruppen: gruppen });
-              return;
-            }
-            hinweise.push('„' + (m.name || s.kuerzel) + '“: Die eigene Tür wird auch von seiner Gruppe gesperrt - er steht deshalb als eigene Spalte im Plan, mit allem, was seine Gruppe sperrt.');
-          } else {
-            hinweise.push('„' + (m.name || s.kuerzel) + '“ gehört keiner Gruppe mit Spalte an - sein Schlüssel steht als eigene Spalte im Plan.');
+    /* 1. Kandidaten und wer welche Tür öffnet */
+    var kandidaten = spalten.filter(function (s) {
+      if (s.art === 'mitarbeiter') return !!M.mitarbeiterVon(p, s.mitarbeiterId);
+      return s.art === 'schliessung' && s.typ === 'ez';
+    });
+    var info = Object.create(null), oeffner = Object.create(null);
+    kandidaten.forEach(function (s) {
+      var m = s.art === 'mitarbeiter' ? M.mitarbeiterVon(p, s.mitarbeiterId) : null;
+      var ber = basen.filter(function (b) { return M.istBerechtigt(wert(b, s)); });
+      var sonst = basen.filter(function (b) { var w = wert(b, s); return w === 'plan' || w === 'sperr'; });
+      var gruppen = m ? gruppenSpalten.filter(function (g) { return (m.gruppen || []).indexOf(g.gruppeId) !== -1; }) : [];
+      info[s.id] = { m: m, ber: ber, sonst: sonst, gruppen: gruppen, name: m ? (m.name || s.kuerzel) : (s.bezeichnung || s.kuerzel || 'Einzelschließung') };
+      ber.forEach(function (b) { (oeffner[b.id] = oeffner[b.id] || []).push(s); });
+    });
+    var ausgeblendet = Array.isArray(p.europlanVorschlaegeAus) ? p.europlanVorschlaegeAus : [];
+
+    /* 2. bis 4.: falten, wo es geht
+       Die eigene Tür eines Schlüssels ist die Tür, die er mit den wenigsten
+       anderen Schlüsseln teilt - eindeutig. Teilen sich mehrere Schlüssel
+       diese Tür (Ehepaar, gemeinsames Büro), haben alle dieselbe eigene Tür:
+       ESL ist dann die Summe. Wer eine Tür mit einem Schlüssel teilt, der
+       anderswo zu Hause ist oder nicht gefaltet werden kann, bleibt Spalte. */
+    var faltbar = [], ohneTuer = [];
+    var setVon = function (b) { return oeffner[b.id].map(function (x) { return x.id; }).sort().join(','); };
+    var stand = Object.create(null);   /* s.id -> { heim, eigen, geteilt, grund } */
+    kandidaten.forEach(function (s) {
+      var i = info[s.id], st = { heim: null, eigen: [], geteilt: [], grund: '' };
+      stand[s.id] = st;
+      if (!i.ber.length) { st.grund = i.sonst.length ? 'sonst' : 'leer'; return; }
+      var kleinst = Math.min.apply(null, i.ber.map(function (b) { return oeffner[b.id].length; }));
+      var kleinste = i.ber.filter(function (b) { return oeffner[b.id].length === kleinst; });
+      var gleicheMenge = kleinste.every(function (b) { return setVon(b) === setVon(kleinste[0]); });
+      st.eigen = gleicheMenge ? kleinste : [];
+      if (kleinste.length !== 1) { st.grund = gleicheMenge ? 'mehrere' : 'unklar'; return; }
+      var heim = kleinste[0];
+      st.heim = heim;
+      if (i.sonst.length) { st.grund = 'sonst'; return; }
+      if (i.gruppen.some(function (g) { return wert(heim, g) !== 'nein'; })) { st.grund = 'konflikt'; return; }
+      st.geteilt = i.ber.filter(function (b) {
+        return b.id !== heim.id && !i.gruppen.some(function (g) { return M.istBerechtigt(wert(b, g)); });
+      });
+      if (st.geteilt.some(function (b) { return wert(b, s) !== 'ja'; })) { st.grund = 'zeit'; return; }
+      st.ok = true;
+    });
+    /* Wer die eigene Tür mit anderen teilt: alle müssen dort zu Hause und faltbar sein */
+    var geaendert = true;
+    while (geaendert) {
+      geaendert = false;
+      kandidaten.forEach(function (s) {
+        var st = stand[s.id];
+        if (!st.ok) return;
+        var fremd = oeffner[st.heim.id].filter(function (k) { var sk = stand[k.id]; return !sk.ok || sk.heim.id !== st.heim.id; });
+        if (fremd.length) { st.ok = false; st.grund = 'geteilt'; st.mit = fremd; geaendert = true; }
+      });
+    }
+    kandidaten.forEach(function (s) {
+      var i = info[s.id], st = stand[s.id];
+      if (st.heim && i.m) {
+        heimVon[s.id] = st.heim;
+        (eigentuemer[st.heim.id] = eigentuemer[st.heim.id] || []).push({ m: i.m, spalte: s, gruppen: i.gruppen });
+      }
+      if (st.ok) {
+        gefaltet[s.id] = true;
+        gefaltetArt[s.id] = st.geteilt.length ? 'zentral' : 'einzel';
+        if (i.m) (inhaber[st.heim.id] = inhaber[st.heim.id] || []).push({ m: i.m, spalte: s, gruppen: i.gruppen });
+        else (ezJeBasis[st.heim.id] = ezJeBasis[st.heim.id] || []).push(s);
+        var f = { s: s, m: i.m, name: i.name, heim: st.heim, geteilt: st.geteilt };
+        faltbar.push(f);
+        (faltJeHeim[st.heim.id] = faltJeHeim[st.heim.id] || []).push(f);
+        return;
+      }
+      /* Nicht gefaltet: warum? */
+      if (st.grund === 'leer') {
+        if (i.m) hinweise.push('Die Spalte „' + i.name + '“ hat keine einzige Berechtigung - sie steht leer im Plan.');
+      } else if (st.grund === 'sonst') {
+        hinweise.push('„' + i.name + '“ hat vorgeplante oder gesperrte Felder - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'konflikt') {
+        hinweise.push('„' + i.name + '“: Die eigene Tür wird auch von seiner Gruppe gesperrt - er steht deshalb als eigene Spalte im Plan, mit allem, was seine Gruppe sperrt.');
+      } else if (st.grund === 'zeit') {
+        hinweise.push('„' + i.name + '“ hat an einer gemeinsamen Tür eine zeitlich begrenzte oder befristete Berechtigung - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'geteilt') {
+        hinweise.push('„' + i.name + '“ teilt ' + (st.heim.bezeichnung || st.heim.nummer) + ' mit ' + st.mit.map(function (k) { return info[k.id] ? info[k.id].name : (k.kuerzel || k.bezeichnung); }).join(', ') +
+          ', dessen Schlüssel woanders hingehört - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'mehrere') {
+        var eigen = st.eigen;
+        if (eigen.length <= 3) {
+          /* 5. Zwei oder drei eigene Türen (Wohnung und Keller): gleichschließend?
+             Nur, wenn der eigene Schlüssel sie gleich öffnet. Unterscheiden sich
+             übergeordnete Schlüssel, nennt der Vorschlag die Folge - beim
+             Gleichschließen werden die Kreuze vereinigt. */
+          var gleich = eigen.every(function (b) { return wert(b, s) === wert(eigen[0], s); });
+          var schluessel = eigen.map(function (b) { return b.id; }).sort().join(',');
+          if (gleich && ausgeblendet.indexOf(schluessel) === -1 && !vorschlaege.some(function (v) { return v.schluessel === schluessel; })) {
+            var folgen = [];
+            spalten.forEach(function (x) {
+              if (x.id === s.id) return;
+              var offen = eigen.filter(function (b) { return wert(b, x) !== 'nein'; });
+              if (!offen.length || offen.length === eigen.length) return;
+              eigen.forEach(function (b) {
+                if (wert(b, x) === 'nein') folgen.push((x.kuerzel || x.bezeichnung || 'Spalte') + ' öffnet dann auch ' + (b.bezeichnung || b.nummer));
+              });
+            });
+            vorschlaege.push({ schluessel: schluessel, spalteId: s.id, name: i.name, tueren: eigen, folgen: folgen });
+          } else if (!gleich) {
+            hinweise.push('„' + i.name + '“ öffnet ' + eigen.map(function (b) { return b.bezeichnung || b.nummer; }).join(' und ') + ' als einziger, aber nicht gleich (z. B. eine befristet) - sein Schlüssel steht als eigene Spalte im Plan.');
           }
-        }
-      } else if (s.art === 'schliessung' && s.typ === 'ez') {
-        var ber = basen.filter(function (b) { return M.istBerechtigt(wert(b, s)); });
-        var son = basen.filter(function (b) { var w = wert(b, s); return w === 'plan' || w === 'sperr'; });
-        if (ber.length === 1 && !son.length) {
-          gefaltet[s.id] = true;
-          (ezJeBasis[ber[0].id] = ezJeBasis[ber[0].id] || []).push(s);
+        } else {
+          hinweise.push('„' + i.name + '“ öffnet ' + eigen.length + ' Türen als einziger - sein Schlüssel steht als eigene Spalte im Plan (wie ein Hausmeisterschlüssel).');
         }
       }
+      /* Ein reiner Schlüssel ohne eigene Tür: gleiche werden unten zusammengefasst */
+      if ((st.grund === 'unklar' || st.grund === 'mehrere' || st.grund === 'geteilt') && !i.sonst.length && !i.gruppen.length &&
+          i.ber.every(function (b) { return wert(b, s) === 'ja'; })) {
+        ohneTuer.push({ s: s, m: i.m, name: i.name, ber: i.ber });
+      }
     });
+
+    /* 3. Zentralgruppen: Türen mit denselben Eigenschlüsseln */
+    var jeTuer = Object.create(null);
+    faltbar.forEach(function (f) { f.geteilt.forEach(function (b) { (jeTuer[b.id] = jeTuer[b.id] || []).push(f); }); });
+    var autoGruppen = [], nachMitgliedern = Object.create(null);
+    basen.forEach(function (b) {
+      var fs = jeTuer[b.id];
+      if (!fs) return;
+      var key = fs.map(function (f) { return f.s.id; }).sort().join(',');
+      var g = nachMitgliedern[key];
+      if (!g) {
+        g = nachMitgliedern[key] = { id: 'auto-' + kurzHash(key), mitglieder: fs.slice(), zentral: [] };
+        autoGruppen.push(g);
+      }
+      g.zentral.push(b);
+    });
+    /* Gleiche Schlüssel ohne eigene Tür (z. B. mehrere Reinigungskräfte mit
+       denselben Kreuzen): eine Spalte, Menge = alle ihre Schlüssel */
+    var nachTueren = Object.create(null), gleicheReihe = [];
+    ohneTuer.forEach(function (o) {
+      var key = o.ber.map(function (b) { return b.id; }).join(',');
+      if (!nachTueren[key]) { nachTueren[key] = []; gleicheReihe.push(key); }
+      nachTueren[key].push(o);
+    });
+    gleicheReihe.forEach(function (key) {
+      var liste = nachTueren[key];
+      if (liste.length < 2) return;
+      var g = { id: 'auto-' + kurzHash('gleich:' + liste.map(function (o) { return o.s.id; }).sort().join(',')), gleich: true,
+                mitglieder: liste.map(function (o) { return { s: o.s, m: o.m, name: o.name, heim: null, geteilt: o.ber }; }),
+                zentral: liste[0].ber.slice() };
+      liste.forEach(function (o) { gefaltet[o.s.id] = true; gefaltetArt[o.s.id] = 'gleich'; });
+      autoGruppen.push(g);
+    });
+    autoGruppen.forEach(function (g) {
+      g.menge = g.gleich ? g.mitglieder.reduce(function (sum, f) {
+        return sum + (f.m ? M.mitarbeiterMedienAnzahl(f.m) : M.medienAnzahl(p, f.s));
+      }, 0) : 0;
+    });
+    /* Namen: gespeichert (vom Anwender geändert) oder aus den Türen; Nummern Z1, Z2 … */
+    var namen = (p.europlanNamen && typeof p.europlanNamen === 'object') ? p.europlanNamen : {};
+    var vergeben = Object.create(null);
+    spalten.forEach(function (s) { if (s.kuerzel) vergeben[String(s.kuerzel).toUpperCase()] = true; });
+    autoGruppen.forEach(function (g) { var n = namen[g.id]; if (n && n.nummer) vergeben[String(n.nummer).toUpperCase()] = true; });
+    var lfd = 1;
+    autoGruppen.forEach(function (g) {
+      var n = namen[g.id] || {};
+      var tuerNamen = g.gleich ? g.mitglieder.map(function (f) { return f.name; }) : g.zentral.map(function (b) { return b.bezeichnung || b.nummer || '?'; });
+      g.vorschlagName = tuerNamen.slice(0, 3).join(', ') + (tuerNamen.length > 3 ? ' …' : '');
+      g.name = String(n.name || '').trim() || g.vorschlagName;
+      var nummer = String(n.nummer || '').trim();
+      if (!nummer) {
+        while (vergeben['Z' + lfd]) lfd++;
+        nummer = 'Z' + lfd; vergeben[nummer] = true;
+      }
+      g.nummer = nummer;
+    });
+
     return { spalten: spalten, tueren: tueren, basen: basen, basisVon: basisVon, gruppenSpalten: gruppenSpalten,
-             inhaber: inhaber, eigentuemer: eigentuemer, heimVon: heimVon, gefaltet: gefaltet, ezJeBasis: ezJeBasis, hinweise: hinweise, wert: wert };
+             inhaber: inhaber, eigentuemer: eigentuemer, heimVon: heimVon, gefaltet: gefaltet, gefaltetArt: gefaltetArt,
+             ezJeBasis: ezJeBasis, faltJeHeim: faltJeHeim, autoGruppen: autoGruppen, vorschlaege: vorschlaege,
+             hinweise: hinweise, wert: wert };
   }
 
   /* Hat ein Mitarbeiter eine eigene Spalte im Plan? */
@@ -157,6 +323,21 @@
         mitglieder: gruppe ? M.gruppenMitglieder(p, s.gruppeId) : M.spaltenMitglieder(p, s)
       };
     });
+    /* Zentralgruppen: hinter der letzten angelegten Gruppe, sonst am Ende */
+    var autoSpalten = a.autoGruppen.map(function (g) {
+      return {
+        id: g.id, auto: g, art: 'gruppe',
+        spalte: { id: g.id, art: 'gruppe', auto: true, kuerzel: g.nummer, bezeichnung: g.name },
+        schlNr: g.nummer, funktion: g.name, menge: g.menge || 0,
+        mitglieder: g.mitglieder.map(function (f) { return f.m || { name: f.name }; })
+      };
+    });
+    if (autoSpalten.length) {
+      var nachGruppe = -1;
+      spalten.forEach(function (sp, i) { if (sp.art === 'gruppe') nachGruppe = i; });
+      var stelle = nachGruppe === -1 ? spalten.length : nachGruppe + 1;
+      spalten = spalten.slice(0, stelle).concat(autoSpalten).concat(spalten.slice(stelle));
+    }
     var zeilen = [];
     M.tuerenGruppiert(p).forEach(function (g) {
       g.tueren.forEach(function (t) {
@@ -165,6 +346,13 @@
         var inh = a.inhaber[basis.id] || [];
         var zellen = Object.create(null);
         spalten.forEach(function (sp) {
+          if (sp.auto) {
+            var zentral = sp.auto.zentral.some(function (b) { return b.id === basis.id; });
+            /* Hat die Tür selbst Eigenschlüssel, sperrt die Gruppe sie mit: M */
+            zellen[sp.id] = zentral ? ((a.faltJeHeim[basis.id] || []).length || (a.ezJeBasis[basis.id] || []).length ? 'M' : 'Z')
+              : (!mitlaeufer && sp.auto.mitglieder.some(function (f) { return f.heim && f.heim.id === basis.id; }) ? 'I' : '');
+            return;
+          }
           var w = M.getBerechtigung(p, t.id, sp.id), z = '';
           /* Eigene Spalte eines Gruppenmitglieds: sein Schlüssel sperrt auch die
              Zentralzylinder seiner Gruppen - die Spalte muss sie zeigen */
@@ -191,7 +379,7 @@
         });
       });
     });
-    return { spalten: spalten, zeilen: zeilen, hinweise: a.hinweise, analyse: a };
+    return { spalten: spalten, zeilen: zeilen, hinweise: a.hinweise, vorschlaege: a.vorschlaege, autoGruppen: a.autoGruppen, analyse: a };
   }
 
   /* Eine Tür, deren Zylinder verschiedene Längen brauchen, steht mit einer
@@ -279,7 +467,7 @@
     var a = analyse(p);
     var spalten = [];
     a.spalten.forEach(function (s) {
-      var direkt = (s.art === 'schliessung' && !a.gefaltet[s.id])
+      var direkt = (s.art === 'schliessung' && a.gefaltetArt[s.id] !== 'einzel')
         || (s.art === 'gruppe' && !M.gruppenMitglieder(p, s.gruppeId).length)          /* Gruppe ohne Mitglieder: ein Gruppenschlüssel */
         || (s.art === 'mitarbeiter' && !M.mitarbeiterVon(p, s.mitarbeiterId));          /* Mitarbeiter gelöscht, Spalte bewusst behalten */
       if (direkt) {
@@ -308,7 +496,7 @@
           var w = sp.zelle(t);
           zellen[sp.id] = M.istBerechtigt(w) ? 'X' : (w === 'plan' ? 'O' : '');
         });
-        var ez = a.ezJeBasis[basis.id] || [];
+        var ez = (a.ezJeBasis[basis.id] || []).filter(function (s) { return a.gefaltetArt[s.id] === 'einzel'; });
         var esl = mitlaeufer ? null : (ez.length ? ez.reduce(function (sum, s) { return sum + M.medienAnzahl(p, s); }, 0) : (basis.eigenschluesselVorgeplant ? 0 : null));
         positionsZeilen(p, t, zeilen, { tuer: t, basis: basis, mitlaeufer: mitlaeufer, bereich: g.titel, zylNr: M.zylinderNummer(p, t),
                       esl: esl, zellen: zellen });
@@ -320,6 +508,19 @@
   /* --- Bearbeiten im Europlan --------------------------------------------- */
   /* Welche Zeichen sind in dieser Zelle möglich? */
   function moeglicheZeichen(p, tuerId, spalteId) {
+    if (/^auto-/.test(String(spalteId))) {
+      var tt = M.tuerVon(p, tuerId);
+      if (!tt) return [];
+      var aa = analyse(p), bb = M.basisTuer(p, tt) || tt;
+      var gg = aa.autoGruppen.filter(function (x) { return x.id === spalteId; })[0];
+      if (!gg) return [];
+      if (gg.gleich) return ['', 'Z'];
+      /* Hat die Tür eigene Schlüssel, sperrt die Gruppe sie mit (M) */
+      var eigene = (aa.faltJeHeim[bb.id] || []).length || (aa.ezJeBasis[bb.id] || []).length;
+      var zm = eigene ? 'M' : 'Z';
+      if (M.istMitlaeufer(p, tt) || gg.zentral.some(function (b) { return b.id === bb.id; })) return ['', zm];
+      return (aa.faltJeHeim[bb.id] || []).length ? ['', 'I', 'M'] : ['', 'Z'];
+    }
     var s = (p.schliessungen || []).filter(function (x) { return x.id === spalteId; })[0];
     var t = M.tuerVon(p, tuerId);
     if (!s || !t) return [];
@@ -335,7 +536,7 @@
   function gruppeSperrt(p, t, s) {
     var a = analyse(p);
     var basis = M.basisTuer(p, t) || t;
-    var fremdeInhaber = (a.eigentuemer[basis.id] || []).filter(function (i) { return (i.m.gruppen || []).indexOf(s.gruppeId) === -1 && i.gruppen.length; });
+    var fremdeInhaber = (a.eigentuemer[basis.id] || []).filter(function (i) { return (i.m.gruppen || []).indexOf(s.gruppeId) === -1; });
     var ez = a.ezJeBasis[basis.id] || [];
     return (fremdeInhaber.length || ez.length) ? 'M' : 'Z';
   }
@@ -347,6 +548,7 @@
    */
   function zelleSetzen(p, tuerId, spalteId, zeichen, optionen) {
     optionen = optionen || {};
+    if (/^auto-/.test(String(spalteId))) return zentralZelleSetzen(p, tuerId, spalteId, zeichen);
     var s = (p.schliessungen || []).filter(function (x) { return x.id === spalteId; })[0];
     var t = M.tuerVon(p, tuerId);
     if (!s || !t) return { ok: false, text: 'Tür oder Spalte nicht gefunden.' };
@@ -389,6 +591,67 @@
     if (jetzt !== 'nein') { M.berechtigungSetzenVerbund(p, t.id, s.id, 'nein'); return { ok: true }; }
     inh.forEach(function (i) { i.m.gruppen = (i.m.gruppen || []).filter(function (g) { return g !== s.gruppeId; }); });
     return { ok: true };
+  }
+
+  /* Zelle einer Zentralgruppe: Sie besteht aus den Kreuzen ihrer Mitglieder
+   * im Kreuzschließplan. Z setzt das Kreuz bei allen Mitgliedern, leer nimmt
+   * es weg; I nimmt den Eigenschlüssel der Tür in die Gruppe auf (Kreuze an
+   * allen Zentralzylindern der Gruppe), leer an einer I-Tür nimmt ihn heraus. */
+  function zentralZelleSetzen(p, tuerId, spalteId, zeichen) {
+    var t = M.tuerVon(p, tuerId);
+    var a = analyse(p);
+    var g = a.autoGruppen.filter(function (x) { return x.id === spalteId; })[0];
+    if (!t || !g) return { ok: false, text: 'Tür oder Spalte nicht gefunden.' };
+    zeichen = String(zeichen || '').toUpperCase();
+    var basis = M.basisTuer(p, t) || t;
+    function alle(b, wert) { g.mitglieder.forEach(function (f) { M.berechtigungSetzenVerbund(p, b.id, f.s.id, wert); }); }
+    var istZentral = g.zentral.some(function (b) { return b.id === basis.id; });
+    var mitglied = g.mitglieder.filter(function (f) { return f.heim && f.heim.id === basis.id; });
+    if (zeichen === 'Z' || zeichen === 'M') {
+      alle(basis, 'ja');
+      return { ok: true };
+    }
+    if (zeichen === 'I') {
+      if (g.gleich) return { ok: false, text: 'Diese Spalte fasst gleiche Schlüssel ohne eigene Tür zusammen - hier gibt es kein I.' };
+      var neu = (a.faltJeHeim[basis.id] || []).filter(function (f) { return !g.mitglieder.some(function (x) { return x.s.id === f.s.id; }); });
+      if (!neu.length) return { ok: false, text: 'An dieser Tür gibt es keinen Eigenschlüssel, der in die Gruppe kommen könnte. Legen Sie die Person im Kreuzschließplan an.' };
+      neu.forEach(function (f) { g.zentral.forEach(function (b) { M.berechtigungSetzenVerbund(p, b.id, f.s.id, 'ja'); }); });
+      return { ok: true };
+    }
+    if (istZentral) { alle(basis, 'nein'); return { ok: true }; }
+    if (mitglied.length) {
+      mitglied.forEach(function (f) { g.zentral.forEach(function (b) { M.berechtigungSetzenVerbund(p, b.id, f.s.id, 'nein'); }); });
+      return { ok: true, hinweis: mitglied.map(function (f) { return f.name; }).join(', ') + ' öffnet die Türen dieser Gruppe nicht mehr.' };
+    }
+    return { ok: true };
+  }
+
+  /* Name und Schl.Nr. einer Zentralgruppe ändern (leer = wie vorgeschlagen) */
+  function zentralBenennen(p, spalteId, name, nummer) {
+    if (!/^auto-[a-z0-9]+$/.test(String(spalteId))) return false;
+    if (!p.europlanNamen || typeof p.europlanNamen !== 'object' || Array.isArray(p.europlanNamen)) p.europlanNamen = {};
+    name = String(name || '').trim().slice(0, 80); nummer = String(nummer || '').trim().slice(0, 10);
+    if (!name && !nummer) delete p.europlanNamen[spalteId];
+    else p.europlanNamen[spalteId] = { name: name, nummer: nummer };
+    return true;
+  }
+
+  /* Vorschlag „gleichschließend“ übernehmen oder nicht mehr zeigen */
+  function vorschlagUebernehmen(p, schluessel) {
+    var ids = String(schluessel || '').split(',').filter(Boolean);
+    var tueren = ids.map(function (id) { return M.tuerVon(p, id); }).filter(Boolean);
+    if (tueren.length < 2) return false;
+    /* Die Tür, die im Plan zuerst steht, wird Haupttür */
+    var reihe = (p.tueren || []).filter(function (t) { return ids.indexOf(t.id) !== -1; });
+    var haupt = reihe[0];
+    var ok = true;
+    reihe.slice(1).forEach(function (t) { if (!M.gleichschliessendSetzen(p, t.id, haupt.id)) ok = false; });
+    return ok;
+  }
+  function vorschlagAusblenden(p, schluessel) {
+    if (!Array.isArray(p.europlanVorschlaegeAus)) p.europlanVorschlaegeAus = [];
+    if (p.europlanVorschlaegeAus.indexOf(schluessel) === -1) p.europlanVorschlaegeAus.push(String(schluessel).slice(0, 400));
+    return true;
   }
 
   /* Inhaber des Eigenschlüssels einer Tür anlegen: Mitarbeiter mit Medien,
@@ -439,6 +702,9 @@
       while (andere.length && summeAndere >= n) { var weg = andere.pop(); summeAndere -= weg.anzahl; }
       ziel.m.medien = [{ typ: da[0] ? da[0].typ : typ, anzahl: Math.max(1, n - summeAndere) }].concat(andere);
       return { ok: true };
+    }
+    if ((n === null || n === 0) && ez.some(function (s) { return a.gefaltetArt[s.id] === 'zentral'; })) {
+      return { ok: false, text: 'Die Einzelschließung ' + ez.map(function (s) { return s.kuerzel || s.bezeichnung; }).join(', ') + ' öffnet noch weitere Türen - bitte im Kreuzschließplan entfernen.' };
     }
     if (n === null || n === 0) {
       ez.forEach(function (s) { p.schliessungen = p.schliessungen.filter(function (x) { return x.id !== s.id; }); });
@@ -676,6 +942,7 @@
     analyse: analyse, europlan: europlan, kreuzplan: kreuzplan,
     moeglicheZeichen: moeglicheZeichen, zelleSetzen: zelleSetzen, inhaberAnlegen: inhaberAnlegen,
     eslSetzen: eslSetzen, tuerAnlegen: tuerAnlegen, gruppenMenge: gruppenMenge, eigeneSpalte: eigeneSpalte, bestellung: bestellung,
+    zentralBenennen: zentralBenennen, vorschlagUebernehmen: vorschlagUebernehmen, vorschlagAusblenden: vorschlagAusblenden,
     evvaBlatt: evvaBlatt, evvaMappe: evvaMappe, dateiName: dateiName, alsText: alsText, spaltenName: spaltenName
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Europlan; }

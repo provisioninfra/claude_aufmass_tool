@@ -289,6 +289,23 @@
       }
       /* Zuordnungen der Kundenkennungen: beide Seiten vereinigen - ein Streit
          darüber wäre keinem zu erklären, und jede Zuordnung ist für sich richtig. */
+      /* Europlan: Namen der Zentralgruppen und abgelehnte Vorschläge -
+         beide Seiten zusammen, bei gleichem Eintrag gilt dieses Gerät */
+      if (k === 'europlanNamen') {
+        var namen = {};
+        [s[k], m[k]].forEach(function (q) {
+          if (!q || typeof q !== 'object' || Array.isArray(q)) { return; }
+          Object.keys(q).forEach(function (kk) { if (schluesselErlaubt(kk) && q[kk] && typeof q[kk] === 'object') { namen[kk] = { name: String(q[kk].name || ''), nummer: String(q[kk].nummer || '') }; } });
+        });
+        ergebnis[k] = namen;
+        return;
+      }
+      if (k === 'europlanVorschlaegeAus') {
+        var aus = [];
+        [s[k], m[k]].forEach(function (q) { (Array.isArray(q) ? q : []).forEach(function (x) { if (typeof x === 'string' && aus.indexOf(x) === -1) { aus.push(x); } }); });
+        ergebnis[k] = aus;
+        return;
+      }
       if (k === 'kundenKennungen') {
         var vereinigt = {};
         [s[k], m[k]].forEach(function (q) {
