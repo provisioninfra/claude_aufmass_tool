@@ -49,7 +49,9 @@ const TUERLISTEN = {
   tuermaterial: K.TUERMATERIAL, dinRichtung: K.DIN_RICHTUNG, oeffnungsrichtung: K.TUER_OEFFNUNG, elKabeluebergang: K.KABELUEBERGANG
 };
 const VORLAGE_TUER = M.neueTuer();
-const TUERFELDER = Object.keys(VORLAGE_TUER).filter(k => ['id', 'fotos', 'geaendert', 'statusVonHand'].indexOf(k) === -1);
+/* komponenten: im Werkzeug nicht bearbeitbar (Liste von Objekten aus früheren
+   Fassungen) - von außen gesetzte Werte gingen beim nächsten Laden verloren. */
+const TUERFELDER = Object.keys(VORLAGE_TUER).filter(k => ['id', 'fotos', 'geaendert', 'statusVonHand', 'komponenten'].indexOf(k) === -1);
 
 function feldName(k) { return Z.feldName(k); }
 
@@ -183,6 +185,7 @@ function tuerFelderEintragen(p, t, felder) {
       w = (w === true || w === 'true' || w === 'ja' || w === 1 || w === '1');
     } else if (typeof vorlage === 'number') {
       const n = parseInt(w, 10); if (isNaN(n)) throw new Error('Das Feld „' + k + '“ erwartet eine Zahl.');
+      if (k === 'anzahl' && (n < 1 || n > 999)) throw new Error('Die Anzahl muss zwischen 1 und 999 liegen (nicht ' + n + ').');
       w = n;
     } else {
       w = (w === null || w === undefined) ? '' : String(w);
@@ -216,6 +219,32 @@ function tuerFelderEintragen(p, t, felder) {
   if (!t.statusVonHand) M.statusAusPruefung(p, t);
   t.geaendert = new Date().toISOString();
   return hinweise;
+}
+
+/* Das ganze Aufmaß als JSON - leere Türfelder weggelassen, die Türen
+   seitenweise, damit die Antwort in die Ausgabegrenze von Claude Code passt
+   (etwa 25 000 Token). Die Matrix enthält je Seite nur die Zellen ihrer Türen. */
+const VOLL_GRENZE = 60000;
+function vollesJson(p, abArg) {
+  const d = C.ohneBilddaten(p);
+  const leer = w => w === '' || w === null || w === undefined || (Array.isArray(w) && !w.length);
+  const tueren = (d.tueren || []).map(t => { const x = {}; Object.keys(t).forEach(k => { if (!leer(t[k])) x[k] = t[k]; }); return x; });
+  const ganz = JSON.stringify(Object.assign({}, d, { tueren }));
+  if (ganz.length <= VOLL_GRENZE) return ganz;
+  const zellen = {};
+  Object.keys(d.matrix || {}).forEach(k => { const tid = k.split('|')[0]; (zellen[tid] = zellen[tid] || {})[k] = d.matrix[k]; });
+  const ab = Math.min(Math.max(0, parseInt(abArg, 10) || 0), tueren.length);
+  let laenge = JSON.stringify(Object.assign({}, d, { tueren: [], matrix: {} })).length + 200, bis = ab;
+  while (bis < tueren.length) {
+    const t = tueren[bis];
+    const groesse = JSON.stringify(t).length + JSON.stringify(zellen[t.id] || {}).length;
+    if (bis > ab && laenge + groesse > VOLL_GRENZE) break;
+    laenge += groesse; bis++;
+  }
+  const seite = tueren.slice(ab, bis), matrix = {};
+  seite.forEach(t => Object.assign(matrix, zellen[t.id] || {}));
+  const hinweis = 'Türen ' + (seite.length ? (ab + 1) + '–' + bis : 'keine') + ' von ' + tueren.length + (bis < tueren.length ? '; die nächsten mit ab: ' + bis : '') + '. Die Matrix enthält nur die Zellen dieser Türen.';
+  return JSON.stringify(Object.assign({ hinweis }, d, { tueren: seite, matrix }));
 }
 
 /* --- Die Werkzeuge ------------------------------------------------------ */
@@ -258,12 +287,12 @@ const WERKZEUGE = [
   },
   {
     name: 'projekt_lesen',
-    beschreibung: 'Liest ein Aufmaß. umfang „kurz“ (Vorgabe): Stammdaten, Gliederung, Türen in einer Zeile je Tür, Spalten des Schließplans. umfang „voll“: das vollständige Aufmaß als JSON (ohne Bilddaten).',
-    schema: O({ projektId: PROJEKT, umfang: S('kurz oder voll', { enum: ['kurz', 'voll'] }) }, ['projektId']),
+    beschreibung: 'Liest ein Aufmaß. umfang „kurz“ (Vorgabe): Stammdaten, Gliederung, Türen in einer Zeile je Tür, Spalten des Schließplans. umfang „voll“: das vollständige Aufmaß als JSON (ohne Bilddaten, leere Türfelder weggelassen). Bei großen Aufmaßen kommen die Türen seitenweise; das Feld „hinweis“ nennt dann den Wert für ab.',
+    schema: O({ projektId: PROJEKT, umfang: S('kurz oder voll', { enum: ['kurz', 'voll'] }), ab: { type: 'integer', description: 'nur bei umfang voll: ab welcher Tür (0 = erste)' } }, ['projektId']),
     ausfuehren: async (a) => {
       const voll = await verbindung().projekt(a.projektId);
       const p = M.migriere(voll.daten); p.id = voll.id;
-      if (a.umfang === 'voll') return JSON.stringify(C.ohneBilddaten(p), null, 1);
+      if (a.umfang === 'voll') return vollesJson(p, a.ab);
       return zeilen(['# ' + (p.kunde || p.name || voll.id) + (p.objekt ? ' – ' + p.objekt : '') + '  (projektId ' + voll.id + ', Version ' + voll.version + ')',
         '', '## Stammdaten', stammdatenText(p) || '(leer)',
         '', '## Gliederung', gliederungText(p),
@@ -496,6 +525,7 @@ function schemaPruefen(schema, args) {
     if (e.enum && e.enum.indexOf(v) === -1) maengel.push('„' + k + '“ muss einer von ' + e.enum.filter(x => x !== '').join(', ') + ' sein (nicht „' + v + '“).');
     if (e.type === 'string' && typeof v !== 'string') maengel.push('„' + k + '“ muss Text sein.');
     if (e.type === 'boolean' && typeof v !== 'boolean') maengel.push('„' + k + '“ muss true oder false sein.');
+    if (e.type === 'integer' && !Number.isInteger(v)) maengel.push('„' + k + '“ muss eine ganze Zahl sein.');
     if (e.type === 'object' && (typeof v !== 'object' || Array.isArray(v))) maengel.push('„' + k + '“ muss ein Objekt sein.');
   });
   return maengel;
@@ -555,4 +585,4 @@ if (require.main === module) {
   process.stderr.write('aufmass-mcp ' + C.FASSUNG + ' bereit (' + WERKZEUGE.length + ' Werkzeuge)\n');
 }
 
-module.exports = { WERKZEUGE, verarbeiten, TUERFELDER, TUERLISTEN, schliessplanText, gliederungText };
+module.exports = { WERKZEUGE, verarbeiten, schemaPruefen, TUERFELDER, TUERLISTEN, schliessplanText, gliederungText };

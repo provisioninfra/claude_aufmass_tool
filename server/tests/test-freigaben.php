@@ -206,6 +206,8 @@ $e = Aufmass_Freigaben::antwort_annehmen($code, antwort(array('n' => array(array
 pruefe(is_wp_error($e) && $e->get_error_code() === 'unlesbar', 'eine neue Spalte für eine unbekannte Gruppe weist die Antwort ab', fehlertext($e));
 $e = Aufmass_Freigaben::antwort_annehmen($code, antwort(array('fr' => array('name' => ' '))), 'Frau Kunde', '');
 pruefe(is_wp_error($e) && $e->get_error_code() === 'name_fehlt', 'eine Freigabe ohne Namen weist die Antwort ab', fehlertext($e));
+$e = Aufmass_Freigaben::antwort_annehmen($code, antwort(array('a' => '1:4')), 'Frau Kunde', '');
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_freigegeben', 'ein Sperrzeichen statt eines Kreuzes weist die Antwort ab', fehlertext($e));
 $e = Aufmass_Freigaben::antwort_annehmen($code, null, 'Frau Kunde', '');
 pruefe(is_wp_error($e) && $e->get_error_code() === 'antwort_fehlt', 'ohne Antwort gibt es eine klare Meldung', fehlertext($e));
 $e = Aufmass_Freigaben::antwort_annehmen($code, antwort(array('a' => str_repeat('1:1,', 100000))), 'Frau Kunde', '');
@@ -251,8 +253,10 @@ $gespeichert = json_decode($z['antwort'], true);
 pruefe($gespeichert['a'] === '1:1,7:1', 'abgelegt wird die bereinigte Antwort', $gespeichert['a']);
 pruefe(count($gespeichert['ma']) === 4 && $gespeichert['ma'][0][2] === array('g1', 'neu-g1') && $gespeichert['ma'][2][3] === array(array('Karte', 2)),
     'die Mitarbeiterliste ist bereinigt: unbekannte Gruppen weg, neue Gruppen erlaubt, Medien zusammengezogen', json_encode($gespeichert['ma']));
-pruefe($gespeichert['max'] === array('m2') && count($gespeichert['gr']) === 3 && !isset($gespeichert['grx']),
-    'Entfernte entdoppelt, Gruppen ohne Namen weg', json_encode(array($gespeichert['max'], $gespeichert['gr'])));
+pruefe(!isset($gespeichert['max']) && count($gespeichert['gr']) === 3 && !isset($gespeichert['grx']),
+    'Entfernen ist dem Kunden nicht freigegeben (fällt weg), Gruppen ohne Namen weg', json_encode(array(isset($gespeichert['max']) ? $gespeichert['max'] : null, $gespeichert['gr'])));
+pruefe($gespeichert['ma'][0][1] === 'Herr Özdemir' && $gespeichert['ma'][0][3] === array(array('Transponder', 2)),
+    'ein vorhandener Mitarbeiter behält Name und Medien aus dem Link (der Kunde legt nur neue an)', json_encode($gespeichert['ma'][0]));
 pruefe($gespeichert['n'] === array(array('gruppe', 'neu-g1', '111'), array('mitarbeiter', 'neu-ab12', '002')), 'neue Spalten reisen mit (drei Zeilen: noch ohne Lauflänge)', json_encode($gespeichert['n']));
 pruefe($gespeichert['fr'] === array('name' => 'Frau Chefin', 'funktion' => 'GF', 'art' => 'mit_antwort'), 'die Freigabe steht bereinigt in der Antwort', json_encode($gespeichert['fr']));
 pruefe($gespeichert['gesendet'] !== '2026-10-12T08:00:00Z', 'die Sendezeit stellt der Server, nicht der Kunde');
@@ -302,6 +306,9 @@ pruefe($u['uebernommenVon'] === 'J. Kraus' && $u['uebernommenNr'] === 1 && $u['u
 pruefe(count(Aufmass_Freigaben::offene_fuer($weber)) === 0, 'danach wartet nichts mehr');
 $e = Aufmass_Freigaben::uebernommen_markieren($code, 1, $weber);
 pruefe(is_wp_error($e) && status_von($e) === 409, 'ein zweites Übernehmen derselben Antwort wird abgewiesen', fehlertext($e));
+$e = Aufmass_Freigaben::uebernommen_markieren($code, 1, $kraus);
+pruefe(!is_wp_error($e) && $e['status'] === 'freigegeben',
+    'derselbe Zuständige noch einmal (die erste Antwort ging unterwegs verloren): kein Fehler, die Rückmeldung geht nicht verloren', fehlertext($e));
 $k = Aufmass_Freigaben::oeffentlich($code);
 pruefe($k['status'] === 'freigegeben' && is_array($k['antwort']) && $k['freigabe']['name'] === 'Frau Chefin', 'der Kunde sieht: freigegeben', $k['status']);
 $e = Aufmass_Freigaben::antwort_annehmen($code, antwort(array('a' => '1:1')), 'Frau Kundig', '');
@@ -312,7 +319,7 @@ $wpdb->update('wp_aufmass_freigaben', array('gueltig_bis' => null), array('code'
 
 echo "\n== Rückmeldung ohne Freigabe, dann Verwerfen ==\n";
 $fb = Aufmass_Freigaben::anlegen('prj-f', freigabedaten(), '', $weber);
-$a = Aufmass_Freigaben::antwort_annehmen($fb['code'], antwort(array('a' => '7:2')), 'Herr Zweit', 'Nachtrag');
+$a = Aufmass_Freigaben::antwort_annehmen($fb['code'], antwort(array('a' => '7:1')), 'Herr Zweit', 'Nachtrag');
 pruefe(!is_wp_error($a) && $a['antwortNr'] === 1 && $a['freigabe'] === false, 'eine Rückmeldung ohne Freigabe', fehlertext($a));
 pruefe(strpos($GLOBALS['wp_mails'][count($GLOBALS['wp_mails']) - 1]['betreff'], 'Kundenrückmeldung') === 0, 'die E-Mail dazu heißt Kundenrückmeldung');
 $u = Aufmass_Freigaben::uebernommen_markieren($fb['code'], 1, $weber);

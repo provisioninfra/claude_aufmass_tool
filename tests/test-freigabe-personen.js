@@ -66,11 +66,11 @@ const ziel = k(q);
 const vorherMa = ziel.mitarbeiter.length, vorherGr = ziel.gruppen.length, vorherSp = ziel.schliessungen.length;
 const entfernterName = M.mitarbeiterVon(ziel, entfernbar[0]).name;
 const bericht = F.antwortUebernehmen(ziel, rueck, {});
-p(bericht.mitarbeiterNeu === 1 && bericht.mitarbeiterGeaendert === 1 && bericht.mitarbeiterEntfernt === 1,
-  'ein Mitarbeiter neu, einer geändert, einer entfernt', JSON.stringify(bericht));
-p(ziel.mitarbeiter.length === vorherMa, 'die Liste ist um einen gewachsen und um einen geschrumpft', String(ziel.mitarbeiter.length));
-p(!ziel.mitarbeiter.some(m => m.name === entfernterName), 'der entfernte Mitarbeiter ist weg');
-p(ziel.mitarbeiter[0].name === rund.ma[0][1] + ' (geändert)' && ziel.mitarbeiter[0].id === rund.ma[0][0], 'der geänderte behält seine Kennung');
+p(bericht.mitarbeiterNeu === 1 && bericht.mitarbeiterGeaendert === 0 && bericht.mitarbeiterEntfernt === 0,
+  'der Kunde legt nur an: ein Mitarbeiter neu, keiner geändert, keiner entfernt', JSON.stringify(bericht));
+p(ziel.mitarbeiter.length === vorherMa + 1, 'die Liste ist um einen gewachsen', String(ziel.mitarbeiter.length));
+p(ziel.mitarbeiter.some(m => m.name === entfernterName), 'der zum Entfernen genannte Mitarbeiter bleibt');
+p(ziel.mitarbeiter[0].name === rund.ma[0][1] && ziel.mitarbeiter[0].id === rund.ma[0][0], 'ein umbenannter vorhandener Mitarbeiter behält seinen Namen');
 const neuMa = ziel.mitarbeiter.filter(m => m.name === 'Frau Neu')[0];
 p(neuMa && /^ma-/.test(neuMa.id) && neuMa.gruppen.length === 2, 'der neue Mitarbeiter hat eine frische Kennung und beide Gruppen - auch die neue', JSON.stringify(neuMa));
 p(bericht.gruppenNeu === 1 && ziel.gruppen.length === vorherGr + 1 && ziel.gruppen.some(g => g.name === 'Empfang'), 'die neue Gruppe ist angelegt');
@@ -95,6 +95,27 @@ p(/^\d{4}-\d{2}-\d{2}T/.test(zielS.freigabe.am) && !isNaN(Date.parse(zielS.freig
 p(M.seitFreigabeGeaendert(zielS) === false, 'direkt nach der Übernahme gilt der Plan als unverändert');
 zielS.gruppen[0].name += ' x';
 p(M.seitFreigabeGeaendert(zielS) === true, 'jede spätere Änderung wird erkannt');
+{
+  /* Auch eine umbenannte oder neue Tür (Zeile des Plans) gilt als Änderung */
+  const zt = k(q);
+  zt.tueren = [{ id: 'tur-a', nummer: '1.01', bezeichnung: 'Büro' }];
+  zt.freigabe = { stand: M.freigabeStand(zt) };
+  p(/^v2:/.test(zt.freigabe.stand) && M.seitFreigabeGeaendert(zt) === false, 'der Stand trägt den Vorsatz v2 und gilt sofort als unverändert', zt.freigabe.stand);
+  zt.tueren[0].bezeichnung = 'Serverraum';
+  p(M.seitFreigabeGeaendert(zt) === true, 'eine umbenannte Tür nach der Freigabe wird erkannt');
+  zt.tueren[0].bezeichnung = 'Büro';
+  zt.tueren.push({ id: 'tur-b', nummer: '1.02', bezeichnung: 'Lager' });
+  p(M.seitFreigabeGeaendert(zt) === true, 'eine neue Tür ohne Kreuze nach der Freigabe wird erkannt');
+  /* Ein Stand aus älteren Fassungen (ohne Vorsatz, ohne Türen gerechnet)
+   * schlägt nicht grundlos Alarm, erkennt aber weiter Änderungen am Plan */
+  const alt = k(q);
+  alt.tueren = [{ id: 'tur-a', nummer: '1.01', bezeichnung: 'Büro' }];
+  const ohneTueren = k(alt); ohneTueren.tueren = [];
+  alt.freigabe = { stand: M.freigabeStand(ohneTueren).slice(3) };
+  p(M.seitFreigabeGeaendert(alt) === false, 'eine Freigabe aus älterer Fassung gilt mit Türen weiter als unverändert', alt.freigabe.stand);
+  alt.gruppen[0].name += ' y';
+  p(M.seitFreigabeGeaendert(alt) === true, 'und eine spätere Änderung wird auch dort erkannt');
+}
 p(/Freigabe durch Frau Chef/.test(F.berichtText(berichtS)), 'der Bericht nennt die Freigabe', F.berichtText(berichtS));
 /* Ein unbrauchbarer Zeitstempel in der Antwort wird nicht übernommen */
 const zielZ = k(q);
@@ -104,8 +125,20 @@ p(!isNaN(Date.parse(zielZ.freigabe.am)) && zielZ.freigabe.am !== 'mitarbeiter', 
 const zielT = k(q);
 const traeger = q.schliessungen.filter(s => (s.traeger || []).length)[0];
 const bT = F.antwortUebernehmen(zielT, F.antwortErstellen(rund, matrix, { max: [traeger.traeger[0]] }), {});
-p(bT.mitarbeiterEntfernt === 0 && M.mitarbeiterVon(zielT, traeger.traeger[0]) && bT.aenderungen.some(x => x.art === 'behalten' && /Träger von/.test(x.grund)),
-  'ein Träger einer Schließung bleibt erhalten - der Bericht nennt den Grund', JSON.stringify(bT.aenderungen));
+p(bT.mitarbeiterEntfernt === 0 && M.mitarbeiterVon(zielT, traeger.traeger[0]) && bT.listenUebersprungen === 1,
+  'ein Träger einer Schließung bleibt erhalten - Entfernen ist dem Kunden nicht freigegeben', JSON.stringify(bT));
+{
+  /* Zeit- oder Sperrzeichen statt Kreuz: nicht übernommen */
+  const zielZ2 = k(q);
+  const dZ = F.erstellen(zielZ2, { freigegebeneSchliessungen: zielZ2.schliessungen.map(s => s.id), rechte: { m: 1, g: 0, s: 0 } });
+  F.freigabeMerken(zielZ2, dZ);
+  const rZ = F.ausAnker(F.alsAnker(dZ));
+  const frei = rZ.maske.indexOf('1');
+  const aZ = Object.assign(F.antwortErstellen(rZ, rZ.matrix, {}), { a: frei.toString(36) + ':4' });
+  const vorZ = JSON.stringify(zielZ2.matrix);
+  const bZ = F.antwortUebernehmen(zielZ2, aZ, {});
+  p(bZ.uebernommen === 0 && bZ.uebersprungen === 1 && JSON.stringify(zielZ2.matrix) === vorZ, 'ein Sperrzeichen (–) in einer Rückmeldung wird nicht übernommen', JSON.stringify(bZ.aenderungen));
+}
 
 console.log('\n== Nur, was der Link erlaubt ==');
 const eng = k(q); eng.freigabenLokal = [];
@@ -251,7 +284,7 @@ console.log('\n== Zweimal eingelesen legt nichts doppelt an ==');
   p(b4.mitarbeiterNeu === 0 && b4.gruppenNeu === 0 && w2.mitarbeiter.length === w.mitarbeiter.length, 'auf einem zweiten Gerät mit demselben Aufmaß passiert ebenfalls nichts doppelt');
 }
 
-console.log('\n== Änderungen im Werkzeug überleben die Rückmeldung ==');
+console.log('\n== Vorhandene Mitarbeiter ändert der Kunde nicht, Änderungen im Werkzeug bleiben ==');
 {
   const w = k(q);
   const d = F.erstellen(w, { freigegebeneSchliessungen: [], rechte: { m: 1, g: 1, s: 0 } });
@@ -267,16 +300,16 @@ console.log('\n== Änderungen im Werkzeug überleben die Rückmeldung ==');
   const gr = k(r.gr); gr[1][1] = 'Vom Kunden benannt';
   const a = F.antwortErstellen(r, r.matrix, { ma: ma, gr: gr });
   p(a.ma.length === 2 && a.gr.length === 1, 'die Rückmeldung enthält nur die angefassten Einträge', JSON.stringify([a.ma.map(x => x[0]), a.gr]));
+  const medien0 = JSON.stringify(w.mitarbeiter[0].medien), name1 = w.mitarbeiter[1].name;
   const b = F.antwortUebernehmen(w, a, {});
-  p(w.mitarbeiter[0].name === 'Umbenannt im Werkzeug' && w.mitarbeiter[0].medien.length === 1 && w.mitarbeiter[0].medien[0].typ === 'Transponder' && w.mitarbeiter[0].medien[0].anzahl === 5,
-    'beim selben Mitarbeiter bleibt der Name aus dem Werkzeug, die Medien des Kunden kommen', JSON.stringify(w.mitarbeiter[0]));
-  p(w.mitarbeiter[1].name === 'Vom Kunden umbenannt' && w.mitarbeiter[1].gruppen.length === 1 && w.mitarbeiter[1].gruppen[0] === w.gruppen[1].id,
-    'der Name des Kunden kommt, die im Werkzeug gesetzte Gruppe bleibt', JSON.stringify(w.mitarbeiter[1]));
+  p(w.mitarbeiter[0].name === 'Umbenannt im Werkzeug' && JSON.stringify(w.mitarbeiter[0].medien) === medien0,
+    'beim selben Mitarbeiter bleiben Name und Medien aus dem Werkzeug - die Medien des Kunden kommen nicht', JSON.stringify(w.mitarbeiter[0]));
+  p(w.mitarbeiter[1].name === name1 && w.mitarbeiter[1].gruppen.length === 1 && w.mitarbeiter[1].gruppen[0] === w.gruppen[1].id,
+    'der Name des Kunden kommt nicht, die im Werkzeug gesetzte Gruppe bleibt', JSON.stringify(w.mitarbeiter[1]));
   p(w.mitarbeiter[2].medien[0].anzahl === 7, 'ein unberührter Mitarbeiter behält die im Werkzeug geänderten Medien');
   p(w.gruppen[0].name === 'Gruppe umbenannt' && w.gruppen[1].name === 'Vom Kunden benannt', 'die im Werkzeug umbenannte Gruppe bleibt, die vom Kunden benannte kommt', JSON.stringify(w.gruppen.map(g => g.name)));
   const ge = b.aenderungen.filter(x => x.mitarbeiter && x.art === 'geaendert');
-  p(ge.length === 2 && ge.every(x => x.felder && x.felder.length === 1) && ge.map(x => x.felder[0]).sort().join() === 'Medien,Name',
-    'der Bericht nennt je Mitarbeiter genau das geänderte Feld', JSON.stringify(ge.map(x => x.felder)));
+  p(ge.length === 0, 'der Bericht nennt keine geänderten Mitarbeiter', JSON.stringify(ge.map(x => x.felder)));
 }
 
 console.log('\n== Der Link kennt gleichschließende Türen, die Daten sind Text ==');
@@ -354,7 +387,7 @@ console.log('\n== Der Link kennt seine Freigabe; zurückgezogene gelten nicht ==
   const rg = F.ausAnker(F.alsAnker(dg));
   const spg = rg.s.findIndex(s => s[0] === g.schliessungen[0].id);
   const i0 = rg.t.findIndex(t => t[0] === g.tueren[0].id) * rg.s.length + spg, i1 = rg.t.findIndex(t => t[0] === g.tueren[1].id) * rg.s.length + spg;
-  const ag = Object.assign(F.antwortErstellen(rg, rg.matrix, {}), { a: i0.toString(36) + ':1,' + i1.toString(36) + ':2' });
+  const ag = Object.assign(F.antwortErstellen(rg, rg.matrix, {}), { a: i0.toString(36) + ':1,' + i1.toString(36) + ':0' });
   const bg = F.antwortUebernehmen(g, ag, {});
   p(bg.aenderungen.some(x => x.hinweis && /Widerspruch bei gleichschließenden Türen/.test(x.text)), 'ein Widerspruch zwischen Haupttür und Mitläufer steht im Bericht', JSON.stringify(bg.aenderungen.filter(x => x.hinweis)));
   p(bg.aenderungen.some(x => x.tuer !== undefined && !x.uebersprungen && x.mit && x.mit.length === 1), 'die Zeile im Bericht nennt die gleichschließende Partnertür', JSON.stringify(bg.aenderungen.filter(x => x.mit)));
@@ -373,8 +406,8 @@ console.log('\n== Kennungen wie „constructor“ und „__proto__“ stören ni
   const ma = k(r.ma); ma.find(x => x[0] === bose)[1] = 'Herr Umbenannt';
   const a = F.antwortErstellen(r, r.matrix, { gr: gr, ma: ma, n: [['gruppe', bose, '1'.repeat(r.t.length)]] });
   const b = F.antwortUebernehmen(w, a, {});
-  p(b.gruppenGeaendert === 1 && b.mitarbeiterGeaendert === 1 && b.spaltenNeu === 1 && M.gruppeVon(w, bose).name === 'Umbenannt' && M.mitarbeiterVon(w, bose).name === 'Herr Umbenannt',
-    'Umbenennen und neue Spalte funktionieren auch mit Kennung „' + bose + '“', JSON.stringify(b));
+  p(b.gruppenGeaendert === 1 && b.mitarbeiterGeaendert === 0 && b.spaltenNeu === 1 && M.gruppeVon(w, bose).name === 'Umbenannt' && M.mitarbeiterVon(w, bose).name === 'Herr ' + bose,
+    'Gruppe umbenennen und neue Spalte funktionieren auch mit Kennung „' + bose + '“ (der Mitarbeiter bleibt, wie er ist)', JSON.stringify(b));
   p(Object.prototype.toString.call({}) === '[object Object]' && typeof ({}).hasOwnProperty === 'function', 'Object.prototype ist unversehrt');
 });
 {

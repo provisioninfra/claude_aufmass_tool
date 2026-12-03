@@ -252,10 +252,13 @@ class Aufmass_Freigaben {
             'freigabe_funktion' => '',
             'freigabe_art' => '',
             'geaendert_am' => $jetzt
-        ), array('code' => $code));
+        ), self::unveraendert($z));
         if ($ok === false) {
             self::protokoll('Vorlage ließ sich nicht ablegen: ' . $wpdb->last_error);
             return new WP_Error('datenbank', 'Die Vorlage ließ sich nicht ablegen.', array('status' => 500));
+        }
+        if ($ok === 0 && self::anders_als(self::zeile($code), $z)) {
+            return new WP_Error('gleichzeitig', 'Inzwischen ist eine Rückmeldung des Kunden eingegangen. Bitte zuerst prüfen.', array('status' => 409));
         }
         return self::beschreiben(self::zeile($code), true);
     }
@@ -545,11 +548,12 @@ class Aufmass_Freigaben {
             'freigabe_funktion' => $fr ? $fr['funktion'] : '',
             'freigabe_art' => $fr ? 'mit_antwort' : '',
             'geaendert_am' => $jetzt
-        ), array('code' => $code));
+        ), self::unveraendert($z));
         if ($ok === false) {
             self::protokoll('Rückmeldung ließ sich nicht ablegen: ' . $wpdb->last_error);
             return new WP_Error('datenbank', 'Die Rückmeldung ließ sich nicht ablegen.', array('status' => 500));
         }
+        if ($ok === 0) { return self::gleichzeitig(); }
         $gesendet = self::benachrichtigen(self::zeile($code));
         return array('ok' => true, 'antwortNr' => $nr, 'am' => self::iso($jetzt),
                      'anzahl' => $sauber['anzahl'], 'listen' => $sauber['listen'],
@@ -625,7 +629,8 @@ class Aufmass_Freigaben {
             'freigabe_funktion' => $funktion,
             'freigabe_art' => 'nachtraeglich',
             'geaendert_am' => $jetzt
-        ), array('code' => $code));
+        ), self::unveraendert($z));
+        if ($ok === 0) { return self::gleichzeitig(); }
         if ($ok === false) {
             return new WP_Error('datenbank', 'Die Freigabe ließ sich nicht ablegen.', array('status' => 500));
         }
@@ -692,6 +697,15 @@ class Aufmass_Freigaben {
                 $aenderungen[$index] = $tr[2];
             }
         }
+        /* Der Kunde setzt Kreuze oder nimmt sie weg (oder stellt den
+           ursprünglichen Wert wieder her) - Zeit-, Sperr- und andere Zeichen
+           vergibt nur der Planer. */
+        foreach ($aenderungen as $i => $w) {
+            if ($w !== '0' && $w !== '1') {
+                return new WP_Error('nicht_freigegeben',
+                    'Die Rückmeldung setzt andere Zeichen als Kreuze. Das ist nicht freigegeben.', array('status' => 400));
+            }
+        }
         ksort($aenderungen);
         $teile = array();
         foreach ($aenderungen as $i => $w) { $teile[] = base_convert((string) $i, 10, 36) . ':' . $w; }
@@ -751,10 +765,23 @@ class Aufmass_Freigaben {
             if (array_key_exists('ma', $antwort) && $antwort['ma'] !== null) {
                 if (!is_array($antwort['ma']) || count($antwort['ma']) > self::MITARBEITER_MAX) { return $unlesbar; }
                 $ma = self::mitarbeiter_bereinigen($antwort['ma'], true);
+                $ursprung = array();
+                foreach (self::mitarbeiter_bereinigen(isset($daten['ma']) ? $daten['ma'] : array(), false) as $m0) {
+                    if ($m0[0] !== '') { $ursprung[$m0[0]] = $m0; }
+                }
                 foreach ($ma as $k => $m) {
                     if ($m[0] !== '' && !isset($bekannteMa[$m[0]])) {
                         if (!self::ist_neu($m[0])) { return $unlesbar; }
                         $neueMa[$m[0]] = true;
+                    }
+                    /* Vorhandene Mitarbeiter ändert der Kunde nicht - er legt nur
+                       neue an. Name und Medien bleiben wie im Link, die Gruppen
+                       auch, außer der Link erlaubt Gruppen (dann fällt eine
+                       entfernte Gruppe bei ihren Mitgliedern weg). */
+                    if ($m[0] !== '' && isset($ursprung[$m[0]])) {
+                        $ma[$k][1] = $ursprung[$m[0]][1];
+                        $ma[$k][3] = $ursprung[$m[0]][3];
+                        if (!$rechte['g']) { $ma[$k][2] = $ursprung[$m[0]][2]; continue; }
                     }
                     /* Gruppen, die es weder in der Freigabe noch neu in der Antwort gibt, fallen weg */
                     $gruppen = array();
@@ -769,7 +796,7 @@ class Aufmass_Freigaben {
                 if (!is_array($antwort['max'])) { return $unlesbar; }
                 $max = self::kennungen_bereinigen($antwort['max']);
                 foreach ($max as $id) { if (!isset($bekannteMa[$id])) { return $unlesbar; } }
-                if (count($max)) { $sauber['max'] = $max; }
+                /* Entfernen ist dem Kunden nicht freigegeben: Die Angabe fällt weg. */
             }
             if (isset($sauber['ma']) || isset($sauber['max'])) { $listen++; }
         }
@@ -908,6 +935,14 @@ class Aufmass_Freigaben {
         /* Nur genau die Antwort, die der Zuständige gesehen hat. Hat der
            Kunde inzwischen erneut übertragen oder ein Kollege war schneller,
            wird nicht blind markiert - das Gerät holt sich den neuen Stand. */
+        /* Dieselbe Markierung noch einmal (die erste Antwort ging unterwegs
+           verloren): kein Fehler, sonst ginge die Rückmeldung verloren. */
+        $schon = ($neuer_status === 'verworfen') ? array('verworfen') : array('uebernommen', 'freigegeben', 'zurueckgezogen');
+        if ($z['status'] !== 'beantwortet' && in_array($z['status'], $schon, true)
+            && (int) $z['antwort_nr'] === (int) $antwort_nr && (int) $z['uebernommen_nr'] === (int) $antwort_nr
+            && (string) $z['uebernommen_von'] === (string) $benutzer['id']) {
+            return self::beschreiben($z, true);
+        }
         if ($z['status'] !== 'beantwortet' || (int) $z['antwort_nr'] !== (int) $antwort_nr) {
             return new WP_Error('nicht_mehr_offen',
                 'Diese Rückmeldung ist nicht mehr offen - sie wurde inzwischen bearbeitet oder vom Kunden erneut übertragen.',
@@ -938,8 +973,26 @@ class Aufmass_Freigaben {
             $neu['freigabe_funktion'] = '';
             $neu['freigabe_art'] = '';
         }
-        $wpdb->update(self::tabelle(), $neu, array('code' => $code));
+        $ok = $wpdb->update(self::tabelle(), $neu, self::unveraendert($z));
+        if ($ok === 0) {
+            $jetzt_z = self::zeile($code);
+            return new WP_Error('nicht_mehr_offen',
+                'Diese Rückmeldung ist nicht mehr offen - sie wurde inzwischen bearbeitet oder vom Kunden erneut übertragen.',
+                array('status' => 409, 'freigabe' => $jetzt_z ? self::beschreiben($jetzt_z, true) : null));
+        }
         return self::beschreiben(self::zeile($code), true);
+    }
+
+    /* Bedingung für ein Update: Die Zeile ist noch so, wie sie gelesen wurde
+       (Status und Antwortnummer). Sonst hat sich jemand dazwischengeschoben. */
+    private static function unveraendert($z) {
+        return array('code' => (string) $z['code'], 'status' => (string) $z['status'], 'antwort_nr' => (int) $z['antwort_nr']);
+    }
+    private static function anders_als($jetzt, $z) {
+        return !$jetzt || (string) $jetzt['status'] !== (string) $z['status'] || (int) $jetzt['antwort_nr'] !== (int) $z['antwort_nr'];
+    }
+    private static function gleichzeitig() {
+        return new WP_Error('gleichzeitig', 'Gleichzeitig kam eine andere Übertragung an. Bitte die Seite neu laden und erneut senden.', array('status' => 409));
     }
 
     /** Der Link gilt ab sofort nicht mehr. Eine wartende Antwort bleibt zur Prüfung erhalten. */
@@ -1033,7 +1086,7 @@ class Aufmass_Freigaben {
         if (!count($aus)) {
             $admin = function_exists('get_option') ? trim((string) get_option('admin_email', '')) : '';
             if ($admin !== '' && strpos($admin, '@') !== false && (!function_exists('is_email') || is_email($admin))) { $aus[] = $admin; }
-            self::protokoll('Kundenrückmeldung zu Freigabe ' . (string) $z['code'] . ' ohne zuständigen Empfänger' . (count($aus) ? ' - an die Verwaltung gemeldet' : ' - keine Adresse hinterlegt'));
+            self::protokoll('Kundenrückmeldung zu Freigabe ' . substr((string) $z['code'], 0, 4) . '… ohne zuständigen Empfänger' . (count($aus) ? ' - an die Verwaltung gemeldet' : ' - keine Adresse hinterlegt'));
         }
         return $aus;
     }

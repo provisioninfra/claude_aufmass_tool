@@ -2626,9 +2626,24 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   }
 
   /* Prüfwert über alles, was der Kunde freigibt: Spalten, Berechtigungen,
-   * Mitarbeiter und Gruppen. Ändert sich danach etwas, weicht der Wert
-   * vom bei der Freigabe gemerkten ab. */
+   * Mitarbeiter, Gruppen und die Türen (Nummer und Bezeichnung) als Zeilen
+   * des Plans. Ändert sich danach etwas, weicht der Wert vom bei der
+   * Freigabe gemerkten ab. Der Vorsatz „v2:“ trennt ihn von der ersten
+   * Fassung ohne Türen: alte Freigaben werden weiter nach ihr verglichen
+   * und schlagen nicht grundlos Alarm. */
   function freigabeStand(projekt) {
+    var teile = standTeile(projekt);
+    (projekt.tueren || []).slice().sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); })
+      .forEach(function (t) { teile.push(['T', t.id || '', t.nummer || '', t.bezeichnung || ''].join('|')); });
+    return 'v2:' + pruefsumme(teile);
+  }
+  function freigabeStandV1(projekt) { return pruefsumme(standTeile(projekt)); }
+  function pruefsumme(teile) {
+    var text = teile.join('\n'), h = 5381;
+    for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+    return h.toString(36) + '-' + text.length.toString(36);
+  }
+  function standTeile(projekt) {
     spaltenAngleichen(projekt);
     var teile = [];
     spaltenSortiert(projekt).forEach(function (s) {
@@ -2642,15 +2657,15 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       });
     (projekt.gruppen || []).slice().sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); })
       .forEach(function (g) { teile.push('G|' + (g.name || '')); });
-    var text = teile.join('\n'), h = 5381;
-    for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
-    return h.toString(36) + '-' + text.length.toString(36);
+    return teile;
   }
 
   /* Hat sich der Plan seit der verbindlichen Freigabe geändert? */
   function seitFreigabeGeaendert(projekt) {
     if (!projekt || !projekt.freigabe || !projekt.freigabe.stand) return false;
-    return freigabeStand(projekt) !== projekt.freigabe.stand;
+    var gemerkt = String(projekt.freigabe.stand);
+    if (gemerkt.indexOf('v2:') === 0) return freigabeStand(projekt) !== gemerkt;
+    return freigabeStandV1(projekt) !== gemerkt;
   }
 
   /* Welche Identmedien kommen in diesem Projekt überhaupt in Frage?
@@ -8503,7 +8518,53 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   var nutztFallback = false;
 
   /* --- IndexedDB öffnen ---------------------------------------------------- */
+  /* Gleichzeitige Aufrufe warten auf dasselbe Öffnen (samt Übernahme der
+     Reste aus dem einfachen Speicher, siehe unten). */
+  var oeffnenLaeuft = null;
   function oeffnen() {
+    if (db) return Promise.resolve(db);
+    if (nutztFallback) return Promise.resolve(null);
+    if (!oeffnenLaeuft) {
+      oeffnenLaeuft = oeffnenRoh().then(function (d) { oeffnenLaeuft = null; return d; });
+    }
+    return oeffnenLaeuft;
+  }
+
+  /* Hing die Datenbank bei einem früheren Start, wurde in dieser Sitzung im
+     einfachen Speicher (localStorage) gearbeitet. Diese Aufmaße holt der
+     nächste normale Start in die Datenbank - sonst wären sie unsichtbar. */
+  function rueckfallUebernehmen(d) {
+    var schluessel = [];
+    try {
+      for (var i = 0; i < global.localStorage.length; i++) {
+        var k = global.localStorage.key(i);
+        if (k && (k.indexOf(LS_PRAEFIX + 'projekt.') === 0 || k.indexOf(LS_PRAEFIX + 'abgleich.') === 0)) schluessel.push(k);
+      }
+    } catch (e) { return Promise.resolve(); }
+    if (!schluessel.length) return Promise.resolve();
+    return new Promise(function (fertig) {
+      var t;
+      try { t = d.transaction([STORE_PROJEKTE, STORE_ABGLEICH], 'readwrite'); } catch (e) { return fertig(); }
+      schluessel.forEach(function (k) {
+        var wert = lsLesen(k, null);
+        if (!wert || typeof wert !== 'object' || !wert.id) return;
+        var istProjekt = k.indexOf(LS_PRAEFIX + 'projekt.') === 0;
+        var ablage = t.objectStore(istProjekt ? STORE_PROJEKTE : STORE_ABGLEICH);
+        var da = ablage.get(wert.id);
+        da.onsuccess = function () {
+          var feld = istProjekt ? 'geaendert' : 'zuletzt';
+          if (!da.result || String(wert[feld] || '') > String(da.result[feld] || '')) ablage.put(wert);
+        };
+      });
+      t.oncomplete = function () {
+        schluessel.forEach(function (k) { try { global.localStorage.removeItem(k); } catch (e) {} });
+        fertig();
+      };
+      t.onabort = function () { fertig(); };
+    });
+  }
+
+  function oeffnenRoh() {
     return new Promise(function (resolve) {
       if (db) return resolve(db);
       /* Einmal Rückfall, immer Rückfall - und zwar sofort: Sonst öffnete jeder
@@ -8512,7 +8573,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
          parallel; der zweite hing dann für immer. */
       if (nutztFallback) return resolve(null);
       if (!global.indexedDB) { nutztFallback = true; return resolve(null); }
-      var anfrage;
+      var anfrage, gilt = false;
       try { anfrage = global.indexedDB.open(DB_NAME, DB_VERSION); }
       catch (e) { nutztFallback = true; return resolve(null); }
 
@@ -8535,13 +8596,18 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
            doch noch antwortet. Die Entscheidung wird nie nachträglich
            gekippt. */
         if (nutztFallback) { try { e.target.result.close(); } catch (e2) {} return resolve(null); }
-        db = e.target.result;
+        var d = e.target.result;
         /* Schließt der Browser die Verbindung (Hintergrund, Speicherdruck) oder
            will ein anderer Tab eine neuere Fassung, wird beim nächsten Zugriff
            neu geöffnet, statt dauerhaft „connection is closing“ zu werfen. */
-        db.onclose = function () { db = null; };
-        db.onversionchange = function () { try { db.close(); } catch (e3) {} db = null; };
-        resolve(db);
+        d.onclose = function () { if (db === d) db = null; };
+        d.onversionchange = function () { try { d.close(); } catch (e3) {} if (db === d) db = null; };
+        gilt = true;
+        rueckfallUebernehmen(d).then(function () {
+          if (nutztFallback) { try { d.close(); } catch (e4) {} return resolve(null); }
+          db = d;
+          resolve(d);
+        });
       };
       anfrage.onerror = function () {
         /* Bei privatem Modus in Safari kann IndexedDB blockiert sein. */
@@ -8549,14 +8615,30 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       };
       /* Ein zweiter Tab mit alter Fassung hält die Datenbank fest: dann
          ebenfalls der einfache Speicher, statt endlos zu warten. */
-      anfrage.onblocked = function () { if (!db) { nutztFallback = true; resolve(null); } };
+      anfrage.onblocked = function () { if (!gilt) { nutztFallback = true; resolve(null); } };
       /* Safari im privaten Modus blockiert gelegentlich ohne Event */
-      setTimeout(function () { if (!db && !nutztFallback) { nutztFallback = true; resolve(null); } }, 3000);
+      setTimeout(function () { if (!gilt && !nutztFallback) { nutztFallback = true; resolve(null); } }, 3000);
     });
   }
 
   function tx(store, modus) {
     return db.transaction(store, modus).objectStore(store);
+  }
+  /* Schreiben gilt erst, wenn die Transaktion abgeschlossen ist: Ist der
+     Speicher voll, bricht der Browser sie erst beim Abschluss ab - die
+     Anfrage selbst meldete vorher schon Erfolg. */
+  function schreiben(store, wirken) {
+    return new Promise(function (resolve, reject) {
+      var t = db.transaction(store, 'readwrite');
+      var anfrage = wirken(t.objectStore(store));
+      t.oncomplete = function () { resolve(anfrage ? anfrage.result : undefined); };
+      t.onabort = function () {
+        var f = t.error || (anfrage && anfrage.error);
+        reject((f && f.name === 'QuotaExceededError')
+          ? new Error('Speicher voll. Bitte Fotos reduzieren oder Projekte exportieren und löschen.')
+          : (f || new Error('Speichern abgebrochen.')));
+      };
+    });
   }
   function alsPromise(anfrage) {
     return new Promise(function (resolve, reject) {
@@ -8629,7 +8711,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         }
         return projekt;
       }
-      return alsPromise(tx(STORE_PROJEKTE, 'readwrite').put(projekt)).then(function () { return projekt; });
+      return schreiben(STORE_PROJEKTE, function (s) { return s.put(projekt); }).then(function () { return projekt; });
     }).then(function (gespeichert) {
       if (global.Abgleich && !(optionen && optionen.vomAbgleich)) {
         try { global.Abgleich.projektGeaendert(gespeichert); } catch (e) { /* nie im Weg stehen */ }
@@ -8641,7 +8723,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   function projektLoeschen(id) {
     return oeffnen().then(function (d) {
       if (!d) { global.localStorage.removeItem(LS_PRAEFIX + 'projekt.' + id); return true; }
-      return alsPromise(tx(STORE_PROJEKTE, 'readwrite').delete(id)).then(function () { return true; });
+      return schreiben(STORE_PROJEKTE, function (s) { return s.delete(id); }).then(function () { return true; });
     });
   }
 
@@ -8667,7 +8749,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         catch (e) { /* Der Abgleich darf das Speichern nie blockieren */ }
         return satz;
       }
-      return alsPromise(tx(STORE_ABGLEICH, 'readwrite').put(satz)).then(function () { return satz; });
+      return schreiben(STORE_ABGLEICH, function (s) { return s.put(satz); }).then(function () { return satz; });
     }).catch(function () { return satz; });
   }
 
@@ -8690,7 +8772,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   function abgleichLoeschen(id) {
     return oeffnen().then(function (d) {
       if (!d) { global.localStorage.removeItem(LS_PRAEFIX + 'abgleich.' + id); return true; }
-      return alsPromise(tx(STORE_ABGLEICH, 'readwrite').delete(id)).then(function () { return true; });
+      return schreiben(STORE_ABGLEICH, function (s) { return s.delete(id); }).then(function () { return true; });
     }).catch(function () { return false; });
   }
 
@@ -8760,7 +8842,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         catch (e) { return Promise.reject(new Error('Die Einstellungen ließen sich nicht ablegen (Speicher voll oder gesperrt).')); }
         return werte;
       }
-      return alsPromise(tx(STORE_META, 'readwrite').put({ schluessel: 'einstellungen', wert: werte }))
+      return schreiben(STORE_META, function (s) { return s.put({ schluessel: 'einstellungen', wert: werte }); })
         .then(function () { return werte; });
     });
   }
@@ -8837,6 +8919,13 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     kopie.tueren.forEach(function (t) {
       tuerMap[t.id] = M.uid('tur'); t.id = tuerMap[t.id];
       if (t.strukturId) t.strukturId = idMap[t.strukturId] || null;
+      /* Fotos bekommen eigene Kennungen: Auf dem Server gehört ein Foto zu
+         genau einem Aufmaß - sonst verschwände es mit dem Original. */
+      (t.fotos || []).forEach(function (f) { if (f && f.id) f.id = M.uid('foto'); });
+    });
+    /* Gleichschließend verweist auf eine Tür - auf die neue Kennung umstellen */
+    kopie.tueren.forEach(function (t) {
+      if (t.gleichschliessendMit) t.gleichschliessendMit = tuerMap[t.gleichschliessendMit] || '';
     });
     kopie.schliessungen.forEach(function (s) { schlMap[s.id] = M.uid('sch'); s.id = schlMap[s.id]; });
 
@@ -9784,6 +9873,10 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       if (!tuerId || !schliessungId) { uebersprungen(zeile, spalte, wert, 'Feld liegt außerhalb des Plans'); return; }
       if (maske && maske[index] !== '1') { uebersprungen(zeile, spalte, wert, 'Feld war nicht freigegeben'); return; }
       var tuer = tuerVon(tuerId), sch = spalteVon(schliessungId);
+      /* Der Kunde setzt nur Kreuze (oder nimmt sie weg) */
+      if (wert !== 'nein' && wert !== 'ja' && tuer && sch && M.getBerechtigung(projekt, tuerId, schliessungId) !== wert) {
+        uebersprungen(zeile, spalte, wert, 'nur Kreuze sind freigegeben'); return;
+      }
       if (!tuer || !sch) { uebersprungen(zeile, spalte, wert, !tuer ? 'Tür gibt es im Aufmaß nicht mehr' : 'Spalte gibt es im Aufmaß nicht mehr'); return; }
       /* Widerspruch bei gleichschließenden Türen (nur bei von Hand gebauten
          Rückmeldungen möglich - die Kundenseite setzt sie gemeinsam) */
@@ -9876,11 +9969,17 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
             var felder = [];
             var gruppenVorlage = vorlage ? vorlage[2].map(function (gid) { return gruppenNeu[gid] || bekannt(gid); }).filter(function (gid) { return !!M.gruppeVon(projekt, gid); }) : null;
             var medienVorlage = vorlage ? M.medienBereinigen(vorlage[3].map(function (md) { return { typ: md[0], anzahl: md[1] }; })) : null;
-            if (!vorlage || vorlage[1] !== name) { if (da.name !== name) { da.name = name; felder.push('Name'); } }
-            if (!vorlage || JSON.stringify(gruppenVorlage.slice().sort()) !== JSON.stringify(gruppen.slice().sort())) {
+            /* Mitarbeiter aus dem Link ändert der Kunde nicht - er legt nur neue
+               an. Name und Medien bleiben; die Gruppen nur mit dem Recht
+               „Gruppen“ (eine entfernte Gruppe fällt bei ihren Mitgliedern weg).
+               Einen selbst angelegten (neu-…) darf er beim nächsten Senden
+               berichtigen. */
+            var eigener = NEU_ID.test(id);
+            if (eigener && (!vorlage || vorlage[1] !== name)) { if (da.name !== name) { da.name = name; felder.push('Name'); } }
+            if ((eigener || rechte.g) && (!vorlage || JSON.stringify(gruppenVorlage.slice().sort()) !== JSON.stringify(gruppen.slice().sort()))) {
               if (JSON.stringify((da.gruppen || []).slice().sort()) !== JSON.stringify(gruppen.slice().sort())) { da.gruppen = gruppen; felder.push('Gruppen'); }
             }
-            if (!vorlage || JSON.stringify(medienVorlage) !== JSON.stringify(M.medienBereinigen(medien))) {
+            if (eigener && (!vorlage || JSON.stringify(medienVorlage) !== JSON.stringify(M.medienBereinigen(medien)))) {
               if (JSON.stringify(M.medienBereinigen(da.medien)) !== JSON.stringify(M.medienBereinigen(medien))) { da.medien = M.medienBereinigen(medien); felder.push('Medien'); }
             }
             var nachher = JSON.stringify([da.name, (da.gruppen || []).slice().sort(), M.medienBereinigen(da.medien)]);
@@ -9901,22 +10000,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           e.mitarbeiterNeu++;
           e.aenderungen.push({ mitarbeiter: true, art: 'neu', name: name, gruppen: gruppenNamen(projekt, gruppen), medien: medienText(m.medien), dublette: dublette });
         });
-        kennungenBereinigen(antwort.max).map(bekannt).forEach(function (id) {
-          var m = M.mitarbeiterVon(projekt, id);
-          if (!m) return;
-          if (projekt.schliessungen.some(function (s) { return s.art === 'mitarbeiter' && s.mitarbeiterId === id; })) { e.listenUebersprungen++; return; }
-          /* Träger einer Schließung (Schlüssel) verschwinden nicht über eine Rückmeldung -
-             die Schließung verlöre still ihre Stückzahl. */
-          var traegt = projekt.schliessungen.filter(function (s) { return Array.isArray(s.traeger) && s.traeger.indexOf(id) !== -1; });
-          if (traegt.length) {
-            e.listenUebersprungen++;
-            e.aenderungen.push({ mitarbeiter: true, art: 'behalten', name: m.name, grund: 'Träger von ' + traegt.map(function (s) { return s.kuerzel || s.bezeichnung || 'Schließung'; }).join(', ') });
-            return;
-          }
-          M.mitarbeiterLoeschen(projekt, id);
-          e.mitarbeiterEntfernt++;
-          e.aenderungen.push({ mitarbeiter: true, art: 'entfernt', name: m.name });
-        });
+        /* Entfernen ist dem Kunden nicht freigegeben (er legt nur neue an) */
+        if (kennungenBereinigen(antwort.max).length) e.listenUebersprungen++;
       }
     }
 
@@ -11049,8 +11134,12 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     var A = global.AppKern, el = A.el;
     var tuer = optionen.tuer, projekt = optionen.projekt, einstellungen = optionen.einstellungen;
     var inhalt = el('div', { class: 'diktat' });
+    /* geschlossen: Das Fenster ist zu. Ein Mikrofon, das erst danach
+       freigegeben wird, oder eine Aufnahme, die erst danach fertig ist,
+       darf weder weiterlaufen noch an den Server gehen. */
+    var geschlossen = false;
     var dlg = A.dialogOeffnen({ titel: 'Tür einsprechen', inhalt: inhalt, knoepfe: [{ text: 'Abbrechen' }],
-      beimSchliessen: function () { aufraeumen(); } });
+      beimSchliessen: function () { geschlossen = true; aufraeumen(); } });
     var fuss = dlg.kasten.querySelector('.fuss');
     var laufend = null, uhr = null, sekunden = 0, letzteAufnahme = null, ergebnis = null;
     var abbruch = null, warteUhr = null;   /* laufende Anfrage an den Server */
@@ -11096,6 +11185,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       inhalt.appendChild(el('p', { class: 'zart', text: 'Mikrofon wird geöffnet …' }));
       fussSetzen([]);
       aufnahmeStarten().then(function (rec) {
+        if (geschlossen) { try { rec.abbrechen(); } catch (e) {} return; }
         laufend = rec; sekunden = 0;
         A.leeren(inhalt);
         var anzeige = el('div', { class: 'diktat-laeuft' }, [
@@ -11116,6 +11206,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           { class: 'haupt', text: '■ Aufnahme beenden', onclick: beenden }
         ]);
       }).catch(function (f) {
+        if (geschlossen) return;
         fehler((f && (f.name === 'NotAllowedError' || f.name === 'SecurityError'))
           ? 'Das Mikrofon ist für diese Seite nicht freigegeben. Bitte in den Browser-Einstellungen den Zugriff erlauben.'
           : (f && f.name === 'NotFoundError') ? 'Es wurde kein Mikrofon gefunden.'
@@ -11129,6 +11220,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       if (uhr) { clearInterval(uhr); uhr = null; }
       if (sekunden < 1) { bereit(); A.toast('Die Aufnahme war zu kurz.', 'warn'); return; }
       rec.stopp().then(function (blob) {
+        if (geschlossen) return;
         if (!blob || !blob.size) {
           letzteAufnahme = null;
           fehler('Die Aufnahme ist leer geblieben. Bitte prüfen, ob das Mikrofon funktioniert und für diese Seite erlaubt ist.', false);
@@ -11318,7 +11410,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.7.1';
+  var FASSUNG = '1.7.2';
 
   /* =========================================================================
    * DOM-Hilfsmittel
@@ -11461,7 +11553,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       el('div', { class: 'kopf' }, [
         el('h2', { text: optionen.titel || '' }),
         el('button', { class: 'nur-symbol', 'aria-label': 'Schließen', text: '✕',
-          onclick: function () { schliessen(); } })
+          onclick: function () { vielleichtSchliessen(false); } })
       ]),
       koerper, fuss
     ]);
@@ -11488,7 +11580,12 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     });
 
+    /* Nur einmal schließen: Ein zweites Enter oder ein Klick im selben
+     * Augenblick rief den Abschluss (beimSchliessen) sonst doppelt. */
+    var zu = false;
     function schliessen(ergebnis) {
+      if (zu) return;
+      zu = true;
       if (hinter.parentNode) hinter.parentNode.removeChild(hinter);
       var i = offeneDialoge.indexOf(schliessen);
       if (i >= 0) offeneDialoge.splice(i, 1);
@@ -11499,13 +11596,28 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       }
       if (optionen.beimSchliessen) optionen.beimSchliessen(ergebnis);
     }
+    /* Ein Formular mit ungesicherten Eingaben (optionen.ungesichert) geht
+     * nicht durch einen Fehlgriff verloren: ✕ und Escape fragen nach, ein
+     * Tipp neben das Fenster schließt es dann nicht. Die eigenen Knöpfe
+     * (Abbrechen, Speichern) wirken wie bisher. */
+    var frageOffen = false;
+    function vielleichtSchliessen(vomHintergrund) {
+      if (!optionen.ungesichert || !optionen.ungesichert()) { schliessen(); return; }
+      if (vomHintergrund || frageOffen) return;
+      frageOffen = true;
+      bestaetigen('Änderungen verwerfen?', 'Die Eingaben in diesem Fenster sind noch nicht gespeichert.', 'Verwerfen')
+        .then(function (ja) {
+          frageOffen = false;
+          if (ja && hinter.parentNode) schliessen();
+        });
+    }
     function beiTaste(e) {
       if (e.key === 'Escape' && offeneDialoge[offeneDialoge.length - 1] === schliessen) {
-        e.preventDefault(); schliessen();
+        e.preventDefault(); vielleichtSchliessen(false);
       }
     }
     document.addEventListener('keydown', beiTaste);
-    hinter.addEventListener('click', function (e) { if (e.target === hinter) schliessen(); });
+    hinter.addEventListener('click', function (e) { if (e.target === hinter) vielleichtSchliessen(true); });
 
     (optionen.knoepfe || []).forEach(function (kn) {
       if (kn.fuellen) { fuss.appendChild(el('div', { class: 'fuellen' })); return; }
@@ -11550,7 +11662,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     return new Promise(function (resolve) {
       var eingabe = el('input', { type: 'text', value: vorgabe || '', placeholder: platzhalter || '' });
       eingabe.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); fertig(); }
+        /* Enter, das eine Eingabehilfe (Umlaute, Diktat) abschließt, oder
+           eine gehaltene Taste schickt das Feld nicht ab */
+        if (e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); fertig(); }
       });
       var dlg = dialogOeffnen({
         titel: titel, klein: true,
@@ -11596,6 +11710,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   function alsGeaendertMarkieren() {
     if (!Zustand.projekt) return;
     Zustand.ungesichert = true;
+    aenderungen++;
     statusAnzeigen('ungesichert');
     clearTimeout(speicherTimer);
     speicherTimer = setTimeout(speichern, 700);
@@ -11607,6 +11722,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      (Schließen, Seitenwechsel), bekommt erst die letzte Speicherung. */
   var laufendeSpeicherung = null;
   var nochmalSpeichern = false;
+  /* Zählt jede Änderung: Kam während des Speicherns eine dazu, ist danach
+     nicht alles gesichert - auch wenn ihr Zeitgeber noch nicht lief. */
+  var aenderungen = 0;
 
   function speichern() {
     if (!Zustand.projekt) return Promise.resolve();
@@ -11616,9 +11734,11 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     }
     Zustand.speichertGerade = true;
     statusAnzeigen('speichert');
+    var stand = aenderungen;
     laufendeSpeicherung = Store.projektSpeichern(Zustand.projekt).then(function () {
       Zustand.speichertGerade = false;
       if (nochmalSpeichern) { nochmalSpeichern = false; return speichern(); }
+      if (aenderungen !== stand) { return true; }   /* die neue Eingabe sichert ihr Zeitgeber */
       Zustand.ungesichert = false;
       statusAnzeigen('gesichert');
       /* Die Meldung an den Abgleich geschieht in Store.projektSpeichern -
@@ -12411,7 +12531,11 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     return zeilen.join('\n');
   }
 
+  /* Ein Doppeltipp auf die Deal-Zeile legte zwei Aufmaße an. Solange
+   * eine Übernahme läuft, bleibt jeder weitere Tipp wirkungslos. */
+  var dealLaeuft = false;
   function dealUebernehmen(deal, bekannt, dlg, neuLaden) {
+    if (dealLaeuft) return;
     var e = Zustand.einstellungen || {};
     var PD = global.Pipedrive;
 
@@ -12425,6 +12549,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     holenUndAnlegen();
 
     function holenUndAnlegen() {
+      if (dealLaeuft) return;
+      dealLaeuft = true;
       A.toast('Stammdaten werden aus Pipedrive geholt …');
       PD.dealVollstaendig(e, deal).then(function (daten) {
         var projekt = M.neuesProjekt(deal.titel || 'Aufmaß aus Pipedrive');
@@ -12432,6 +12558,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         var ergebnis = PD.aufProjektAbbilden(projekt, daten, e);
 
         return Store.projektSpeichern(projekt).then(function () {
+          dealLaeuft = false;
           if (dlg) dlg.schliessen();
           A.projektOeffnenIntern(projekt, 'stammdaten');
           neuLaden();
@@ -12440,7 +12567,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
                     : 'Aufmaß angelegt. In Pipedrive waren keine Stammdaten hinterlegt.', 'ok');
         });
       }).catch(function (fehler) {
-        A.toast(fehler.message || 'Die Übernahme ist fehlgeschlagen.', 'fehler');
+        dealLaeuft = false;
+        A.toast((fehler && fehler.message) || 'Die Übernahme ist fehlgeschlagen.', 'fehler');
       });
     }
   }
@@ -12500,23 +12628,36 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
               var ids = {};
               vorhandene.forEach(function (v) { ids[v.id] = v; });
               var doppelt = ergebnis.projekte.filter(function (x) { return ids[x.id]; }).length;
+              /* Drei klare Wege: „Abbrechen“ (auch Escape oder ✕) liest
+                 nichts ein. Vorher legte Abbrechen still Kopien an. */
               var frage = doppelt
-                ? Promise.resolve(null).then(function () {
-                    return A.bestaetigen('Sicherung einlesen',
-                      ergebnis.projekte.length + ' Projekte in der Sicherung, davon ' + doppelt +
-                      ' bereits auf diesem Gerät. Sollen die vorhandenen überschrieben werden? ' +
-                      'Andernfalls werden sie als Kopie angelegt.', 'Überschreiben');
+                ? new Promise(function (resolve) {
+                    A.dialogOeffnen({
+                      titel: 'Sicherung einlesen', klein: true,
+                      inhalt: el('p', { style: { marginTop: '0' }, text: ergebnis.projekte.length + ' Projekte in der Sicherung, davon ' + doppelt +
+                        ' bereits auf diesem Gerät. Sollen die vorhandenen überschrieben oder als Kopie daneben angelegt werden?' }),
+                      knoepfe: [
+                        { text: 'Abbrechen', wert: null },
+                        { fuellen: true },
+                        { text: 'Als Kopie anlegen', wert: 'kopie' },
+                        { text: 'Überschreiben', klasse: 'gefahr', wert: 'ueberschreiben' }
+                      ],
+                      beimSchliessen: function (w) { resolve(w || null); }
+                    });
                   })
-                : Promise.resolve(false);
-              frage.then(function (ueberschreiben) {
+                : Promise.resolve('kopie');
+              frage.then(function (wahl) {
+                if (!wahl) return false;
+                var ueberschreiben = wahl === 'ueberschreiben';
                 var reihe = Promise.resolve();
                 ergebnis.projekte.forEach(function (projekt) {
                   var zuSpeichern = (ids[projekt.id] && !ueberschreiben)
                     ? Store.projektKlonen(projekt, (projekt.name || 'Import') + ' (Sicherung)') : projekt;
                   reihe = reihe.then(function () { return Store.projektSpeichern(zuSpeichern); });
                 });
-                return reihe;
-              }).then(function () {
+                return reihe.then(function () { return true; });
+              }).then(function (eingelesen) {
+                if (!eingelesen) return;
                 A.toast(ergebnis.projekte.length + ' Projekte aus der Sicherung eingelesen.', 'ok');
                 dlg.schliessen(); neuLaden();
               }).catch(function (fehler) { A.toast(fehler.message || 'Einlesen fehlgeschlagen.', 'fehler'); });
@@ -13413,6 +13554,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      * anderswo (Abgleich mit einem zweiten Gerät) an der Tür geändert
      * wurde und erhalten bleiben muss. */
     var beimOeffnen = istNeu ? null : JSON.stringify(t);
+    /* Stand für die Frage beim Schließen ohne Speichern */
+    var anfangsStand = JSON.stringify(t);
 
     /* Die gewählte Ansicht überlebt den Dialog - getrennt für neue und
      * vorhandene Türen, weil beide Fälle verschieden benutzt werden. */
@@ -14257,7 +14400,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       titel: istNeu ? 'Neue Tür aufnehmen'
         : 'Tür bearbeiten: ' + (t.nummer || t.bezeichnung || ''),
       inhalt: inhalt,
-      knoepfe: [{ text: 'Abbrechen' }]
+      knoepfe: [{ text: 'Abbrechen' }],
+      ungesichert: function () { return JSON.stringify(t) !== anfangsStand; }
     });
     var fuss = dlg.kasten.querySelector('.fuss');
 
@@ -14306,12 +14450,16 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     }
 
     function duplizieren() {
+      /* Erst die Tür selbst sichern: Sonst trüge nur die Kopie die
+       * Eingaben dieses Dialogs, und das Original verlöre sie still. */
+      if (!uebernehmen(false)) return;
       A.schrittMerken('Tür dupliziert');
+      var ziel = Zustand.projekt;
       var kopie = JSON.parse(JSON.stringify(t));
       kopie.id = M.uid('tur');
-      kopie.nummer = naechsteNummer(t.nummer) || M.naechsteLaufendeNummer(p);
+      kopie.nummer = naechsteNummer(t.nummer) || M.naechsteLaufendeNummer(ziel);
       kopie.fotos = [];
-      p.tueren.push(kopie);
+      ziel.tueren.push(kopie);
       A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
       dlg.schliessen();
       setTimeout(function () { tuerBearbeiten(kopie, neuZeichnen, vorgaben); }, 100);
@@ -14331,6 +14479,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     }
 
     ansichtNeu();
+    /* Erst nach dem ersten Zeichnen merken: Vorbelegungen des Formulars
+     * sind keine Eingaben, nach denen beim Schließen zu fragen wäre. */
+    anfangsStand = JSON.stringify(t);
     /* Nach einer Serie geht es mit „Weiter einsprechen“ direkt weiter */
     if (vorgaben && vorgaben.sofortEinsprechen) setTimeout(diktatOeffnen, 150);
   }
@@ -16472,12 +16623,18 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     }
 
     /* --- Kurzlink: die Freigabe liegt auf dem Server ----------------- */
+    /* Ein Doppeltipp legte zwei Freigaben mit zwei Codes an. Solange eine
+     * Anfrage läuft, bleibt jeder weitere Tipp wirkungslos. */
+    var linkLaeuft = false;
     function kurzlinkErzeugen(daten, vorlegen) {
+      if (linkLaeuft) return;
+      linkLaeuft = true;
       A.leeren(ergebnisBereich);
       ergebnisBereich.appendChild(el('hr', { class: 'trenner' }));
       ergebnisBereich.appendChild(el('p', { class: 'zart', text: 'Freigabe wird auf dem Server abgelegt …' }));
 
       global.Abgleich.freigabeErstellen(p.id, daten, seite, { vorlegen: vorlegen }).then(function (f) {
+        linkLaeuft = false;
         A.leeren(ergebnisBereich);
         ergebnisBereich.appendChild(el('hr', { class: 'trenner' }));
         ergebnisBereich.appendChild(el('h3', { text: vorlegen ? 'Link zur verbindlichen Freigabe' : 'Freigabe-Link für den Kunden', style: { marginTop: '0' } }));
@@ -16503,6 +16660,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
               + 'wenn eine zuständige Person sie geprüft hat. Ersteller und Zuständige werden per E-Mail benachrichtigt.') }));
         listeLaden();
       }).catch(function (f) {
+        linkLaeuft = false;
         A.leeren(ergebnisBereich);
         ergebnisBereich.appendChild(el('hr', { class: 'trenner' }));
         var text;

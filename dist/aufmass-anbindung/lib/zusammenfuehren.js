@@ -87,13 +87,17 @@
   };
 
   /* Angaben, die das Gerät selbst führt und über die nie gestritten wird. */
-  var EGAL = { geaendert: true, schemaVersion: true, statusVonHand: true };
+  var EGAL = { geaendert: true, schemaVersion: true };
 
   /* Schlüssel, die nie aus Daten in ein Objekt gelangen dürfen: Sie
      würden nicht das Objekt, sondern seinen Bauplan verändern. (Als
      Vergleich, nicht als Nachschlagetabelle: In einem Objekt-Literal
      setzt "__proto__:" den Bauplan, statt einen Eintrag anzulegen.) */
   function schluesselErlaubt(k) { return k !== '__proto__' && k !== 'constructor' && k !== 'prototype'; }
+  /* Ein Eintrag ohne Bilddaten - die Basis trägt nie welche */
+  function ohneBild(x) {
+    return x === undefined ? x : JSON.parse(JSON.stringify(x, function (k, v) { return k === 'dataUrl' ? '' : v; }));
+  }
   function schluesselVon(objekte) {
     var alle = {};
     objekte.forEach(function (o) {
@@ -214,13 +218,13 @@
 
       /* Auf einer Seite entfernt */
       if (inB && !inM && inS) {
-        if (gleich(b[id], s[id])) { bericht.entfernt++; return; }   /* drüben unverändert -> weg */
+        if (gleich(ohneBild(b[id]), ohneBild(s[id]))) { bericht.entfernt++; return; }   /* drüben unverändert -> weg (Bilddaten zählen nicht: die Basis hat keine) */
         konflikte.push(geloeschtKonflikt(zusammenhang, schluessel, id, null, s[id]));
         aus.push(kopie(s[id]));
         return;
       }
       if (inB && inM && !inS) {
-        if (gleich(b[id], m[id])) { bericht.entfernt++; return; }    /* hier unverändert -> weg */
+        if (gleich(ohneBild(b[id]), ohneBild(m[id]))) { bericht.entfernt++; return; }    /* hier unverändert -> weg */
         konflikte.push(geloeschtKonflikt(zusammenhang, schluessel, id, m[id], null));
         aus.push(kopie(m[id]));
         return;

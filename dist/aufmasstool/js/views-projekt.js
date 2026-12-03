@@ -431,7 +431,11 @@
     return zeilen.join('\n');
   }
 
+  /* Ein Doppeltipp auf die Deal-Zeile legte zwei Aufmaße an. Solange
+   * eine Übernahme läuft, bleibt jeder weitere Tipp wirkungslos. */
+  var dealLaeuft = false;
   function dealUebernehmen(deal, bekannt, dlg, neuLaden) {
+    if (dealLaeuft) return;
     var e = Zustand.einstellungen || {};
     var PD = global.Pipedrive;
 
@@ -445,6 +449,8 @@
     holenUndAnlegen();
 
     function holenUndAnlegen() {
+      if (dealLaeuft) return;
+      dealLaeuft = true;
       A.toast('Stammdaten werden aus Pipedrive geholt …');
       PD.dealVollstaendig(e, deal).then(function (daten) {
         var projekt = M.neuesProjekt(deal.titel || 'Aufmaß aus Pipedrive');
@@ -452,6 +458,7 @@
         var ergebnis = PD.aufProjektAbbilden(projekt, daten, e);
 
         return Store.projektSpeichern(projekt).then(function () {
+          dealLaeuft = false;
           if (dlg) dlg.schliessen();
           A.projektOeffnenIntern(projekt, 'stammdaten');
           neuLaden();
@@ -460,7 +467,8 @@
                     : 'Aufmaß angelegt. In Pipedrive waren keine Stammdaten hinterlegt.', 'ok');
         });
       }).catch(function (fehler) {
-        A.toast(fehler.message || 'Die Übernahme ist fehlgeschlagen.', 'fehler');
+        dealLaeuft = false;
+        A.toast((fehler && fehler.message) || 'Die Übernahme ist fehlgeschlagen.', 'fehler');
       });
     }
   }
@@ -520,23 +528,36 @@
               var ids = {};
               vorhandene.forEach(function (v) { ids[v.id] = v; });
               var doppelt = ergebnis.projekte.filter(function (x) { return ids[x.id]; }).length;
+              /* Drei klare Wege: „Abbrechen“ (auch Escape oder ✕) liest
+                 nichts ein. Vorher legte Abbrechen still Kopien an. */
               var frage = doppelt
-                ? Promise.resolve(null).then(function () {
-                    return A.bestaetigen('Sicherung einlesen',
-                      ergebnis.projekte.length + ' Projekte in der Sicherung, davon ' + doppelt +
-                      ' bereits auf diesem Gerät. Sollen die vorhandenen überschrieben werden? ' +
-                      'Andernfalls werden sie als Kopie angelegt.', 'Überschreiben');
+                ? new Promise(function (resolve) {
+                    A.dialogOeffnen({
+                      titel: 'Sicherung einlesen', klein: true,
+                      inhalt: el('p', { style: { marginTop: '0' }, text: ergebnis.projekte.length + ' Projekte in der Sicherung, davon ' + doppelt +
+                        ' bereits auf diesem Gerät. Sollen die vorhandenen überschrieben oder als Kopie daneben angelegt werden?' }),
+                      knoepfe: [
+                        { text: 'Abbrechen', wert: null },
+                        { fuellen: true },
+                        { text: 'Als Kopie anlegen', wert: 'kopie' },
+                        { text: 'Überschreiben', klasse: 'gefahr', wert: 'ueberschreiben' }
+                      ],
+                      beimSchliessen: function (w) { resolve(w || null); }
+                    });
                   })
-                : Promise.resolve(false);
-              frage.then(function (ueberschreiben) {
+                : Promise.resolve('kopie');
+              frage.then(function (wahl) {
+                if (!wahl) return false;
+                var ueberschreiben = wahl === 'ueberschreiben';
                 var reihe = Promise.resolve();
                 ergebnis.projekte.forEach(function (projekt) {
                   var zuSpeichern = (ids[projekt.id] && !ueberschreiben)
                     ? Store.projektKlonen(projekt, (projekt.name || 'Import') + ' (Sicherung)') : projekt;
                   reihe = reihe.then(function () { return Store.projektSpeichern(zuSpeichern); });
                 });
-                return reihe;
-              }).then(function () {
+                return reihe.then(function () { return true; });
+              }).then(function (eingelesen) {
+                if (!eingelesen) return;
                 A.toast(ergebnis.projekte.length + ' Projekte aus der Sicherung eingelesen.', 'ok');
                 dlg.schliessen(); neuLaden();
               }).catch(function (fehler) { A.toast(fehler.message || 'Einlesen fehlgeschlagen.', 'fehler'); });

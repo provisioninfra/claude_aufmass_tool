@@ -328,6 +328,8 @@
      * anderswo (Abgleich mit einem zweiten Gerät) an der Tür geändert
      * wurde und erhalten bleiben muss. */
     var beimOeffnen = istNeu ? null : JSON.stringify(t);
+    /* Stand für die Frage beim Schließen ohne Speichern */
+    var anfangsStand = JSON.stringify(t);
 
     /* Die gewählte Ansicht überlebt den Dialog - getrennt für neue und
      * vorhandene Türen, weil beide Fälle verschieden benutzt werden. */
@@ -1172,7 +1174,8 @@
       titel: istNeu ? 'Neue Tür aufnehmen'
         : 'Tür bearbeiten: ' + (t.nummer || t.bezeichnung || ''),
       inhalt: inhalt,
-      knoepfe: [{ text: 'Abbrechen' }]
+      knoepfe: [{ text: 'Abbrechen' }],
+      ungesichert: function () { return JSON.stringify(t) !== anfangsStand; }
     });
     var fuss = dlg.kasten.querySelector('.fuss');
 
@@ -1221,12 +1224,16 @@
     }
 
     function duplizieren() {
+      /* Erst die Tür selbst sichern: Sonst trüge nur die Kopie die
+       * Eingaben dieses Dialogs, und das Original verlöre sie still. */
+      if (!uebernehmen(false)) return;
       A.schrittMerken('Tür dupliziert');
+      var ziel = Zustand.projekt;
       var kopie = JSON.parse(JSON.stringify(t));
       kopie.id = M.uid('tur');
-      kopie.nummer = naechsteNummer(t.nummer) || M.naechsteLaufendeNummer(p);
+      kopie.nummer = naechsteNummer(t.nummer) || M.naechsteLaufendeNummer(ziel);
       kopie.fotos = [];
-      p.tueren.push(kopie);
+      ziel.tueren.push(kopie);
       A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
       dlg.schliessen();
       setTimeout(function () { tuerBearbeiten(kopie, neuZeichnen, vorgaben); }, 100);
@@ -1246,6 +1253,9 @@
     }
 
     ansichtNeu();
+    /* Erst nach dem ersten Zeichnen merken: Vorbelegungen des Formulars
+     * sind keine Eingaben, nach denen beim Schließen zu fragen wäre. */
+    anfangsStand = JSON.stringify(t);
     /* Nach einer Serie geht es mit „Weiter einsprechen“ direkt weiter */
     if (vorgaben && vorgaben.sofortEinsprechen) setTimeout(diktatOeffnen, 150);
   }

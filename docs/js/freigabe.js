@@ -645,6 +645,10 @@
       if (!tuerId || !schliessungId) { uebersprungen(zeile, spalte, wert, 'Feld liegt außerhalb des Plans'); return; }
       if (maske && maske[index] !== '1') { uebersprungen(zeile, spalte, wert, 'Feld war nicht freigegeben'); return; }
       var tuer = tuerVon(tuerId), sch = spalteVon(schliessungId);
+      /* Der Kunde setzt nur Kreuze (oder nimmt sie weg) */
+      if (wert !== 'nein' && wert !== 'ja' && tuer && sch && M.getBerechtigung(projekt, tuerId, schliessungId) !== wert) {
+        uebersprungen(zeile, spalte, wert, 'nur Kreuze sind freigegeben'); return;
+      }
       if (!tuer || !sch) { uebersprungen(zeile, spalte, wert, !tuer ? 'Tür gibt es im Aufmaß nicht mehr' : 'Spalte gibt es im Aufmaß nicht mehr'); return; }
       /* Widerspruch bei gleichschließenden Türen (nur bei von Hand gebauten
          Rückmeldungen möglich - die Kundenseite setzt sie gemeinsam) */
@@ -737,11 +741,17 @@
             var felder = [];
             var gruppenVorlage = vorlage ? vorlage[2].map(function (gid) { return gruppenNeu[gid] || bekannt(gid); }).filter(function (gid) { return !!M.gruppeVon(projekt, gid); }) : null;
             var medienVorlage = vorlage ? M.medienBereinigen(vorlage[3].map(function (md) { return { typ: md[0], anzahl: md[1] }; })) : null;
-            if (!vorlage || vorlage[1] !== name) { if (da.name !== name) { da.name = name; felder.push('Name'); } }
-            if (!vorlage || JSON.stringify(gruppenVorlage.slice().sort()) !== JSON.stringify(gruppen.slice().sort())) {
+            /* Mitarbeiter aus dem Link ändert der Kunde nicht - er legt nur neue
+               an. Name und Medien bleiben; die Gruppen nur mit dem Recht
+               „Gruppen“ (eine entfernte Gruppe fällt bei ihren Mitgliedern weg).
+               Einen selbst angelegten (neu-…) darf er beim nächsten Senden
+               berichtigen. */
+            var eigener = NEU_ID.test(id);
+            if (eigener && (!vorlage || vorlage[1] !== name)) { if (da.name !== name) { da.name = name; felder.push('Name'); } }
+            if ((eigener || rechte.g) && (!vorlage || JSON.stringify(gruppenVorlage.slice().sort()) !== JSON.stringify(gruppen.slice().sort()))) {
               if (JSON.stringify((da.gruppen || []).slice().sort()) !== JSON.stringify(gruppen.slice().sort())) { da.gruppen = gruppen; felder.push('Gruppen'); }
             }
-            if (!vorlage || JSON.stringify(medienVorlage) !== JSON.stringify(M.medienBereinigen(medien))) {
+            if (eigener && (!vorlage || JSON.stringify(medienVorlage) !== JSON.stringify(M.medienBereinigen(medien)))) {
               if (JSON.stringify(M.medienBereinigen(da.medien)) !== JSON.stringify(M.medienBereinigen(medien))) { da.medien = M.medienBereinigen(medien); felder.push('Medien'); }
             }
             var nachher = JSON.stringify([da.name, (da.gruppen || []).slice().sort(), M.medienBereinigen(da.medien)]);
@@ -762,22 +772,8 @@
           e.mitarbeiterNeu++;
           e.aenderungen.push({ mitarbeiter: true, art: 'neu', name: name, gruppen: gruppenNamen(projekt, gruppen), medien: medienText(m.medien), dublette: dublette });
         });
-        kennungenBereinigen(antwort.max).map(bekannt).forEach(function (id) {
-          var m = M.mitarbeiterVon(projekt, id);
-          if (!m) return;
-          if (projekt.schliessungen.some(function (s) { return s.art === 'mitarbeiter' && s.mitarbeiterId === id; })) { e.listenUebersprungen++; return; }
-          /* Träger einer Schließung (Schlüssel) verschwinden nicht über eine Rückmeldung -
-             die Schließung verlöre still ihre Stückzahl. */
-          var traegt = projekt.schliessungen.filter(function (s) { return Array.isArray(s.traeger) && s.traeger.indexOf(id) !== -1; });
-          if (traegt.length) {
-            e.listenUebersprungen++;
-            e.aenderungen.push({ mitarbeiter: true, art: 'behalten', name: m.name, grund: 'Träger von ' + traegt.map(function (s) { return s.kuerzel || s.bezeichnung || 'Schließung'; }).join(', ') });
-            return;
-          }
-          M.mitarbeiterLoeschen(projekt, id);
-          e.mitarbeiterEntfernt++;
-          e.aenderungen.push({ mitarbeiter: true, art: 'entfernt', name: m.name });
-        });
+        /* Entfernen ist dem Kunden nicht freigegeben (er legt nur neue an) */
+        if (kennungenBereinigen(antwort.max).length) e.listenUebersprungen++;
       }
     }
 

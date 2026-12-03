@@ -536,9 +536,24 @@
   }
 
   /* Prüfwert über alles, was der Kunde freigibt: Spalten, Berechtigungen,
-   * Mitarbeiter und Gruppen. Ändert sich danach etwas, weicht der Wert
-   * vom bei der Freigabe gemerkten ab. */
+   * Mitarbeiter, Gruppen und die Türen (Nummer und Bezeichnung) als Zeilen
+   * des Plans. Ändert sich danach etwas, weicht der Wert vom bei der
+   * Freigabe gemerkten ab. Der Vorsatz „v2:“ trennt ihn von der ersten
+   * Fassung ohne Türen: alte Freigaben werden weiter nach ihr verglichen
+   * und schlagen nicht grundlos Alarm. */
   function freigabeStand(projekt) {
+    var teile = standTeile(projekt);
+    (projekt.tueren || []).slice().sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); })
+      .forEach(function (t) { teile.push(['T', t.id || '', t.nummer || '', t.bezeichnung || ''].join('|')); });
+    return 'v2:' + pruefsumme(teile);
+  }
+  function freigabeStandV1(projekt) { return pruefsumme(standTeile(projekt)); }
+  function pruefsumme(teile) {
+    var text = teile.join('\n'), h = 5381;
+    for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+    return h.toString(36) + '-' + text.length.toString(36);
+  }
+  function standTeile(projekt) {
     spaltenAngleichen(projekt);
     var teile = [];
     spaltenSortiert(projekt).forEach(function (s) {
@@ -552,15 +567,15 @@
       });
     (projekt.gruppen || []).slice().sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); })
       .forEach(function (g) { teile.push('G|' + (g.name || '')); });
-    var text = teile.join('\n'), h = 5381;
-    for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
-    return h.toString(36) + '-' + text.length.toString(36);
+    return teile;
   }
 
   /* Hat sich der Plan seit der verbindlichen Freigabe geändert? */
   function seitFreigabeGeaendert(projekt) {
     if (!projekt || !projekt.freigabe || !projekt.freigabe.stand) return false;
-    return freigabeStand(projekt) !== projekt.freigabe.stand;
+    var gemerkt = String(projekt.freigabe.stand);
+    if (gemerkt.indexOf('v2:') === 0) return freigabeStand(projekt) !== gemerkt;
+    return freigabeStandV1(projekt) !== gemerkt;
   }
 
   /* Welche Identmedien kommen in diesem Projekt überhaupt in Frage?

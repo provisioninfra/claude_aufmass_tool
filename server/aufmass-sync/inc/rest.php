@@ -77,8 +77,9 @@ class Aufmass_Rest {
             'permission_callback' => array(__CLASS__, 'angemeldet_schreibend')
         ));
         register_rest_route(self::RAUM, '/freigaben', array(
+            /* Die Liste enthält die Link-Codes - wer nur lesen darf, braucht sie nicht. */
             array('methods' => 'GET', 'callback' => array(__CLASS__, 'freigaben_liste'),
-                  'permission_callback' => array(__CLASS__, 'angemeldet')),
+                  'permission_callback' => array(__CLASS__, 'angemeldet_schreibend')),
             array('methods' => 'POST', 'callback' => array(__CLASS__, 'freigabe_anlegen'),
                   'permission_callback' => array(__CLASS__, 'angemeldet_schreibend'))
         ));
@@ -204,7 +205,7 @@ class Aufmass_Rest {
     }
 
     public static function pipedrive($anfrage) {
-        $e = Aufmass_Pipedrive::anfrage($anfrage['weg'], $anfrage->get_query_params());
+        $e = Aufmass_Pipedrive::anfrage(self::pfad($anfrage, 'weg'), $anfrage->get_query_params());
         return is_wp_error($e) ? $e : self::antwort($e);
     }
 
@@ -402,7 +403,9 @@ class Aufmass_Rest {
     }
 
     public static function loeschen($anfrage) {
-        $e = Aufmass_Projekte::loeschen(self::pfad($anfrage, 'id'), Aufmass_Anmeldung::aktueller_benutzer());
+        $v = $anfrage->get_param('basisVersion');
+        $e = Aufmass_Projekte::loeschen(self::pfad($anfrage, 'id'), Aufmass_Anmeldung::aktueller_benutzer(),
+            is_scalar($v) && $v !== '' ? (int) $v : null);
         return is_wp_error($e) ? $e : self::antwort($e);
     }
 
@@ -471,10 +474,11 @@ add_action('rest_api_init', array('Aufmass_Rest', 'starten'));
 add_filter('rest_pre_serve_request', function ($bedient, $ergebnis, $anfrage) {
     if (strpos((string) $anfrage->get_route(), '/' . Aufmass_Rest::RAUM) === 0) {
         header_remove('Access-Control-Allow-Origin');
+        header_remove('Access-Control-Allow-Credentials');
         header('X-Robots-Tag: noindex, nofollow');
     }
     return $bedient;
-}, 10, 3);
+}, 99, 3);   /* nach rest_send_cors_headers (Priorität 10), sonst setzt WordPress sie wieder */
 
 /* Kein JSONP für diese Schnittstelle: Damit ließe sich eine Antwort als
    Skript in eine fremde Seite laden. Andere Teile von WordPress bleiben

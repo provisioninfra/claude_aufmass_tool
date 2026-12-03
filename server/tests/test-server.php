@@ -97,6 +97,17 @@ $e = Aufmass_Projekte::loeschen('gibt-es-nicht', $weber);
 pruefe(is_wp_error($e) && $e->get_error_data()['status'] === 404, 'ein unbekanntes Aufmaß meldet 404');
 $e = Aufmass_Projekte::speichern('prj-2', mappe(array('id' => 'prj-2', 'kunde' => 'Zurückgeholt')), $p2['version'], $kraus);
 pruefe(!is_wp_error($e) && $e['geloescht'] === false, 'erneutes Speichern holt es aus dem Papierkorb', fehlertext($e));
+$v = $e['version'];
+$e = Aufmass_Projekte::loeschen('prj-2', $kraus, $v - 1);
+pruefe(is_wp_error($e) && $e->get_error_data()['status'] === 409 && isset($e->get_error_data()['server']['daten']),
+    'Löschen mit veralteter Version: 409 samt Serverstand, nichts gelöscht', fehlertext($e));
+pruefe(Aufmass_Projekte::laden('prj-2')['geloescht'] === false, 'das Aufmaß ist noch da');
+$e = Aufmass_Projekte::loeschen('prj-2', $kraus, $v);
+pruefe(!is_wp_error($e) && Aufmass_Projekte::laden('prj-2')['geloescht'] === true, 'mit der aktuellen Version wird gelöscht', fehlertext($e));
+$e = Aufmass_Projekte::loeschen('prj-2', $kraus, $v);
+pruefe(!is_wp_error($e), 'ein zweites Löschen (Antwort verloren) ist kein Fehler', fehlertext($e));
+$p2 = Aufmass_Projekte::laden('prj-2');
+$e = Aufmass_Projekte::speichern('prj-2', mappe(array('id' => 'prj-2', 'kunde' => 'Zurückgeholt')), $p2['version'], $kraus);
 
 echo "\n== Liste und Marke ==\n";
 $alles = Aufmass_Projekte::liste('');
@@ -185,6 +196,9 @@ $e2 = Aufmass_Fotos::speichern('f1', 'prj-1', 't1', $jpeg, 'image/jpeg', $kraus)
 pruefe(!is_wp_error($e2), 'ein zweiter Versuch mit demselben Foto ist unschädlich', fehlertext($e2));
 pruefe(count($wpdb->get_results("SELECT id FROM wp_aufmass_fotos WHERE id = 'f1'")) === 1,
     'und legt keine zweite Zeile an');
+$e3 = Aufmass_Fotos::speichern('f1', 'prj-2', 't1', $jpeg, 'image/jpeg', $kraus);
+pruefe(is_wp_error($e3) && $e3->get_error_data()['status'] === 409,
+    'dieselbe Fotokennung für ein anderes Aufmaß wird abgewiesen, nicht still als „schon da“ gemeldet', fehlertext($e3));
 
 $e = Aufmass_Fotos::speichern('f-pdf', 'prj-1', 't1', '%PDF-1.4 ...', 'application/pdf', $kraus);
 pruefe(is_wp_error($e) && $e->get_error_data()['status'] === 415, 'ein PDF wird abgewiesen', fehlertext($e));

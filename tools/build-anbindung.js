@@ -46,6 +46,7 @@ if (!mcp.WERKZEUGE || mcp.WERKZEUGE.length < 10) {
 }
 
 const zip = packen(ZIEL, ZIP);
+fs.mkdirSync(ONLINE, { recursive: true });
 fs.copyFileSync(ZIP, path.join(ONLINE, 'aufmass-anbindung.zip'));
 console.log('Anbindung für Claude Code: dist/aufmass-anbindung/ + dist/aufmass-anbindung.zip  ('
   + zip.dateien + ' Dateien, ' + Math.round(zip.groesse / 1024) + ' KB, ' + mcp.WERKZEUGE.length + ' Werkzeuge) - auch in dist/aufmasstool/');

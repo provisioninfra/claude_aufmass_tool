@@ -2,10 +2,76 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.7.1** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.7.2** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.7.1 bringt** (gegenüber 1.7.0) – Plausibilitätsprüfung
+**Was 1.7.2 bringt** (gegenüber 1.7.1) – Prüfung auf Fehler, Abläufe und Sicherheit
+
+Werkzeug, Server-Plugin, Kundenseite und die Anbindung für Programme
+wurden systematisch durchgesehen. Jeder Fund wurde nachgestellt, behoben
+und mit einer Prüfung abgesichert. **Plugin und Werkzeug bitte beide
+erneuern.**
+
+*Daten und Abgleich*
+
+- **Löschen prüft den Stand:** Hat ein anderes Gerät das Aufmaß
+  inzwischen geändert, löscht der Server es nicht mehr still. Das Gerät
+  holt den neuen Stand zurück und meldet es.
+- **Gelöschtes bleibt gelöscht:** Ein Aufmaß, das während eines
+  laufenden Sendevorgangs gelöscht wurde, kam zurück. Das passiert nicht
+  mehr.
+- **Änderungen während des Speicherns** gingen als „gesichert“ durch,
+  obwohl sie noch nicht gespeichert waren. Sie bleiben jetzt als offen
+  markiert und werden nachgesichert.
+- **Fotos, die beim ersten Hochladen scheiterten,** werden beim nächsten
+  Abgleich nachgeholt.
+- **Speicher voll** wird gemeldet, statt still nichts zu speichern.
+- Eine **Kopie eines Aufmaßes** bekommt eigene Foto-Kennungen. Ein Foto
+  aus einem fremden Aufmaß nimmt der Server nicht mehr an.
+- Reine Zeitstempel und Bilddaten gelten beim Zusammenführen nicht mehr
+  als Konflikt.
+
+*Kundenfreigabe*
+
+- Die Rückmeldung des Kunden setzt **nur Kreuze** und legt nur eigene
+  neue Mitarbeiter an. Name, Schlüssel und Gruppen vorhandener
+  Mitarbeiter ändert sie nicht mehr, weder im Werkzeug noch auf dem
+  Server.
+- Zwei Antworten im selben Augenblick überschreiben sich nicht mehr.
+- Die **verbindliche Freigabe** erkennt jetzt auch eine umbenannte oder
+  neue Tür als Änderung. Ältere Freigaben werden weiter nach der alten
+  Regel verglichen und melden keine Änderung, die es nicht gab.
+- Auf der Kundenseite fragt **„Entfernen“** nach, weil die Kreuze des
+  Mitarbeiters mitgehen. Die Tab-Taste bleibt im geöffneten Fenster.
+
+*Bedienung*
+
+- **Türformular:** Escape und ✕ fragen bei ungespeicherten Eingaben
+  nach. Ein Tipp neben das Fenster schließt es dann nicht mehr.
+- **„Duplizieren“** speichert zuerst die Tür selbst. Vorher trug nur die
+  Kopie die neuen Eingaben.
+- **Sicherung einlesen:** „Abbrechen“ liest nichts ein. Vorher legte es
+  still Kopien an.
+- **Einsprechen:** Wird das Fenster geschlossen, während der Browser
+  noch nach dem Mikrofon fragt, startet keine Aufnahme mehr im
+  Hintergrund.
+- Ein **Doppeltipp** legt keine zwei Freigabe-Links und keine zwei
+  Aufmaße aus einem Pipedrive-Deal mehr an.
+
+*Server und Schnittstelle*
+
+- Leseschlüssel sehen die Liste der Freigabe-Codes nicht mehr.
+- Fremde Webseiten bekommen keine Freigabe für angemeldete Anfragen
+  (CORS ohne Zugangsdaten).
+- Eingaben an Anmeldung, Pipedrive und Einsprechen werden strenger
+  geprüft; das Einsprechen zählt jede Teilaufnahme gegen das Tageslimit.
+- **Claude Code und Kommandozeile:** Felder, die die Anbindung nicht
+  kennt, bleiben beim Speichern erhalten. Mehrere Änderungen im selben
+  Lauf gehen nicht mehr verloren, gelöschte Aufmaße bleiben gelöscht.
+  Unverschlüsseltes http ist nur noch für den eigenen Rechner erlaubt.
+  Große Aufmaße liest `projekt_lesen` seitenweise.
+
+**Was 1.7.1 brachte** (gegenüber 1.7.0) – Plausibilitätsprüfung
 
 Das Werkzeug wurde mit 3000 zufällig erzeugten Aufmaßen gegen zehn Regeln
 geprüft (der Europlan öffnet dieselben Türen wie der Kreuzschließplan,
@@ -536,7 +602,7 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.7.1**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.7.2**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
 der Aufrufe“** erscheinen, weiter unten der Abschnitt **„Tür einsprechen
@@ -607,7 +673,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.7.1**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.7.2**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -670,10 +736,10 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.7.1. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.7.2. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.7.1). Unter *Schließplan* steht oben rechts der Umschalter
+   1.7.2). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.

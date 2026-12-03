@@ -5,7 +5,7 @@
 <!-- Diese Seite darf nur eigene Dateien laden und nur mit der eigenen
      Website sprechen. Das eingebettete Skript steht über seinen Prüfwert
      in der Richtlinie (tools/csp.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-rXEIITB8CztU3mQxrf61eNRb4ulNMt8ltYb0/0mrreg='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-gr9iTDZjCxgWgl3tP/bKIMi50SghpGK020aiL3/F1qs='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1637">
@@ -958,7 +958,7 @@
     var d = dialog(neu ? 'Neuen Mitarbeiter anlegen' : 'Mitarbeiter ändern', koerper, function (schliessen) {
       return [
         el('button', { type: 'button', text: 'Abbrechen', onclick: schliessen }),
-        !neu ? el('button', { type: 'button', class: 'gefahr', text: 'Entfernen', onclick: function () { schliessen(); mitarbeiterEntfernen(m); } }) : null,
+        !neu ? el('button', { type: 'button', class: 'gefahr', text: 'Entfernen', onclick: function () { schliessen(); entfernenFragen(m); } }) : null,
         el('div', { class: 'fuellen' }),
         el('button', { type: 'button', class: 'haupt', id: 'fr-ma-ok', text: neu ? 'Anlegen' : 'Übernehmen', onclick: function () {
           var n = String(o.name || '').replace(/\s+/g, ' ').trim();
@@ -984,6 +984,21 @@
     name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); d.kasten.querySelector('#fr-ma-ok').click(); } });
   }
 
+  /* Entfernen nimmt auch alle Kreuze des Mitarbeiters mit und lässt sich
+   * nicht zurücknehmen: darum erst nachfragen. */
+  function entfernenFragen(m) {
+    var k = kreuzeVon(m[0]);
+    dialog('Mitarbeiter entfernen?', [
+      el('p', { style: { margin: '0' }, text: '„' + (m[1] || 'Ohne Namen') + '“ wird entfernt' +
+        (k ? ', samt ' + (k === 1 ? '1 angekreuzter Tür' : k + ' angekreuzten Türen') : '') + '.' })
+    ], function (schliessen) {
+      return [
+        el('button', { type: 'button', text: 'Abbrechen', onclick: schliessen }),
+        el('div', { class: 'fuellen' }),
+        el('button', { type: 'button', class: 'gefahr', text: 'Entfernen', onclick: function () { schliessen(); mitarbeiterEntfernen(m); } })
+      ];
+    });
+  }
   function mitarbeiterEntfernen(m) {
     var i = mitarbeiter.indexOf(m);
     if (i !== -1) mitarbeiter.splice(i, 1);
@@ -1043,6 +1058,7 @@
     entwurfAblegen();
   }
 
+  var offeneFenster = [];
   function dialog(titel, koerperKinder, fussKinder) {
     var hinter = el('div', { class: 'dialog-hinter' });
     function schliessen() { if (hinter.parentNode) hinter.parentNode.removeChild(hinter); }
@@ -1056,14 +1072,35 @@
     ]);
     hinter.appendChild(kasten);
     hinter.addEventListener('click', function (e) { if (e.target === hinter) schliessen(); });
-    /* Escape schließt - wie im Werkzeug; der Fokus geht danach zurück */
+    /* Escape schließt - wie im Werkzeug; der Fokus geht danach zurück.
+       Wie im Werkzeug ist die Seite dahinter gesperrt (inert), und Tab
+       bleibt im Fenster: Sonst lief der Fokus durch den Plan dahinter. */
     var vorher = document.activeElement;
-    function beiTaste(e) { if (e.key === 'Escape') { e.preventDefault(); schliessen(); } }
+    var seite = document.getElementById('fr-app');
+    if (seite && !offeneFenster.length) { seite.inert = true; seite.setAttribute('aria-hidden', 'true'); }
+    offeneFenster.push(kasten);
+    function beiTaste(e) {
+      if (offeneFenster[offeneFenster.length - 1] !== kasten) return;
+      if (e.key === 'Escape') { e.preventDefault(); schliessen(); return; }
+      if (e.key !== 'Tab') return;
+      var f = Array.prototype.filter.call(kasten.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+        function (k) { return k.offsetParent !== null; });
+      if (!f.length) { e.preventDefault(); return; }
+      var akt = document.activeElement;
+      if (e.shiftKey && (akt === f[0] || akt === kasten || !kasten.contains(akt))) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (akt === f[f.length - 1] || !kasten.contains(akt))) { e.preventDefault(); f[0].focus(); }
+    }
     document.addEventListener('keydown', beiTaste);
     var schliessenAlt = schliessen;
+    var zu = false;
     schliessen = function () {
+      if (zu) return;
+      zu = true;
       document.removeEventListener('keydown', beiTaste);
       schliessenAlt();
+      var i = offeneFenster.indexOf(kasten);
+      if (i !== -1) offeneFenster.splice(i, 1);
+      if (seite && !offeneFenster.length) { seite.inert = false; seite.removeAttribute('aria-hidden'); }
       if (vorher && vorher.focus) { try { vorher.focus(); } catch (e2) {} }
     };
     kasten.querySelector('.kopf button').onclick = function () { schliessen(); };

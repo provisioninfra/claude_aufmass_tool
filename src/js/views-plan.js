@@ -707,12 +707,18 @@
     }
 
     /* --- Kurzlink: die Freigabe liegt auf dem Server ----------------- */
+    /* Ein Doppeltipp legte zwei Freigaben mit zwei Codes an. Solange eine
+     * Anfrage läuft, bleibt jeder weitere Tipp wirkungslos. */
+    var linkLaeuft = false;
     function kurzlinkErzeugen(daten, vorlegen) {
+      if (linkLaeuft) return;
+      linkLaeuft = true;
       A.leeren(ergebnisBereich);
       ergebnisBereich.appendChild(el('hr', { class: 'trenner' }));
       ergebnisBereich.appendChild(el('p', { class: 'zart', text: 'Freigabe wird auf dem Server abgelegt …' }));
 
       global.Abgleich.freigabeErstellen(p.id, daten, seite, { vorlegen: vorlegen }).then(function (f) {
+        linkLaeuft = false;
         A.leeren(ergebnisBereich);
         ergebnisBereich.appendChild(el('hr', { class: 'trenner' }));
         ergebnisBereich.appendChild(el('h3', { text: vorlegen ? 'Link zur verbindlichen Freigabe' : 'Freigabe-Link für den Kunden', style: { marginTop: '0' } }));
@@ -738,6 +744,7 @@
               + 'wenn eine zuständige Person sie geprüft hat. Ersteller und Zuständige werden per E-Mail benachrichtigt.') }));
         listeLaden();
       }).catch(function (f) {
+        linkLaeuft = false;
         A.leeren(ergebnisBereich);
         ergebnisBereich.appendChild(el('hr', { class: 'trenner' }));
         var text;

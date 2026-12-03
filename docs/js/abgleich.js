@@ -227,7 +227,13 @@
     melden();
 
     return holen()
-      .then(senden)
+      .then(senden, function (f) {
+        /* Ein Aufmaß, das sich nicht holen ließ, darf das Senden aller
+           anderen nicht aufhalten - nur ohne Anmeldung oder Netz geht nichts. */
+        if (!f || !f.status || f.status === 401) { throw f; }
+        return senden().then(function () { throw f; });
+      })
+      .then(function () { return fotosNachholenLauf(); })
       .then(function () {
         zustand.erreichbar = true;
         zustand.letzterFehler = '';
@@ -364,6 +370,13 @@
       });
   }
 
+  /* Vor dem Zusammenführen alle drei Stände gleich einlesen: Sonst zählt
+     etwa eine Zahl 3 gegen den Text "3" als Änderung und wird zum Konflikt. */
+  function eingelesen(p) {
+    if (!p || !Object.keys(p).length || !global.Model || !global.Model.migriere) { return p || {}; }
+    return global.Model.migriere(JSON.parse(JSON.stringify(p)));
+  }
+
   function zusammenfuehren(hier, satz, voll) {
     /* Ist das Aufmaß geöffnet, zählt der Speicher in genau diesem
        Augenblick - nicht eine Kopie, die vor einer Anfrage ans Netz
@@ -373,7 +386,7 @@
        zurückgedreht würde. */
     var offen = offenesProjekt(hier.id);
     if (offen) { hier = JSON.parse(JSON.stringify(offen)); }
-    var e = Z.projekte(satz.basis || {}, hier, voll.daten);
+    var e = Z.projekte(eingelesen(satz.basis), eingelesen(hier), eingelesen(voll.daten));
     if (e.konflikte.length) {
       konfliktMerken(hier, e, voll, satz.basis || {});
       return;
@@ -462,7 +475,7 @@
          Wartezeit dazwischen. Eine Angabe, über die erst seitdem Streit
          entstand, bleibt in der eigenen Fassung. */
       var frisch = JSON.parse(JSON.stringify(offen));
-      var e = Z.projekte(satz.basis || {}, frisch, satz.serverDaten);
+      var e = Z.projekte(eingelesen(satz.basis), eingelesen(frisch), eingelesen(satz.serverDaten));
       fertig = Z.anwenden(e.ergebnis, e.konflikte, wahl || {});
       fertig.id = projektId;
       speicherUebernehmen(offen, fertig, true);
@@ -472,7 +485,7 @@
          zwischen der letzten Rückfrage und dem Schließen. Dagegen auflösen,
          nicht gegen das Ergebnis des letzten Takts. */
       vorbereitet = Store.projektLaden(projektId).then(function (ausDb) {
-        var e2 = Z.projekte(satz.basis || {}, ausDb || satz.ergebnis, satz.serverDaten);
+        var e2 = Z.projekte(eingelesen(satz.basis), eingelesen(ausDb || satz.ergebnis), eingelesen(satz.serverDaten));
         fertig = Z.anwenden(e2.ergebnis, e2.konflikte, wahl || {});
         fertig.id = projektId;
       });
@@ -509,11 +522,25 @@
      bleibt der Grabstein liegen und es wird beim nächsten Durchgang
      erneut versucht - wie bei jeder anderen Änderung. */
   function loeschungSenden(id) {
-    return anfrage('/projekte/' + encodeURIComponent(id), { methode: 'DELETE' })
+    return Store.abgleichLesen(id).then(function (satz) {
+      /* Mit der Version, die hier gelöscht wurde: Hat inzwischen jemand anderes
+         gespeichert, löscht der Server nicht über dessen Arbeit hinweg. */
+      var version = satz && satz.version ? '?basisVersion=' + encodeURIComponent(satz.version) : '';
+      return anfrage('/projekte/' + encodeURIComponent(id) + version, { methode: 'DELETE' });
+    })
       .then(function () { return Store.abgleichLoeschen(id); })
       .catch(function (f) {
         /* Drüben nie angekommen: dort gibt es nichts zu löschen. */
         if (f && f.status === 404) { return Store.abgleichLoeschen(id); }
+        /* Drüben inzwischen geändert: nicht gelöscht - das Aufmaß kommt mit
+           der fremden Änderung zurück, und man sieht es. */
+        if (f && f.status === 409) {
+          return Store.abgleichLoeschen(id).then(function () { return zurueckholen(id); }).then(function () {
+            var Kern = global.AppKern;
+            if (Kern && Kern.toast) { Kern.toast('Ein gelöschtes Aufmaß wurde inzwischen auf einem anderen Gerät geändert und deshalb nicht gelöscht. Es ist wieder da.', 'fehler'); }
+            if (global.App && global.App.zeichnen) { try { global.App.zeichnen(); } catch (e) {} }
+          });
+        }
         /* Nicht erlaubt - nur Zuständige dürfen löschen. Dann kommt das
            Aufmaß hierher ZURÜCK, und zwar sofort: Sonst wäre es auf diesem
            Gerät weg und auf allen anderen da, und tauchte irgendwann still
@@ -560,11 +587,36 @@
       }).then(function (antwort) {
         return fotosSenden(satz.id, projekt).then(function () { return antwort; });
       }).then(function (antwort) {
-        return satzSchreiben(satz.id, antwort.version, ohneBilddaten(projekt), false);
+        /* Während der Übertragung kann weitergearbeitet oder gelöscht worden
+           sein: den Satz neu lesen, statt ihn mit dem alten zu überschreiben. */
+        return Store.abgleichLesen(satz.id).then(function (jetzt) {
+          if (jetzt && jetzt.geloescht) {
+            /* Gelöscht, während gesendet wurde: Der Grabstein gilt für den
+               eben gesendeten Stand. */
+            jetzt.version = antwort.version;
+            return Store.abgleichSchreiben(jetzt);
+          }
+          if (!jetzt) {
+            return Store.projektLaden(satz.id).then(function (da) {
+              if (da) { return satzSchreiben(satz.id, antwort.version, ohneBilddaten(projekt), true); }
+              return Store.abgleichSchreiben({ id: satz.id, version: antwort.version, basis: null, schmutzig: true,
+                geloescht: true, fehler: '', zuletzt: new Date().toISOString() });
+            });
+          }
+          /* Seit dem Lesen gespeichert: bleibt zum Senden vorgemerkt */
+          var weiter = jetzt.zuletzt !== satz.zuletzt;
+          return satzSchreiben(satz.id, antwort.version, ohneBilddaten(projekt), weiter);
+        });
       }).catch(function (f) {
         if (f && f.status === 409 && f.daten && f.daten.server) {
-          /* In der Zwischenzeit hat jemand anderes gespeichert */
-          return zusammenfuehren(projekt, satz, f.daten.server);
+          /* In der Zwischenzeit hat jemand anderes gespeichert - außer, das
+             Aufmaß wurde hier inzwischen gelöscht: dann nicht wiederbeleben. */
+          return Promise.all([Store.abgleichLesen(satz.id), Store.projektLaden(satz.id)]).then(function (r) {
+            var jetzt = r[0], da = r[1];
+            if (jetzt && jetzt.geloescht) { return; }
+            if (!jetzt && !da && !offenesProjekt(satz.id)) { return; }   /* gelöscht und schon erledigt */
+            return zusammenfuehren(projekt, satz, f.daten.server);
+          });
         }
         if (f && f.status === 403) {
           return satzSchreiben(satz.id, satz.version, satz.basis, true, f.message);
@@ -626,6 +678,19 @@
     });
   }
 
+  var fotosNachholen = {};   /* projektId -> { zeit, versuche } */
+  function fotosNachholenLauf() {
+    var jetztMs = Date.now(), reihe = Promise.resolve();
+    Object.keys(fotosNachholen).forEach(function (id) {
+      /* Die ersten Male beim nächsten Takt, danach höchstens einmal je Minute */
+      var x = fotosNachholen[id];
+      if (x.versuche >= 3 && jetztMs - x.zeit < 60000) { return; }
+      if (x.versuche >= 50) { delete fotosNachholen[id]; return; }
+      reihe = reihe.then(function () { return fotosHolen(id).catch(function () {}); });
+    });
+    return reihe;
+  }
+
   function fotosHolen(projektId, daten) {
     return Store.projektLaden(projektId).then(function (projekt) {
       if (!projekt) { return; }
@@ -643,6 +708,12 @@
         });
       });
       return reihe.then(function () {
+        /* Ein Foto, das drüben (noch) fehlt - etwa weil es nach der Version
+           hochgeladen wurde -, wird bei den nächsten Takten erneut versucht. */
+        if (fehlend.some(function (x) { return !geholt[x.foto.id]; })) {
+          var vorher = fotosNachholen[projektId];
+          fotosNachholen[projektId] = { zeit: Date.now(), versuche: vorher ? vorher.versuche + 1 : 1 };
+        } else { delete fotosNachholen[projektId]; }
         if (!Object.keys(geholt).length) { return; }
         /* Der Download dauert; in der Zeit kann ein Autosave gelaufen sein.
            Deshalb erst jetzt den Stand aus der Datenbank nehmen und nur die
@@ -969,6 +1040,16 @@
         })
         .then(function () {
           antwortEntfernen(code);
+          /* Während der Anfrage kann der Abgleich einen fremden Stand ins
+             Aufmaß gebracht haben: die Antwort auf den Stand von jetzt
+             anwenden, statt die alte Kopie zurückzuschreiben. */
+          return projektKopie(eintrag.projektId);
+        })
+        .then(function (frisch) {
+          if (frisch) {
+            kopie = frisch;
+            bericht = global.Freigabe.antwortUebernehmen(kopie, eintrag.antwort || {}, { serverGeprueft: true, code: code });
+          }
           var offen = offenesProjekt(eintrag.projektId);
           if (offen) {
             if (Kern && typeof Kern.schrittMerken === 'function') {

@@ -258,6 +258,11 @@ function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { f
   await kundeSeite.click('table.matrix th.spaltenkopf.neu:has-text("Versehentlich")');
   await kundeSeite.waitForSelector('.dialog .fuss .gefahr');
   await kundeSeite.click('.dialog .fuss .gefahr');
+  /* Entfernen fragt nach, weil die Kreuze mitgehen */
+  await kundeSeite.waitForSelector('.dialog h2:has-text("Mitarbeiter entfernen?")');
+  pruefe((await kundeSeite.$$eval('table.matrix th.spaltenkopf.neu', n => n.length)) === 2,
+    'Entfernen fragt erst nach, die Person bleibt bis zur Bestätigung');
+  await kundeSeite.click('.dialog .fuss .gefahr');
   await kundeSeite.waitForTimeout(300);
   pruefe((await kundeSeite.$$eval('table.matrix th.spaltenkopf.neu', n => n.length)) === 1 && /1 neuer Mitarbeiter/.test(await kundeSeite.textContent('#fr-zaehler')),
     'Herausnehmen entfernt Person und Spalte wieder');

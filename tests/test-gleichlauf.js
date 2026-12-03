@@ -78,7 +78,7 @@ for (let n = 0; n < ANZAHL; n++) {
 
   /* Der Kunde ändert: freie Felder umschalten, Listen bearbeiten, Spalten aufnehmen */
   const arbeit = rund.matrix.split('');
-  const FOLGE = ['nein', 'ja', 'zeit'];
+  const FOLGE = ['nein', 'ja'];   /* wie die Kundenseite: nur Kreuze */
   for (let i = 0; i < arbeit.length; i++) {
     if (rund.maske[i] === '1' && zufall() < 0.25) {
       const jetzt = F.zeichenZuWert(arbeit[i]);
@@ -113,14 +113,8 @@ for (let n = 0; n < ANZAHL; n++) {
     if (r < 0.4) {
       const m = [neuId(), wahl(NAMEN), gruppen.filter(() => zufall() < 0.4).map(g => g[0]), [[wahl(MEDIEN), ganz(0, 120)], [wahl(MEDIEN), 1]]];
       mitarbeiter.push(m); heikel = heikel || HEIKEL.test(m[1] + m[3].map(x => x[0]).join());
-    } else if (r < 0.7 && mitarbeiter.length) {
-      const m = wahl(mitarbeiter); m[1] = wahl(NAMEN); m[3] = [[wahl(MEDIEN), ganz(1, 3)]];
-      heikel = heikel || HEIKEL.test(m[1] + m[3][0][0]);
-    } else if (mitarbeiter.length) {
-      const i = ganz(0, mitarbeiter.length - 1);
-      const m = mitarbeiter[i];
-      if (!spalteVorhanden('mitarbeiter', m[0])) { mitarbeiter.splice(i, 1); if (!/^neu-/.test(m[0])) entfernteMa.push(m[0]); }
     }
+    /* Vorhandene ändert oder entfernt der Kunde nicht - er legt nur neue an */
     if (zufall() < 0.3) mitarbeiter.push([neuId(), '', [], []]);   /* ohne Namen - fällt heraus */
   }
   if (rechte.s && zufall() < 0.7) {

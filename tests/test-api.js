@@ -201,6 +201,31 @@ const werte = l => (l || []).map(x => (x && typeof x === 'object') ? (x.id !== u
     p(ohneUrl && /AUFMASS_URL/.test(ohneUrl.message), 'ohne Adresse eine klare Meldung');
     let falschForm = null; try { C.verbinden({ url: BASIS, schluessel: 'abc' }); } catch (e) { falschForm = e; }
     p(falschForm && /AUFMASS_SCHLUESSEL/.test(falschForm.message), 'falsche Schlüsselform eine klare Meldung');
+    let ohneTls = null; try { C.verbinden({ url: 'http://example.com', schluessel: schreib }); } catch (e) { ohneTls = e; }
+    p(ohneTls && /https/.test(ohneTls.message), 'http nur zum eigenen Rechner - sonst ginge der Schlüssel unverschlüsselt', ohneTls && ohneTls.message);
+    {
+      /* Felder aus einer neueren Fassung überleben eine Änderung */
+      const roh = await A.projekt(neu.id);
+      const daten = JSON.parse(JSON.stringify(roh.daten));
+      daten.zukunftsfeld = 'bleibt';
+      daten.tueren = (daten.tueren || []).concat([Object.assign(C.Model.neueTuer({ nummer: 'Z-1' }), { zukunftTuer: 7 })]);
+      await A.speichern(neu.id, daten, roh.version);
+      await A.aendern(neu.id, (x) => { x.bemerkung = 'mit Zukunft'; x.tueren.find(t => t.nummer === 'Z-1').notiz = 'geändert'; });
+      const nach = (await A.projekt(neu.id)).daten;
+      const z1 = nach.tueren.find(t => t.nummer === 'Z-1');
+      p(nach.zukunftsfeld === 'bleibt' && nach.bemerkung === 'mit Zukunft' && z1 && z1.zukunftTuer === 7 && z1.notiz === 'geändert',
+        'unbekannte Felder (Aufmaß und geänderte Tür) bleiben bei einer Änderung erhalten', JSON.stringify({ f: nach.zukunftsfeld, t: z1 && z1.zukunftTuer }));
+      /* Parallele Änderungen über eine Verbindung laufen nacheinander */
+      const nummern = await Promise.all([1, 2, 3, 4, 5].map(() => A.aendern(neu.id, (x) => {
+        const t = C.Model.neueTuer({ nummer: C.Model.naechsteLaufendeNummer(x) }); x.tueren.push(t); return t.nummer;
+      }).then(e => e.ergebnis)));
+      p(new Set(nummern).size === 5, 'fünf gleichzeitige Türen bekommen fünf verschiedene Nummern', nummern.join(','));
+      /* Ein gelöschtes Aufmaß wird nicht still zurückgeholt */
+      const wegP = await A.anlegen({ kunde: 'Gleich weg' });
+      await A.anfrage('/projekte/' + encodeURIComponent(wegP.id), { methode: 'DELETE' });
+      let weg2 = null; try { await A.aendern(wegP.id, (x) => { x.ort = 'X'; }); } catch (e) { weg2 = e; }
+      p(weg2 && weg2.code === 'geloescht' && (await A.projekt(wegP.id)).geloescht === true, 'ein gelöschtes Aufmaß wird nicht geändert und bleibt gelöscht', weg2 && weg2.message);
+    }
 
     console.log('\n== MCP-Server für Claude Code ==');
     const mcp = mcpStarten({ AUFMASS_URL: BASIS, AUFMASS_SCHLUESSEL: schreib, AUFMASS_AUSGABE: path.join(ARBEIT, 'aus') }); mcps.push(mcp);
@@ -238,6 +263,8 @@ const werte = l => (l || []).map(x => (x && typeof x === 'object') ? (x.id !== u
     p(tf.fehler && /Unbekanntes Türfeld „farbe“/.test(tf.text), 'unbekanntes Feld: isError mit Liste der erlaubten', tf.text.slice(0, 80));
     p((await mcp.werkzeug('tuer_anlegen', { projektId: pid, felder: { status: 'Quatsch' } })).fehler, 'unbekannter Status: Fehler');
     p((await mcp.werkzeug('tuer_anlegen', { projektId: pid, felder: 'text' })).fehler, 'felder kein Objekt: Fehler');
+    p((await mcp.werkzeug('tuer_aendern', { projektId: pid, nummer: nr1, felder: { anzahl: 0 } })).fehler, 'tuer_aendern: Anzahl 0 wird abgewiesen');
+    p((await mcp.werkzeug('tuer_aendern', { projektId: pid, nummer: nr1, felder: { komponenten: ['x'] } })).fehler, 'tuer_aendern: komponenten (im Werkzeug nicht bearbeitbar) wird abgewiesen statt still verloren');
     const ta = await mcp.werkzeug('tuer_aendern', { projektId: pid, nummer: nr1, felder: { notiz: 'Hinweis vom Test', brauchtZylinder: true, anzahl: 2, status: 'aufgemessen' } });
     p(!ta.fehler && /Geändert: Tür/.test(ta.text), 'tuer_aendern über die Nummer', ta.text);
     const tlJson = JSON.parse((await mcp.werkzeug('tuer_lesen', { projektId: pid, nummer: nr1 })).text);
@@ -319,6 +346,10 @@ const werte = l => (l || []).map(x => (x && typeof x === 'object') ? (x.id !== u
     p(c1.status === 0 && /MCP-Kunde/.test(c1.stdout), 'aufmass-cli projekte', c1.stderr);
     const c2 = cli(['tuer', pid, nr1]);
     p(c2.status === 0 && JSON.parse(c2.stdout).notiz === 'Hinweis vom Test', 'aufmass-cli tuer <id> <nummer>', c2.stdout.slice(0, 100));
+    const c2b = cli(['tuer', pid, JSON.parse(c2.stdout).id]);
+    p(c2b.status === 0 && JSON.parse(c2b.stdout).notiz === 'Hinweis vom Test', 'aufmass-cli tuer <id> <tuerId> (Kennung tur-…)', (c2b.stdout + c2b.stderr).slice(0, 160));
+    const c2c = cli(['werkzeug', 'berechtigung_setzen', JSON.stringify({ projektId: pid, nummer: nr1, spalte: 'HS', wert: 'yes' })]);
+    p(c2c.status === 1 && /wert/.test(c2c.stderr), 'die Kommandozeile prüft die Argumente wie der MCP-Server (wert „yes“)', c2c.stderr.slice(0, 160));
     const c3 = cli(['bericht', pid, 'schliessplan', path.join(ARBEIT, 'cli.pdf')]);
     p(c3.status === 0 && fs.existsSync(path.join(ARBEIT, 'cli.pdf')), 'aufmass-cli bericht', c3.stderr);
     const c4 = cli(['werkzeug', 'katalog_lesen', '{"bereich":"systeme"}']);

@@ -29,9 +29,14 @@ const DATEIEN = [
 ];
 
 function bauen() {
+  /* Das Anbindungs-Paket (build-anbindung.js) liegt auch hier zum Herunterladen
+     und wird beim Neubau aufgehoben - sonst fehlt es nach build:online allein. */
+  const anbindung = path.join(ZIEL, 'aufmass-anbindung.zip');
+  const anbindungInhalt = fs.existsSync(anbindung) ? fs.readFileSync(anbindung) : null;
   fs.rmSync(ZIEL, { recursive: true, force: true });
   fs.mkdirSync(path.join(ZIEL, 'js'), { recursive: true });
   fs.mkdirSync(path.join(ZIEL, 'css'), { recursive: true });
+  if (anbindungInhalt) fs.writeFileSync(anbindung, anbindungInhalt);
 
   const fehlend = [];
   DATEIEN.forEach(rel => {

@@ -328,7 +328,7 @@ class Aufmass_Anmeldung {
     /* Hilfsmittel                                                       */
     /* ---------------------------------------------------------------- */
     private static function cookie_lesen() {
-        return isset($_COOKIE[self::COOKIE]) ? (string) $_COOKIE[self::COOKIE] : '';
+        return isset($_COOKIE[self::COOKIE]) && is_string($_COOKIE[self::COOKIE]) ? $_COOKIE[self::COOKIE] : '';
     }
 
     private static function cookie_setzen($wert, $bis) {

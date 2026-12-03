@@ -197,22 +197,34 @@ class Aufmass_Projekte {
     }
 
     /** Löschen heißt Papierkorb: Die Mappe bleibt, wird aber überall ausgeblendet. */
-    public static function loeschen($id, $benutzer) {
+    public static function loeschen($id, $benutzer, $basis_version = null) {
         global $wpdb;
         $tab = Aufmass_Datenbank::tabelle('projekte');
-        $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT id FROM $tab WHERE id = %s", $id), ARRAY_A);
+        $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT id, version, geloescht FROM $tab WHERE id = %s", $id), ARRAY_A);
         if (!$vorhanden) {
             return new WP_Error('unbekannt', 'Dieses Aufmaß gibt es hier nicht.', array('status' => 404));
         }
         $darf = self::darf_aendern($id, $benutzer);
         if (is_wp_error($darf)) { return $darf; }
+        if ((int) $vorhanden['geloescht'] === 1) { return array('ok' => true); }
 
+        /* Hat inzwischen jemand anderes gespeichert, wird nicht über seine
+           Änderung hinweg gelöscht: Das Gerät bekommt den neuen Stand. */
+        if ($basis_version !== null && (int) $vorhanden['version'] !== (int) $basis_version) {
+            return new WP_Error('veraltet', 'Das Aufmaß wurde inzwischen von anderer Stelle geändert und deshalb nicht gelöscht.',
+                array('status' => 409, 'server' => self::laden($id)));
+        }
         $jetzt = Aufmass_Datenbank::jetzt();
         /* Die Version zählt die Datenbank selbst hoch - in einem Schritt,
            ohne Lücke zwischen Lesen und Schreiben. */
-        $wpdb->query($wpdb->prepare(
+        $bedingung = $basis_version !== null ? $wpdb->prepare(' AND version = %d', (int) $basis_version) : '';
+        $n = $wpdb->query($wpdb->prepare(
             "UPDATE $tab SET geloescht = 1, geloescht_am = %s, geaendert_am = %s, geaendert_von = %s, version = version + 1 WHERE id = %s",
-            $jetzt, $jetzt, $benutzer['id'], $id));
+            $jetzt, $jetzt, $benutzer['id'], $id) . $bedingung);
+        if ($basis_version !== null && $n === 0) {
+            return new WP_Error('veraltet', 'Das Aufmaß wurde inzwischen von anderer Stelle geändert und deshalb nicht gelöscht.',
+                array('status' => 409, 'server' => self::laden($id)));
+        }
         return array('ok' => true);
     }
 

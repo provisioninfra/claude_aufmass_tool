@@ -81,6 +81,13 @@ class Aufmass_Fotos {
         $tab = Aufmass_Datenbank::tabelle('fotos');
         $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
         if ($vorhanden) {
+            /* Dieselbe Kennung in einem anderen Aufmaß: nicht still als
+               „schon da“ melden - sonst bliebe das Foto beim fremden Aufmaß
+               registriert und verschwände mit dessen Aufräumen. */
+            if ((string) $vorhanden['projekt_id'] !== (string) $projekt_id) {
+                return new WP_Error('fremdes_foto',
+                    'Ein Foto mit dieser Kennung gehört zu einem anderen Aufmaß.', array('status' => 409));
+            }
             /* Ein Foto ändert sich nicht. Zweiter Versuch = schon da. */
             return self::beschreiben($vorhanden);
         }
@@ -153,7 +160,7 @@ class Aufmass_Fotos {
         $gebraucht = array();
         foreach ((isset($daten['tueren']) && is_array($daten['tueren']) ? $daten['tueren'] : array()) as $tuer) {
             foreach ((isset($tuer['fotos']) && is_array($tuer['fotos']) ? $tuer['fotos'] : array()) as $foto) {
-                if (!empty($foto['id'])) { $gebraucht[$foto['id']] = true; }
+                if (is_array($foto) && !empty($foto['id']) && is_scalar($foto['id'])) { $gebraucht[(string) $foto['id']] = true; }
             }
         }
         $weg = 0;

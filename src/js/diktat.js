@@ -349,8 +349,12 @@
     var A = global.AppKern, el = A.el;
     var tuer = optionen.tuer, projekt = optionen.projekt, einstellungen = optionen.einstellungen;
     var inhalt = el('div', { class: 'diktat' });
+    /* geschlossen: Das Fenster ist zu. Ein Mikrofon, das erst danach
+       freigegeben wird, oder eine Aufnahme, die erst danach fertig ist,
+       darf weder weiterlaufen noch an den Server gehen. */
+    var geschlossen = false;
     var dlg = A.dialogOeffnen({ titel: 'Tür einsprechen', inhalt: inhalt, knoepfe: [{ text: 'Abbrechen' }],
-      beimSchliessen: function () { aufraeumen(); } });
+      beimSchliessen: function () { geschlossen = true; aufraeumen(); } });
     var fuss = dlg.kasten.querySelector('.fuss');
     var laufend = null, uhr = null, sekunden = 0, letzteAufnahme = null, ergebnis = null;
     var abbruch = null, warteUhr = null;   /* laufende Anfrage an den Server */
@@ -396,6 +400,7 @@
       inhalt.appendChild(el('p', { class: 'zart', text: 'Mikrofon wird geöffnet …' }));
       fussSetzen([]);
       aufnahmeStarten().then(function (rec) {
+        if (geschlossen) { try { rec.abbrechen(); } catch (e) {} return; }
         laufend = rec; sekunden = 0;
         A.leeren(inhalt);
         var anzeige = el('div', { class: 'diktat-laeuft' }, [
@@ -416,6 +421,7 @@
           { class: 'haupt', text: '■ Aufnahme beenden', onclick: beenden }
         ]);
       }).catch(function (f) {
+        if (geschlossen) return;
         fehler((f && (f.name === 'NotAllowedError' || f.name === 'SecurityError'))
           ? 'Das Mikrofon ist für diese Seite nicht freigegeben. Bitte in den Browser-Einstellungen den Zugriff erlauben.'
           : (f && f.name === 'NotFoundError') ? 'Es wurde kein Mikrofon gefunden.'
@@ -429,6 +435,7 @@
       if (uhr) { clearInterval(uhr); uhr = null; }
       if (sekunden < 1) { bereit(); A.toast('Die Aufnahme war zu kurz.', 'warn'); return; }
       rec.stopp().then(function (blob) {
+        if (geschlossen) return;
         if (!blob || !blob.size) {
           letzteAufnahme = null;
           fehler('Die Aufnahme ist leer geblieben. Bitte prüfen, ob das Mikrofon funktioniert und für diese Seite erlaubt ist.', false);

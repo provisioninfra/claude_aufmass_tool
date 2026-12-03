@@ -1,4 +1,4 @@
-# Installation des Aufmaß-Werkzeugs (Fassung 1.5.3)
+# Installation des Aufmaß-Werkzeugs (Fassung 1.7.2)
 
 Diese Anleitung führt von den vier ausgelieferten Dateien zu einer
 laufenden Installation. Die ausführlichen Hintergründe stehen in
@@ -85,7 +85,7 @@ Ordner, Prüfung.
 2. `aufmass-abgleich-plugin.zip` auswählen, **Jetzt installieren**, dann
    **Aktivieren**. Beim Aktivieren legt das Plugin seine Tabellen an und
    übernimmt die Umschreibregel für Kurzlinks.
-3. Prüfen: Unter *Plugins* steht bei „Aufmaß-Abgleich“ die Fassung 1.5.3.
+3. Prüfen: Unter *Plugins* steht bei „Aufmaß-Abgleich“ die Fassung 1.7.2.
 
 ### B3. Einstellungen in WordPress
 
@@ -164,7 +164,7 @@ Drei Adressen im Browser, in dieser Reihenfolge:
    kurze Antwort mit `"eingerichtet":true`. Bei `false` fehlt die
    Client-ID (B3), bei einer Fehlerseite ist das Plugin nicht aktiv (B2).
 3. `https://www.provision-infra.de/aufmasstool/` zeigt die Anmeldeseite
-   mit dem Google-Knopf; ganz unten steht die Fassung 1.5.3.
+   mit dem Google-Knopf; ganz unten steht die Fassung 1.7.2.
 
 Danach bei Raidboxes einmal **Cache leeren**. Der Bereich `/wp-json/`
 darf nie zwischengespeichert werden. Sperrt ein Sicherheits-Plugin
@@ -192,7 +192,7 @@ diese Adresse geben.
    es wie eine App.
 4. Unter *Einstellungen* den Firmenkopf eintragen. Unter *Einstellungen →
    Über dieses Werkzeug* stehen die Fassung des Werkzeugs und die des
-   Plugins (beide 1.5.3).
+   Plugins (beide 1.7.2).
 
 ### B7. Kundenfreigabe durchprobieren
 

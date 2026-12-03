@@ -257,7 +257,7 @@ class Aufmass_JWT {
     }
 
     private static function schluessel_suchen($vorrat, $kid) {
-        if (!is_array($vorrat) || empty($vorrat['keys'])) { return null; }
+        if (!is_array($vorrat) || empty($vorrat['keys']) || !is_scalar($kid)) { return null; }
         foreach ($vorrat['keys'] as $k) {
             if (isset($k['kid']) && hash_equals((string) $k['kid'], (string) $kid)
                 && isset($k['n'], $k['e'])) {

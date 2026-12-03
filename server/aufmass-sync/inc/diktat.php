@@ -156,6 +156,7 @@ class Aufmass_Diktat {
             $roh = $decodiert;
         }
         if (!is_array($roh) || !count($roh)) { return self::fehler('schema', 'Es fehlt das Feldschema des Werkzeugs.', 400); }
+        if (strlen((string) wp_json_encode($roh)) > 65536) { return self::fehler('schema', 'Das Feldschema ist zu umfangreich.', 400); }
         if (count($roh) > self::FELDER_MAX) { return self::fehler('schema', 'Das Feldschema hat zu viele Felder.', 400); }
         $aus = array(); $namen = array();
         foreach ($roh as $f) {
@@ -285,6 +286,14 @@ class Aufmass_Diktat {
             return self::fehler('nichts_verstanden', 'Außer dem Befehl „neue Tür“ war nichts zu verstehen.', 422);
         }
         if (count($segmente) > self::SEGMENTE_MAX) { $segmente = array_slice($segmente, 0, self::SEGMENTE_MAX); }
+        /* Jede weitere Tür ist eine weitere Anfrage an den Sprachdienst -
+           sie zählt gegen das Tageskontingent. */
+        for ($i = 1; $i < count($segmente); $i++) {
+            if (!Aufmass_Drossel::zaehlen_fuer('diktat-tag-' . $wer, self::JE_TAG, 86400)) {
+                $segmente = array_slice($segmente, 0, $i);
+                break;
+            }
+        }
         $tueren = array();
         foreach ($segmente as $teil) {
             $zu = self::zuordnen($teil, $felder);

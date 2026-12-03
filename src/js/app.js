@@ -10,7 +10,7 @@
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.7.1';
+  var FASSUNG = '1.7.2';
 
   /* =========================================================================
    * DOM-Hilfsmittel
@@ -153,7 +153,7 @@
       el('div', { class: 'kopf' }, [
         el('h2', { text: optionen.titel || '' }),
         el('button', { class: 'nur-symbol', 'aria-label': 'Schließen', text: '✕',
-          onclick: function () { schliessen(); } })
+          onclick: function () { vielleichtSchliessen(false); } })
       ]),
       koerper, fuss
     ]);
@@ -180,7 +180,12 @@
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     });
 
+    /* Nur einmal schließen: Ein zweites Enter oder ein Klick im selben
+     * Augenblick rief den Abschluss (beimSchliessen) sonst doppelt. */
+    var zu = false;
     function schliessen(ergebnis) {
+      if (zu) return;
+      zu = true;
       if (hinter.parentNode) hinter.parentNode.removeChild(hinter);
       var i = offeneDialoge.indexOf(schliessen);
       if (i >= 0) offeneDialoge.splice(i, 1);
@@ -191,13 +196,28 @@
       }
       if (optionen.beimSchliessen) optionen.beimSchliessen(ergebnis);
     }
+    /* Ein Formular mit ungesicherten Eingaben (optionen.ungesichert) geht
+     * nicht durch einen Fehlgriff verloren: ✕ und Escape fragen nach, ein
+     * Tipp neben das Fenster schließt es dann nicht. Die eigenen Knöpfe
+     * (Abbrechen, Speichern) wirken wie bisher. */
+    var frageOffen = false;
+    function vielleichtSchliessen(vomHintergrund) {
+      if (!optionen.ungesichert || !optionen.ungesichert()) { schliessen(); return; }
+      if (vomHintergrund || frageOffen) return;
+      frageOffen = true;
+      bestaetigen('Änderungen verwerfen?', 'Die Eingaben in diesem Fenster sind noch nicht gespeichert.', 'Verwerfen')
+        .then(function (ja) {
+          frageOffen = false;
+          if (ja && hinter.parentNode) schliessen();
+        });
+    }
     function beiTaste(e) {
       if (e.key === 'Escape' && offeneDialoge[offeneDialoge.length - 1] === schliessen) {
-        e.preventDefault(); schliessen();
+        e.preventDefault(); vielleichtSchliessen(false);
       }
     }
     document.addEventListener('keydown', beiTaste);
-    hinter.addEventListener('click', function (e) { if (e.target === hinter) schliessen(); });
+    hinter.addEventListener('click', function (e) { if (e.target === hinter) vielleichtSchliessen(true); });
 
     (optionen.knoepfe || []).forEach(function (kn) {
       if (kn.fuellen) { fuss.appendChild(el('div', { class: 'fuellen' })); return; }
@@ -242,7 +262,9 @@
     return new Promise(function (resolve) {
       var eingabe = el('input', { type: 'text', value: vorgabe || '', placeholder: platzhalter || '' });
       eingabe.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); fertig(); }
+        /* Enter, das eine Eingabehilfe (Umlaute, Diktat) abschließt, oder
+           eine gehaltene Taste schickt das Feld nicht ab */
+        if (e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); fertig(); }
       });
       var dlg = dialogOeffnen({
         titel: titel, klein: true,
@@ -288,6 +310,7 @@
   function alsGeaendertMarkieren() {
     if (!Zustand.projekt) return;
     Zustand.ungesichert = true;
+    aenderungen++;
     statusAnzeigen('ungesichert');
     clearTimeout(speicherTimer);
     speicherTimer = setTimeout(speichern, 700);
@@ -299,6 +322,9 @@
      (Schließen, Seitenwechsel), bekommt erst die letzte Speicherung. */
   var laufendeSpeicherung = null;
   var nochmalSpeichern = false;
+  /* Zählt jede Änderung: Kam während des Speicherns eine dazu, ist danach
+     nicht alles gesichert - auch wenn ihr Zeitgeber noch nicht lief. */
+  var aenderungen = 0;
 
   function speichern() {
     if (!Zustand.projekt) return Promise.resolve();
@@ -308,9 +334,11 @@
     }
     Zustand.speichertGerade = true;
     statusAnzeigen('speichert');
+    var stand = aenderungen;
     laufendeSpeicherung = Store.projektSpeichern(Zustand.projekt).then(function () {
       Zustand.speichertGerade = false;
       if (nochmalSpeichern) { nochmalSpeichern = false; return speichern(); }
+      if (aenderungen !== stand) { return true; }   /* die neue Eingabe sichert ihr Zeitgeber */
       Zustand.ungesichert = false;
       statusAnzeigen('gesichert');
       /* Die Meldung an den Abgleich geschieht in Store.projektSpeichern -

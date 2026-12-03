@@ -31,6 +31,8 @@ function hilfe() {
 async function werkzeug(name, args) {
   const w = S.WERKZEUGE.find(x => x.name === name);
   if (!w) throw new Error('Unbekanntes Werkzeug: ' + name + '. Bekannt: ' + S.WERKZEUGE.map(x => x.name).join(', '));
+  const maengel = S.schemaPruefen(w.schema, args || {});
+  if (maengel.length) throw new Error(maengel.join(' '));
   return w.ausfuehren(args || {});
 }
 
@@ -52,7 +54,7 @@ async function werkzeug(name, args) {
     case 'projekte': aus = await werkzeug('projekte_auflisten'); break;
     case 'projekt': if (!a) throw new Error('projekt <projektId> [voll]'); aus = await werkzeug('projekt_lesen', { projektId: a, umfang: b === 'voll' ? 'voll' : 'kurz' }); break;
     case 'tueren': if (!a) throw new Error('tueren <projektId> [suche]'); aus = await werkzeug('tueren_auflisten', { projektId: a, suche: b || '' }); break;
-    case 'tuer': if (!a || !b) throw new Error('tuer <projektId> <tuerId|nummer>'); aus = await werkzeug('tuer_lesen', /^(tuer|t)-/.test(b) ? { projektId: a, tuerId: b } : { projektId: a, nummer: b }); break;
+    case 'tuer': if (!a || !b) throw new Error('tuer <projektId> <tuerId|nummer>'); aus = await werkzeug('tuer_lesen', /^tur-/.test(b) ? { projektId: a, tuerId: b } : { projektId: a, nummer: b }); break;
     case 'schliessplan': if (!a) throw new Error('schliessplan <projektId>'); aus = await werkzeug('schliessplan_lesen', { projektId: a }); break;
     case 'bericht': if (!a || !b) throw new Error('bericht <projektId> <art> [ziel]'); aus = await werkzeug('bericht_erzeugen', { projektId: a, art: b, pfad: c || '', modus: opt.modus || 'detail', mitFotos: opt.fotos === 'ja' }); break;
     case 'werkzeuge': aus = S.WERKZEUGE.map(w => w.name + '\n    ' + w.beschreibung).join('\n'); break;
