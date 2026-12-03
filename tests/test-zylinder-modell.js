@@ -33,6 +33,18 @@ pruefe(t.zylinderPositionen.length === 0 && t.anzahl === 5, 'gleiche Längen wer
 pruefe(M.zylinderPositionenSetzen(t, [{ stk: 0, aussen: '31' }]) === false, 'ohne Stückzahl wird nichts gesetzt');
 pruefe(M.produktcode(null, M.neueTuer({ zylinderBauform: 'Doppelzylinder', masseAussen: '31', masseInnen: '36' }), { aussen: '40', innen: '45' }) === 'DZ 40/45', 'Type je Position');
 
+console.log('\n== Längen mit Punkt oder Komma ==');
+{
+  const q = M.neuesProjekt('Komma');
+  q.tueren.push(M.neueTuer({ nummer: '1', zylinderBauform: 'Doppelzylinder', masseAussen: '27,5', masseInnen: '30' }));
+  q.tueren.push(M.neueTuer({ nummer: '2', zylinderBauform: 'Doppelzylinder', masseAussen: '27.5', masseInnen: '30' }));
+  const posK = M.materialliste(q).systeme[0].positionen.filter(x => x.gruppe === 'Zylinder');
+  pruefe(posK.length === 1 && posK[0].menge === 2 && posK[0].felder.gesamtlaenge === '57,5', '27.5 und 27,5 sind eine Position, Gesamtlänge 57,5', J(posK.map(x => [x.menge, x.mass, x.felder.gesamtlaenge])));
+  const bz = E.bestellung(q).zylinder;
+  pruefe(bz.length === 1 && bz[0].stk === 2 && bz[0].aussen === '27,5', 'ebenso in der Bestellübersicht', J(bz.map(g => [g.stk, g.aussen])));
+  pruefe(M.massText(57.5) === '57,5' && M.massWert(31) === '31' && M.massWert('27.5') === '27,5', 'Zahlen werden mit Komma geschrieben');
+}
+
 console.log('\n== Kurztexte und Lücken ==');
 const hz = M.neueTuer({ zylinderBauform: 'Halbzylinder', masseAussen: '30', zylinderAusfuehrung: ['SKG', 'BSZ (beidseitig schließbar)', 'gleichschließend'], zylinderSkgStufe: 'SKG **' });
 pruefe(M.bauformKurz(hz) === 'HZ' && M.laengenText(hz) === '30/–', 'Halbzylinder: HZ, innen ohne Länge', M.laengenText(hz));

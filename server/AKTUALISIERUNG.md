@@ -2,10 +2,46 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.7.0** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.7.1** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.7.0 bringt** (gegenüber 1.6.1) – der Europlan verdichtet wirklich
+**Was 1.7.1 bringt** (gegenüber 1.7.0) – Plausibilitätsprüfung
+
+Das Werkzeug wurde mit 3000 zufällig erzeugten Aufmaßen gegen zehn Regeln
+geprüft (der Europlan öffnet dieselben Türen wie der Kreuzschließplan,
+Schlüssel- und Zylindersummen stimmen überall, Kundenrückmeldung und
+Abgleich verlieren nichts …) und zusätzlich im Code durchgesehen. Behoben:
+
+- **Gemeinsame Tür, verschiedene weitere Türen:** Öffnete von zwei
+  Personen mit derselben Wohnung nur eine die Tiefgarage, bekam sie im
+  Europlan auch die andere. Solche Personen bleiben jetzt Spalten.
+- **Person in zwei Gruppen ohne eigene Spalte:** Ihre Schlüssel zählten in
+  beiden Gruppen; die Bestellung hatte zu viele Schlüssel. Sie bekommt im
+  Europlan eine eigene Spalte und zählt einmal.
+- **Eigene Tür ohne Zylinder** (z. B. Wandleser): Der Schlüssel fiel im
+  EVVA-Formular weg. Er bleibt jetzt Spalte.
+- **ESL an einer gemeinsamen Tür** legte beim zweiten Mal eine zweite
+  Einzelschließung an. Jetzt eine, die Gruppe sperrt die Tür mit (M).
+- **Zwei Schlüssel mit derselben Schl.Nr.** (für den Hersteller einer)
+  gibt es nicht mehr, weder im Europlan noch in der Schlüsselliste.
+- **X über eine Gruppe** in einer Personen-Spalte: Antippen hinterließ ein
+  verstecktes O. Jetzt sagt das Werkzeug, in welcher Gruppe zu ändern ist.
+- **Leer an einer leeren Gruppenzelle** nahm die Person still aus der
+  Gruppe. Das passiert nicht mehr; das schon Gewählte nochmal zu tippen
+  ändert nichts.
+- **„+ weitere Länge“ bei einer einzelnen Tür** verdoppelte die Tür in
+  Material- und Bestellliste. Jetzt gibt es dafür einen Hinweis.
+- **Längen 27.5 und 27,5** waren zwei Positionen; Gesamtlänge stand mit
+  Punkt. Jetzt einheitlich mit Komma.
+- **Abgleich:** ein auf den Vorschlag zurückgesetzter Gruppenname kam vom
+  anderen Gerät zurück. Jetzt wird je Spalte gegen den Ausgangsstand
+  verglichen.
+- Türen, die mehrere Zentralgruppen gemeinsam öffnen (Haustür), stehen mit
+  Z in jeder dieser Gruppen statt in einer weiteren Spalte.
+- Neue Prüfreihe „Plausibilität“ mit 1000 Zufallsprojekten bei jedem
+  Testlauf.
+
+**Was 1.7.0 brachte** (gegenüber 1.6.1) – der Europlan verdichtet wirklich
 
 - **Personen werden Eigenschlüssel.** Im Kreuzschließplan hat jede Person
   eine Spalte mit ihrer Tür und den gemeinsamen Türen (Haustür, Müllraum
@@ -500,7 +536,7 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.7.0**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.7.1**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
 der Aufrufe“** erscheinen, weiter unten der Abschnitt **„Tür einsprechen
@@ -571,7 +607,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.7.0**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.7.1**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -634,10 +670,10 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.7.0. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.7.1. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.7.0). Unter *Schließplan* steht oben rechts der Umschalter
+   1.7.1). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.

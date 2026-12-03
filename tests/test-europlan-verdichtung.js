@@ -149,6 +149,63 @@ pruefe(gleich && zeile(plan, W3.t.haus).zellen[gleich.id] === 'Z' && zeile(plan,
 pruefe(E.bestellung(W3.p).schluessel.some(s => s.schlNr === gleich.schlNr && s.menge === 3), 'in der Bestellung als ein Schlüssel mit Menge 3');
 pruefe(E.kreuzplan(W3.p).spalten.filter(s => s.mitarbeiter && /Reinigung/.test(s.mitarbeiter.name)).length === 3, 'die Schlüsselliste führt sie weiter einzeln (mit Namen)');
 
+console.log('\n== Befunde der Plausibilitätsprüfung bleiben behoben ==');
+{
+  /* Gemeinsame Wohnung, aber nur einer hat die Tiefgarage: keiner bekommt sie im Europlan dazu */
+  const q = M.neuesProjekt('Befunde');
+  const T = (nr, bez, extra) => { const x = M.neueTuer(Object.assign({ nummer: nr, bezeichnung: bez, zylinderBauform: 'Doppelzylinder', masseAussen: '31', masseInnen: '36' }, extra || {})); q.tueren.push(x); return x; };
+  const P = (name, n) => { const m = M.neuerMitarbeiter({ name, medien: [{ typ: 'Schlüssel', anzahl: n || 1 }] }); q.mitarbeiter.push(m); return { m, s: M.spalteFuer(q, 'mitarbeiter', m.id) }; };
+  const setze = (x, s, w) => M.berechtigungSetzenVerbund(q, x.id, s.id, w || 'ja');
+  const w = T('1', 'Wohnung'), haus = T('2', 'Haus'), tg = T('3', 'Tiefgarage'), wf = T('4', 'Wohnung F'), wd = T('5', 'Wohnung D'), we = T('6', 'Wohnung E');
+  const A1 = P('A'), B1 = P('B'), F1 = P('F'), D1 = P('D'), E1 = P('E');
+  [w, haus].forEach(x => setze(x, A1.s)); [w, haus, tg].forEach(x => setze(x, B1.s)); [wf, haus].forEach(x => setze(x, F1.s)); [wd, tg].forEach(x => setze(x, D1.s)); [we, tg].forEach(x => setze(x, E1.s));
+  let pl = E.europlan(q);
+  const zw = pl.zeilen.find(z => z.tuer.id === w.id);
+  const tgSpalten = pl.spalten.filter(s => s.auto && pl.zeilen.find(z => z.tuer.id === tg.id).zellen[s.id] === 'Z');
+  pruefe(!tgSpalten.some(s => zw.zellen[s.id] === 'I'), 'gemeinsame Wohnung, nur B hat die Tiefgarage: an der Wohnung kein I in der Tiefgaragen-Spalte', J(pl.spalten.map(s => s.schlNr)));
+
+  /* Eigene Tür ohne Zylinder (Wandleser): der Schlüssel bleibt Spalte, nichts fällt aus dem Formular */
+  const b1 = T('7', 'Büro Wandleser', { brauchtZylinder: false });
+  const I1 = P('Ida', 2); [b1, haus].forEach(x => setze(x, I1.s));
+  pl = E.europlan(q);
+  pruefe(pl.spalten.some(s => s.id === I1.s.id) && pl.hinweise.some(h => /keinen Zylinder/.test(h)), 'eigene Tür ohne Zylinder: Ida bleibt Spalte, mit Hinweis', J(pl.hinweise));
+
+  /* ESL an einer gemeinsamen Tür: eine Einzelschließung, auch beim zweiten Mal */
+  const vorSchl = E.bestellung(q).summeSchluessel;
+  pruefe(E.eslSetzen(q, haus.id, 1, { typ: 'Schlüssel' }).ok && E.eslSetzen(q, haus.id, 1, { typ: 'Schlüssel' }).ok, 'ESL 1 an der Haustür zweimal gesetzt');
+  pl = E.europlan(q);
+  const ezs = q.schliessungen.filter(s => s.typ === 'ez');
+  pruefe(ezs.length === 1 && pl.zeilen.find(z => z.tuer.id === haus.id).esl === 1 && E.bestellung(q).summeSchluessel === vorSchl + 1,
+    'genau eine Einzelschließung, ESL 1 an der Haustür, ein Schlüssel mehr', J([ezs.length, pl.zeilen.find(z => z.tuer.id === haus.id).esl, vorSchl, E.bestellung(q).summeSchluessel]));
+  const hausSpalten = pl.spalten.filter(s => s.auto && ['Z', 'M'].indexOf(pl.zeilen.find(z => z.tuer.id === haus.id).zellen[s.id]) !== -1);
+  pruefe(hausSpalten.length && hausSpalten.every(s => pl.zeilen.find(z => z.tuer.id === haus.id).zellen[s.id] === 'M'), 'die Gruppe sperrt die Haustür jetzt mit (M)');
+
+  /* Leer an einer leeren Gruppenzelle nimmt niemanden aus der Gruppe */
+  const lab = M.neueGruppe({ name: 'Labor' }); q.gruppen.push(lab); const labS = M.spalteFuer(q, 'gruppe', lab.id);
+  const r101 = T('8', 'Raum 101'), r5 = T('9', 'Tür 5');
+  setze(r5, labS);
+  const anna = P('Anna'); anna.m.gruppen = [lab.id];
+  setze(r101, anna.s); setze(haus, anna.s, 'zeit');
+  pl = E.europlan(q);
+  pruefe(pl.zeilen.find(z => z.tuer.id === r101.id).zellen[labS.id] === '' && E.zelleSetzen(q, r101.id, labS.id, '').ok && anna.m.gruppen.indexOf(lab.id) !== -1,
+    'leer an einer leeren Gruppenzelle: Anna bleibt in der Gruppe', J(anna.m.gruppen));
+
+  /* Zwei Schlüssel mit derselben eigenen Tür: verschiedene Schl.Nr. */
+  const bernd = P('Bernd'); setze(r101, bernd.s); setze(haus, bernd.s);
+  pl = E.europlan(q);
+  const nummern = pl.spalten.map(s => String(s.schlNr).toUpperCase()).filter(Boolean);
+  pruefe(nummern.length === new Set(nummern).size, 'jede Spalte des Europlans hat eine eigene Schl.Nr.', nummern.join(','));
+  const kn = E.kreuzplan(q).spalten.map(s => String(s.schlNr).toUpperCase()).filter(Boolean);
+  pruefe(kn.length === new Set(kn).size, 'ebenso in der Schlüsselliste', kn.join(','));
+
+  /* Abgleich: ein auf den Vorschlag zurückgesetzter Name kommt nicht wieder */
+  const ausgang = { europlanNamen: { 'auto-abc': { name: 'Mieter', nummer: 'M' } } };
+  const geraet = { europlanNamen: {} }, server = { europlanNamen: { 'auto-abc': { name: 'Mieter', nummer: 'M' } } };
+  pruefe(!Z.projekte(ausgang, geraet, server).ergebnis.europlanNamen['auto-abc'], 'Abgleich: ein gelöschter Name bleibt gelöscht');
+  const server2 = { europlanNamen: { 'auto-abc': { name: 'Mietparteien', nummer: 'M' } } };
+  pruefe(Z.projekte(ausgang, geraet, server2).ergebnis.europlanNamen['auto-abc'].name === 'Mietparteien', 'hat das andere Gerät ihn geändert, gilt dessen Name');
+}
+
 console.log('\n== Zwei Geräte: Namen und abgelehnte Vorschläge gehen nicht verloren ==');
 const basis = M.migriere(JSON.parse(J(W1.p)));
 const a = JSON.parse(J(basis)), b = JSON.parse(J(basis));

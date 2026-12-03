@@ -292,10 +292,17 @@
       /* Europlan: Namen der Zentralgruppen und abgelehnte Vorschläge -
          beide Seiten zusammen, bei gleichem Eintrag gilt dieses Gerät */
       if (k === 'europlanNamen') {
-        var namen = {};
-        [s[k], m[k]].forEach(function (q) {
-          if (!q || typeof q !== 'object' || Array.isArray(q)) { return; }
-          Object.keys(q).forEach(function (kk) { if (schluesselErlaubt(kk) && q[kk] && typeof q[kk] === 'object') { namen[kk] = { name: String(q[kk].name || ''), nummer: String(q[kk].nummer || '') }; } });
+        /* je Spalte drei Wege: Was ein Gerät geändert oder gelöscht hat, gilt;
+           haben beide geändert, gilt dieses Gerät - außer es hat nur gelöscht */
+        var obj = function (q) { return (q && typeof q === 'object' && !Array.isArray(q)) ? q : {}; };
+        var bb = obj(b[k]), mm = obj(m[k]), ss = obj(s[k]), namen = {};
+        var text = function (v) { return v && typeof v === 'object' ? JSON.stringify({ name: String(v.name || ''), nummer: String(v.nummer || '') }) : ''; };
+        Object.keys(Object.assign({}, bb, mm, ss)).forEach(function (kk) {
+          if (!schluesselErlaubt(kk)) { return; }
+          var wb = text(bb[kk]), wm = text(mm[kk]), ws = text(ss[kk]);
+          /* hier zurückgesetzt, dort umbenannt: der neue Name geht nicht verloren */
+          var w = (wm !== wb && !(wm === '' && ws !== wb)) ? wm : ws;
+          if (w) { namen[kk] = JSON.parse(w); }
         });
         ergebnis[k] = namen;
         return;

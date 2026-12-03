@@ -68,6 +68,16 @@ function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { f
       pruefe((await page.textContent('td.zyl-zelle[data-tuer="' + pr.tueren[1].id + '"][data-zyl="innen"]')).trim() === '45', 'und sofort im Kreuzschließplan');
       pruefe(await page.$('td.zyl-zelle.fehlt[data-tuer="' + pr.tueren[1].id + '"]') === null, 'die Lücke ist weg');
 
+      console.log('\n== Eine einzelne Tür bekommt keine zweite Länge ==');
+      await page.click('td.zyl-zelle[data-tuer="' + pr.tueren[0].id + '"][data-zyl="aussen"]');
+      await page.waitForSelector(DLG + ' .zyl-dialog');
+      await page.click(DLG + ' button:has-text("+ weitere Länge")');
+      await page.waitForTimeout(150);
+      pruefe((await page.$$(DLG + ' input[data-zyl-feld="aussen"]')).length === 1, 'bei Stückzahl 1 entsteht keine zweite Längenzeile (die Tür würde sonst doppelt gezählt)');
+      await page.click(DLG + ' .fuss button:has-text("Abbrechen")');
+      await page.waitForTimeout(150);
+      pruefe(await page.evaluate(id => window.AppKern.Zustand.projekt.tueren.find(x => x.id === id).anzahl, pr.tueren[0].id) === 1, 'die Stückzahl bleibt 1');
+
       console.log('\n== Verschiedene Längen ==');
       const t2 = pr.tueren.filter(x => x.zylinderBauform === 'Doppelzylinder')[0];
       await page.click('td.zyl-zelle[data-tuer="' + t2.id + '"][data-zyl="aussen"]');
@@ -135,6 +145,30 @@ function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { f
       await page.waitForTimeout(300);
       pruefe((await page.textContent('table.matrix.europlan td.zyl-zelle[data-tuer="' + pr.tueren[0].id + '"][data-zyl="bauform"]')).trim() === 'HZ', 'Bauform im Europlan geändert: HZ');
       pruefe((await page.textContent('table.matrix.europlan td.zyl-zelle[data-tuer="' + pr.tueren[0].id + '"][data-zyl="innen"]')).trim() === '–', 'beim Halbzylinder entfällt die Länge innen');
+      /* Eine Person-Spalte, deren X über eine Gruppe kommt: Antippen ändert nichts und sagt, wo */
+      const gruppenFall = await page.evaluate(() => {
+        const p = window.AppKern.Zustand.projekt, M = window.Model;
+        const hm = p.schliessungen.find(s => s.art === 'mitarbeiter' && M.mitarbeiterVon(p, s.mitarbeiterId) && /Özdemir/.test(M.mitarbeiterVon(p, s.mitarbeiterId).name));
+        const edv = p.schliessungen.find(s => s.art === 'gruppe');
+        if (!hm || !edv) return null;
+        M.mitarbeiterVon(p, hm.mitarbeiterId).gruppen.push(edv.gruppeId);
+        const tuer = p.tueren.find(t => M.istBerechtigt(M.getBerechtigung(p, t.id, edv.id)) && M.getBerechtigung(p, t.id, hm.id) === 'nein');
+        window.App.zeichnen();
+        return tuer ? { hm: hm.id, tuer: tuer.id, raum: tuer.bezeichnung } : null;
+      });
+      if (gruppenFall) {
+        await page.waitForSelector('table.matrix.europlan');
+        const koepfe = await page.$$eval('table.matrix.europlan th.spaltenkopf', n => n.map(x => x.getAttribute('data-spalte')));
+        const sp = koepfe.indexOf(gruppenFall.hm);
+        const zellen = await page.$$('table.matrix.europlan tbody tr:has(td.raum:text-is("' + gruppenFall.raum + '")) td.zelle');
+        if (sp >= 0 && zellen[sp]) {
+          const vorher = await zellen[sp].textContent();
+          await zellen[sp].click();
+          await page.waitForTimeout(300);
+          const eigen = await page.evaluate(f => window.AppKern.Zustand.projekt.matrix[f.tuer + '|' + f.hm] || 'nein', gruppenFall);
+          pruefe(vorher === 'X' && eigen === 'nein' && /über/.test(await page.textContent('#toast-bereich')), 'X über die Gruppe: Antippen ändert nichts und nennt die Gruppe', vorher + ' / ' + eigen);
+        }
+      }
       const nrBreite = await page.$eval('table.matrix.europlan tbody td.links.nr', td => ({ pos: getComputedStyle(td).position, voll: td.scrollWidth <= td.clientWidth + 1 }));
       pruefe(nrBreite.pos === 'sticky', 'Tür.Nr. bleibt beim Rollen nach rechts stehen', JSON.stringify(nrBreite));
       const bestellung = await page.textContent('.karte.bestellung');

@@ -130,6 +130,9 @@
       if (kleinste.length !== 1) { st.grund = gleicheMenge ? 'mehrere' : 'unklar'; return; }
       var heim = kleinste[0];
       st.heim = heim;
+      /* Ohne Zylinder gibt es keine Zeile im Bestellformular - ein ESL dort
+         ginge verloren. Der Schlüssel bleibt Spalte. */
+      if (heim.brauchtZylinder === false) { st.grund = 'ohneZylinder'; return; }
       if (i.sonst.length) { st.grund = 'sonst'; return; }
       if (i.gruppen.some(function (g) { return wert(heim, g) !== 'nein'; })) { st.grund = 'konflikt'; return; }
       st.geteilt = i.ber.filter(function (b) {
@@ -152,9 +155,9 @@
       kandidaten.forEach(function (s) {
         var st = stand[s.id];
         if (!st.ok) return;
-        var fremd = oeffner[st.heim.id].filter(function (k) { var sk = stand[k.id]; return !sk.ok || sk.heim.id !== st.heim.id; });
+        var fremd = oeffner[st.heim.id].filter(function (k) { var sk = stand[k.id]; return sk.heim && sk.heim.id === st.heim.id && !sk.ok; });
         if (fremd.length) { st.ok = false; st.grund = 'geteilt'; st.mit = fremd; geaendert = true; return; }
-        var anders = oeffner[st.heim.id].filter(function (k) { return k.id !== s.id && signatur(k) !== signatur(s); });
+        var anders = oeffner[st.heim.id].filter(function (k) { var sk = stand[k.id]; return k.id !== s.id && sk.ok && sk.heim.id === st.heim.id && signatur(k) !== signatur(s); });
         if (anders.length) { st.ok = false; st.grund = 'ungleich'; st.mit = anders; geaendert = true; }
       });
     }
@@ -186,6 +189,8 @@
       } else if (st.grund === 'geteilt') {
         hinweise.push('„' + i.name + '“ teilt ' + (st.heim.bezeichnung || st.heim.nummer) + ' mit ' + st.mit.map(function (k) { return info[k.id] ? info[k.id].name : (k.kuerzel || k.bezeichnung); }).join(', ') +
           ', dessen Schlüssel woanders hingehört - sein Schlüssel steht als eigene Spalte im Plan.');
+      } else if (st.grund === 'ohneZylinder') {
+        hinweise.push('„' + i.name + '“: Seine Tür ' + (st.heim.bezeichnung || st.heim.nummer) + ' hat keinen Zylinder - sein Schlüssel steht als eigene Spalte im Plan.');
       } else if (st.grund === 'ungleich') {
         hinweise.push('„' + i.name + '“ teilt ' + (st.heim.bezeichnung || st.heim.nummer) + ' mit ' + st.mit.map(function (k) { return info[k.id].name; }).join(', ') +
           ', öffnet aber andere weitere Türen - beide Schlüssel stehen als eigene Spalten im Plan.');
@@ -347,6 +352,24 @@
     return basis.eigenschluesselVorgeplant ? 0 : null;
   }
 
+  function schlNrEindeutig(p, spalten) {
+    var zahl = Object.create(null);
+    spalten.forEach(function (sp) { var k = String(sp.schlNr || '').toUpperCase(); if (k) zahl[k] = (zahl[k] || 0) + 1; });
+    var vergeben = Object.create(null);
+    spalten.forEach(function (sp) {
+      var k = String(sp.schlNr || '').toUpperCase();
+      if (k && zahl[k] > 1 && sp.spalte && sp.spalte.kuerzel && String(sp.spalte.kuerzel).toUpperCase() !== k) sp.schlNr = sp.spalte.kuerzel;
+    });
+    spalten.forEach(function (sp) {
+      var basis = String(sp.schlNr || ''), k = basis.toUpperCase(), n = 0;
+      if (!k) return;
+      while (vergeben[k]) { n++; k = (basis + String.fromCharCode(96 + Math.min(26, n))).toUpperCase(); }
+      if (n) sp.schlNr = basis + String.fromCharCode(96 + Math.min(26, n));
+      vergeben[k] = true;
+    });
+    return spalten;
+  }
+
   /* --- Der Europlan ------------------------------------------------------- */
   function europlan(p) {
     var a = analyse(p);
@@ -360,6 +383,9 @@
         mitglieder: gruppe ? M.gruppenMitglieder(p, s.gruppeId) : M.spaltenMitglieder(p, s)
       };
     });
+    /* Zwei Schlüssel mit derselben Schl.Nr. hält der Hersteller für einen:
+       Die Türnummer als Schl.Nr. bekommt nur, wer sie allein hätte. */
+    schlNrEindeutig(p, spalten);
     /* Personen ohne eigene Spalte in mehreren Gruppen: Ihr Schlüssel öffnet
        die Türen aller ihrer Gruppen - das ist ein eigener Schlüssel, also
        eine eigene Spalte (sonst stünde er in jeder Gruppe einmal). */
@@ -390,6 +416,7 @@
       var stelle = nachGruppe === -1 ? spalten.length : nachGruppe + 1;
       spalten = spalten.slice(0, stelle).concat(autoSpalten).concat(spalten.slice(stelle));
     }
+    schlNrEindeutig(p, spalten);
     var zeilen = [];
     M.tuerenGruppiert(p).forEach(function (g) {
       g.tueren.forEach(function (t) {
@@ -539,6 +566,7 @@
         zelle: function (t) { return schluesselWert(p, a, m, eigene, t); }
       });
     });
+    schlNrEindeutig(p, spalten);
     var zeilen = [];
     M.tuerenGruppiert(p).forEach(function (g) {
       g.tueren.forEach(function (t) {
@@ -654,7 +682,10 @@
     /* leer */
     var jetzt = M.getBerechtigung(p, t.id, s.id);
     if (jetzt !== 'nein') { M.berechtigungSetzenVerbund(p, t.id, s.id, 'nein'); return { ok: true }; }
-    inh.forEach(function (i) { i.m.gruppen = (i.m.gruppen || []).filter(function (g) { return g !== s.gruppeId; }); });
+    /* Nur wer dort mit I stand (gefaltet und in dieser Gruppe), verlässt sie */
+    (a.inhaber[basis.id] || []).forEach(function (i) {
+      if (i.gruppen.some(function (g) { return g.id === s.id; })) i.m.gruppen = (i.m.gruppen || []).filter(function (g) { return g !== s.gruppeId; });
+    });
     return { ok: true };
   }
 
@@ -777,10 +808,17 @@
       basis.eigenschluesselVorgeplant = (n === 0);
       return { ok: true };
     }
-    var s = ez[0];
+    /* Eine Einzelschließung, die nur diese Tür öffnet, gibt es vielleicht
+       schon (nicht gefaltet) - dann sie nehmen statt eine zweite anzulegen */
+    var s = ez[0] || (p.schliessungen || []).filter(function (x) {
+      return x.typ === 'ez' && x.art === 'schliessung' && p.tueren.every(function (t2) {
+        var w = M.getBerechtigung(p, t2.id, x.id);
+        return (M.basisTuer(p, t2) || t2).id === basis.id ? true : w === 'nein';
+      }) && M.istBerechtigt(M.getBerechtigung(p, basis.id, x.id));
+    })[0];
     if (!s) {
       var sort = (p.schliessungen || []).reduce(function (max, x) { return Math.max(max, (x.sort || 0) + 1); }, 0);
-      s = M.neueSchliessung({ typ: 'ez', kuerzel: String(basis.nummer || 'EZ').trim(), bezeichnung: 'Eigenschlüssel ' + (basis.bezeichnung || basis.nummer || ''), sort: sort });
+      s = M.neueSchliessung({ typ: 'ez', kuerzel: M.kuerzelEindeutig(p, String(basis.nummer || 'EZ').trim()), bezeichnung: 'Eigenschlüssel ' + (basis.bezeichnung || basis.nummer || ''), sort: sort });
       p.schliessungen.push(s);
       M.berechtigungSetzenVerbund(p, basis.id, s.id, 'ja');
     }

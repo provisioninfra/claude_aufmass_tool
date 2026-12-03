@@ -382,6 +382,19 @@
     var t = z.tuer;
     if (sp.art !== 'gruppe') {
       var folge = ['', 'X', 'O'];
+      /* Personen-Spalte: Was über eine Gruppe kommt, ändert man in der Gruppe -
+         sonst bliebe das X stehen und dahinter ein verstecktes O. */
+      if (sp.spalte.art === 'mitarbeiter') {
+        var person = M.mitarbeiterVon(p, sp.spalte.mitarbeiterId);
+        var ueber = person ? (p.schliessungen || []).filter(function (g) {
+          return g.art === 'gruppe' && (person.gruppen || []).indexOf(g.gruppeId) !== -1 && M.istBerechtigt(M.getBerechtigung(p, t.id, g.id));
+        }) : [];
+        if (ueber.length) { A.toast((person.name || 'Diese Person') + ' öffnet ' + (t.nummer || t.bezeichnung) + ' über ' + ueber.map(function (g) { return g.bezeichnung || g.kuerzel; }).join(', ') + ' - bitte in der Gruppe ändern.'); return; }
+        if (!sp.virtuell) {
+          var eigen = M.getBerechtigung(p, t.id, sp.id);
+          zeichen = M.istBerechtigt(eigen) ? 'X' : (eigen === 'plan' ? 'O' : '');
+        }
+      }
       var naechst = folge[(folge.indexOf(zeichen) + 1) % folge.length];
       aendern('Europlan: ' + (t.nummer || t.bezeichnung) + ' / ' + (sp.schlNr || sp.funktion), function () { return E().zelleSetzen(p, t.id, sp.id, naechst); });
       return;
@@ -397,6 +410,7 @@
       wahlDialog((t.nummer || '') + ' ' + (t.bezeichnung || '') + ' × ' + (sp.funktion || sp.schlNr), 'Die Spalte entsteht aus den Kreuzen im Kreuzschließplan - jede Wahl setzt dort die Kreuze der Mitglieder.',
         moeglich.map(function (m) { return { wert: m, zeichen: m, text: texteAuto[m] || '', aktiv: m === zeichen }; }),
         function (wahl) {
+          if (wahl === zeichen) return;
           var e = aendern('Europlan: ' + (t.nummer || t.bezeichnung) + ' / ' + (sp.schlNr || sp.funktion), function () { return E().zelleSetzen(p, t.id, sp.id, wahl); });
           if (e && e.ok && e.hinweis) A.toast(e.hinweis, 'ok');
           else if (e && e.ok === false && e.text) A.toast(e.text, 'fehler');
@@ -413,6 +427,7 @@
     wahlDialog((t.nummer || '') + ' ' + (t.bezeichnung || '') + ' × ' + (sp.funktion || sp.schlNr), z.mitlaeufer ? 'Gleichschließend mit ' + (z.basis.nummer || '') + ': Der Eigenschlüssel wird dort geführt.' : null,
       moeglich.map(function (m) { return { wert: m, zeichen: m, text: texte[m] || '', aktiv: m === zeichen }; }),
       function (wahl) {
+        if (wahl === zeichen) return;   /* das Gewählte stand schon da: nichts ändern */
         var e = aendern('Europlan: ' + (t.nummer || t.bezeichnung) + ' / ' + (sp.schlNr || sp.funktion), function () { return E().zelleSetzen(p, t.id, sp.id, wahl); });
         if (e && e.ok && e.hinweis) A.toast(e.hinweis, 'ok');
         if (e && e.braucht === 'inhaber') {
@@ -637,8 +652,10 @@
         mitAussen ? el('button', { type: 'button', class: 'klein', style: { marginTop: '6px' }, text: '+ weitere Länge',
           title: 'Für baugleiche Türen, deren Zylinder verschieden lang sind',
           onclick: function () {
-            var letzte = o.positionen[o.positionen.length - 1];
-            if (letzte && letzte.stk > 1) letzte.stk -= 1;
+            /* Die Stückzahl der Tür bleibt: das neue Stück kommt von einer Länge mit mehreren */
+            var quelle = o.positionen.slice().reverse().filter(function (x) { return (parseInt(x.stk, 10) || 0) > 1; })[0];
+            if (!quelle) { A.toast('Verschiedene Längen gibt es nur bei mehreren baugleichen Türen - erst die Stückzahl erhöhen.'); return; }
+            quelle.stk = (parseInt(quelle.stk, 10) || 0) - 1;
             o.positionen.push({ stk: 1, aussen: '', innen: '' });
             zeichnen();
             var felder = inhalt.querySelectorAll('[data-zyl-feld="aussen"]');
