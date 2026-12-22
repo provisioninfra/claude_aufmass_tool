@@ -17,6 +17,7 @@ define('AUFMASS_VERSION', '1.0.0-test');
 if (!defined('AUTH_KEY')) { define('AUTH_KEY', getenv('AUFMASS_TEST_SALZ') ?: 'pruef-salz-eins'); }
 /* Google Drive durch eine Attrappe auf dem eigenen Rechner ersetzen (siehe drive.php) */
 if (!defined('AUFMASS_DRIVE_PRUEFADRESSE') && getenv('AUFMASS_TEST_DRIVE')) { define('AUFMASS_DRIVE_PRUEFADRESSE', getenv('AUFMASS_TEST_DRIVE')); }
+if (!defined('AUFMASS_DRIVE_ABSTAND') && getenv('AUFMASS_TEST_DRIVE_ABSTAND')) { define('AUFMASS_DRIVE_ABSTAND', (int) getenv('AUFMASS_TEST_DRIVE_ABSTAND')); }
 if (!defined('SECURE_AUTH_KEY')) { define('SECURE_AUTH_KEY', 'pruef-salz-zwei'); }
 if (!defined('COOKIEPATH')) { define('COOKIEPATH', '/'); }
 if (!defined('COOKIE_DOMAIN')) { define('COOKIE_DOMAIN', ''); }

@@ -66,7 +66,7 @@ function bauen() {
      ohne Netz. Sie soll weder eine Anmeldung verlangen noch eine Adresse
      kennen. Wer den Abgleich will, nimmt die Fassung unter /aufmasstool
      (siehe tools/build-online.js). */
-  const NUR_ONLINE = ['js/zusammenfuehren.js', 'js/abgleich.js', 'js/abgleich-ui.js', 'js/aktualisierung.js'];
+  const NUR_ONLINE = ['js/zusammenfuehren.js', 'js/abgleich.js', 'js/abgleich-ui.js', 'js/drive.js', 'js/aktualisierung.js'];
   NUR_ONLINE.forEach(datei => {
     html = html.replace(new RegExp('<script src="' + datei.replace(/\//g, '\\/') + '"></script>\\s*'), '');
   });

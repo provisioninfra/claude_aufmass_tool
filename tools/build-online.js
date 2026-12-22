@@ -25,7 +25,7 @@ const DATEIEN = [
   'js/verlauf.js', 'js/freigabe.js', 'js/pipedrive.js', 'js/diktat.js',
   'js/zusammenfuehren.js', 'js/abgleich.js',
   'js/app.js', 'js/views-projekt.js', 'js/views-tueren.js', 'js/views-personen.js', 'js/views-europlan.js', 'js/views-plan.js',
-  'js/abgleich-ui.js', 'js/main.js', 'js/aktualisierung.js'
+  'js/abgleich-ui.js', 'js/drive.js', 'js/main.js', 'js/aktualisierung.js'
 ];
 
 function bauen() {

@@ -54,6 +54,17 @@ class Aufmass_Grunddateien {
 
     private static function tabelle() { return Aufmass_Datenbank::tabelle('drive'); }
 
+    /**
+     * Der Mindestabstand zwischen zwei Ablagen desselben Aufmaßes. Lässt sich
+     * in der wp-config.php mit AUFMASS_DRIVE_ABSTAND (Sekunden) verstellen.
+     */
+    private static function abstand() {
+        if (defined('AUFMASS_DRIVE_ABSTAND') && is_numeric(AUFMASS_DRIVE_ABSTAND)) {
+            return max(1, min(3600, (int) AUFMASS_DRIVE_ABSTAND));
+        }
+        return self::MINDESTABSTAND;
+    }
+
     /* ---------------------------------------------------------------- */
     /* Hilfsmittel                                                       */
     /* ---------------------------------------------------------------- */
@@ -629,7 +640,7 @@ class Aufmass_Grunddateien {
                     /* Nicht häufiger als alle MINDESTABSTAND Sekunden */
                     $frueh = $jetzt;
                     if (!empty($z['stand_am'])) {
-                        $nach = gmdate('Y-m-d H:i:s', strtotime(substr((string) $z['stand_am'], 0, 19) . ' UTC') + self::MINDESTABSTAND) . '.000000';
+                        $nach = gmdate('Y-m-d H:i:s', strtotime(substr((string) $z['stand_am'], 0, 19) . ' UTC') + self::abstand()) . '.000000';
                         if ($nach > $frueh) { $frueh = $nach; }
                     }
                     $aendern['faellig_am'] = $frueh;
@@ -774,7 +785,7 @@ class Aufmass_Grunddateien {
         /* Kam während des Ablegens schon der nächste Stand, bleibt er vorgemerkt. */
         $wpdb->query($wpdb->prepare("UPDATE $tab SET faellig_am = NULL WHERE projekt_id = %s AND auftrag = %d", (string) $projekt_id, $auftrag));
         $wpdb->query($wpdb->prepare("UPDATE $tab SET faellig_am = %s WHERE projekt_id = %s AND auftrag <> %d",
-            self::zeit(self::MINDESTABSTAND), (string) $projekt_id, $auftrag));
+            self::zeit(self::abstand()), (string) $projekt_id, $auftrag));
         return true;
     }
 

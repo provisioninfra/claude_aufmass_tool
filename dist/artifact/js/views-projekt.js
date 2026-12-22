@@ -46,6 +46,9 @@
       })
     ]));
 
+    /* Grunddateien neuer Kundenprojekte, die das Büro vorbereitet hat (nur mit Abgleich) */
+    if (global.DriveUI) { seite.appendChild(global.DriveUI.vorbereiteteBereich()); }
+
     var listenBereich = el('div');
     seite.appendChild(listenBereich);
     listenBereich.appendChild(el('p', { class: 'zart', text: 'Projekte werden geladen …' }));
@@ -502,10 +505,13 @@
 
   function importDialog(neuLaden) {
     var dateiEingabe = el('input', {
-      type: 'file', accept: '.json,application/json', class: 'versteckt',
+      type: 'file', accept: '.json,.aufmass,application/json', class: 'versteckt',
       onchange: function (e) {
         var datei = e.target.files && e.target.files[0];
         if (!datei) return;
+        /* Dieselbe Datei muss sich nach einer Fehlermeldung erneut wählen lassen. */
+        var feld = e.target;
+        setTimeout(function () { feld.value = ''; }, 0);
         /* Eine Aufmaß-Datei mit Fotos ist einige Megabyte groß - nicht
            hunderte. Eine Riesendatei liefe sonst erst durch den ganzen
            Speicher, bevor sie als unlesbar gemeldet würde. */
@@ -518,6 +524,14 @@
         leser.onerror = function () { A.toast('Die Datei konnte nicht gelesen werden.', 'fehler'); };
         leser.onload = function () {
           var ergebnis;
+          /* Eine Aufmaß-Datei aus Google Drive (Grunddatei oder Stand des
+             Abgleichs) nimmt den Weg mit Rückfrage und Abgleich - siehe drive.js. */
+          if (global.DriveUI) {
+            var auftrag = null;
+            try { auftrag = global.DriveUI.dateiLesen(leser.result); }
+            catch (lesefehler) { A.toast(lesefehler.message, 'fehler'); return; }
+            if (auftrag) { dlg.schliessen(); global.DriveUI.oeffnen(auftrag); return; }
+          }
           try { ergebnis = Store.importParsen(leser.result); }
           catch (fehler) { A.toast(fehler.message, 'fehler'); return; }
           Store.alleProjekte().then(function (vorhandene) {
@@ -618,8 +632,16 @@
     var dlg = A.dialogOeffnen({
       titel: 'Projekt importieren', klein: true,
       inhalt: el('div', {}, [
-        el('p', { class: 'hinweis', text: 'Wählen Sie eine zuvor exportierte Aufmaß-Datei (.json) aus.' }),
-        dateiEingabe
+        el('p', { class: 'hinweis', text: 'Wählen Sie eine zuvor exportierte Aufmaß-Datei (.json) oder eine Aufmaß-Datei aus Google Drive (.aufmass) aus.' }),
+        dateiEingabe,
+        el('div', { class: 'knopfleiste', style: { marginTop: '12px' } }, [
+          el('button', { class: 'haupt', text: 'Datei auswählen …', onclick: function () { dateiEingabe.click(); } }),
+          /* Manche Geräte (iPad, iPhone) bieten Dateien mit unbekannter Endung
+             im Auswahlfenster nicht an - dann ohne Einschränkung auf die Endung. */
+          el('button', { class: 'klein', text: 'Alle Dateien anzeigen',
+            title: 'Falls die gesuchte Datei im Auswahlfenster ausgegraut ist',
+            onclick: function () { dateiEingabe.removeAttribute('accept'); dateiEingabe.click(); } })
+        ])
       ]),
       knoepfe: [{ fuellen: true }, { text: 'Abbrechen' }]
     });
@@ -781,6 +803,11 @@
     if (global.AbgleichUI) {
       var karte = global.AbgleichUI.zustaendigeKarte(p);
       if (karte) { seite.appendChild(karte); }
+    }
+    /* Ebenso: Wo legt der Server den Stand dieses Aufmaßes in Google Drive ab? */
+    if (global.DriveUI) {
+      var ablage = global.DriveUI.ablageKarte(p);
+      if (ablage) { seite.appendChild(ablage); }
     }
   }
 

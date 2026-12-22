@@ -15,7 +15,7 @@ var DATEIEN = [
   './js/views-personen.js', './js/views-europlan.js', './js/views-plan.js', './js/main.js',
   /* Der Abgleich gehört mit in die Ablage: Sonst stünde das Werkzeug
      beim Start ohne Netz ohne diese Dateien da. */
-  './js/zusammenfuehren.js', './js/abgleich.js', './js/abgleich-ui.js',
+  './js/zusammenfuehren.js', './js/abgleich.js', './js/abgleich-ui.js', './js/drive.js',
   './js/aktualisierung.js'
 ];
 

@@ -50,7 +50,12 @@
     /* Rückmeldungen von Kunden, die auf die Prüfung durch diese Person
        warten. Der Server liefert sie mit jedem Abgleich vollständig mit;
        übernommen wird erst nach ausdrücklicher Bestätigung. */
-    antworten: []            /* [{ code, projektId, kunde, objekt, antwortNr, antwortName, antwortAm, antwort, ... }] */
+    antworten: [],           /* [{ code, projektId, kunde, objekt, antwortNr, antwortName, antwortAm, antwort, ... }] */
+    /* Kann der Server Aufmaß-Dateien in Google Drive ablegen? */
+    drive: false,
+    /* Grunddateien neuer Kundenprojekte, aus denen noch kein Aufmaß geworden
+       ist - ebenfalls mit jedem Abgleich vollständig (siehe drive.js). */
+    grunddateien: []         /* [{ projektId, kennung, kunde, objekt, strasse, plz, ort, ansprechpartner, angelegtAm }] */
   };
 
   var marke = '';
@@ -135,6 +140,7 @@
       zustand.serverVersion = (d && d.version) || '';
       pipedriveMerken(d);
       diktatMerken(d);
+      driveMerken(d);
       melden();
       return zustand;
     }).catch(function (f) {
@@ -184,6 +190,58 @@
     if (vorher !== nachher) { melden(); }
   }
 
+  /* Google Drive: ob der Server dort ablegen kann, und welche Grunddateien
+     darauf warten, geöffnet zu werden. Gemeldet wird nur bei einer Änderung. */
+  function grunddateiKurz(g) {
+    return [g.projektId, g.kennung, g.kunde, g.objekt, g.plz, g.ort].join('|');
+  }
+  function driveMerken(d) {
+    if (!d) { return; }
+    var geaendert = false;
+    if (d.drive !== undefined && !!d.drive !== zustand.drive) { zustand.drive = !!d.drive; geaendert = true; }
+    if (d.grunddateien !== undefined) {
+      var neu = Array.isArray(d.grunddateien)
+        ? d.grunddateien.filter(function (g) { return g && typeof g.projektId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(g.projektId); })
+        : [];
+      if (zustand.grunddateien.map(grunddateiKurz).join('\n') !== neu.map(grunddateiKurz).join('\n')) { geaendert = true; }
+      zustand.grunddateien = neu;
+    }
+    if (geaendert) { melden(); }
+  }
+
+  /** Eine Grunddatei samt Inhalt - und ob es das Aufmaß dazu schon gibt. */
+  function grunddateiHolen(id) {
+    return anfrage('/drive/grunddateien/' + encodeURIComponent(id));
+  }
+  /** Aus dieser Grunddatei ist hier ein Aufmaß geworden: aus der Liste nehmen, bevor der Server es bestätigt. */
+  function grunddateiErledigt(id) {
+    var vorher = zustand.grunddateien.length;
+    zustand.grunddateien = zustand.grunddateien.filter(function (g) { return g.projektId !== id; });
+    if (zustand.grunddateien.length !== vorher) { melden(); }
+  }
+  function grunddateiVerwerfen(id) {
+    return anfrage('/drive/grunddateien/' + encodeURIComponent(id), { methode: 'DELETE' })
+      .then(function (d) { grunddateiErledigt(id); return d; });
+  }
+  /* Die Kopie eines Aufmaßes in seinem Drive-Ordner */
+  function driveLesen(id) { return anfrage('/projekte/' + encodeURIComponent(id) + '/drive'); }
+  function driveVerknuepfen(id, ordner) {
+    return anfrage('/projekte/' + encodeURIComponent(id) + '/drive', { methode: 'PUT', json: { ordner: String(ordner || '') } });
+  }
+  function driveAblegen(id) { return anfrage('/projekte/' + encodeURIComponent(id) + '/drive', { methode: 'POST', json: {} }); }
+  function driveLoesen(id) { return anfrage('/projekte/' + encodeURIComponent(id) + '/drive', { methode: 'DELETE' }); }
+
+  /**
+   * Ein einzelnes Aufmaß sofort vom Server holen - auf demselben Weg, den
+   * der Abgleich nimmt. Für das Öffnen einer Aufmaß-Datei, deren Aufmaß es
+   * auf dem Server schon gibt.
+   */
+  function projektHolen(id) {
+    return eintragVerarbeiten({ id: id, version: -1, geloescht: false })
+      .then(function () { return offeneZaehlen(); })
+      .then(function () { melden(); });
+  }
+
   function anmelden(googleToken) {
     return anfrage('/anmelden', { methode: 'POST', json: { token: googleToken } })
       .then(function (d) {
@@ -203,6 +261,7 @@
         zustand.angemeldet = false;
         zustand.benutzer = null;
         zustand.antworten = [];
+        zustand.grunddateien = [];
         stopp();
         melden();
       });
@@ -244,7 +303,7 @@
         zustand.erreichbar = (f && f.status) ? true : false;
         fehlerZeit = Date.now();
         zustand.letzterFehler = (f && f.message) || 'Der Abgleich ist gescheitert.';
-        if (f && f.status === 401) { zustand.angemeldet = false; zustand.benutzer = null; zustand.antworten = []; }
+        if (f && f.status === 401) { zustand.angemeldet = false; zustand.benutzer = null; zustand.antworten = []; zustand.grunddateien = []; }
       })
       .then(function () {
         amLaufen = false;
@@ -260,6 +319,7 @@
       pipedriveMerken(d);
       diktatMerken(d);
       antwortenMerken(d);
+      driveMerken(d);
       var reihe = Promise.resolve(), gescheitert = null;
       (d.projekte || []).forEach(function (eintrag) {
         reihe = reihe.then(function () {
@@ -1140,6 +1200,14 @@
     antwortUebernehmen: antwortUebernehmen,
     antwortVerwerfen: antwortVerwerfen,
     diktat: diktat,
+    grunddateiHolen: grunddateiHolen,
+    grunddateiErledigt: grunddateiErledigt,
+    grunddateiVerwerfen: grunddateiVerwerfen,
+    driveLesen: driveLesen,
+    driveVerknuepfen: driveVerknuepfen,
+    driveAblegen: driveAblegen,
+    driveLoesen: driveLoesen,
+    projektHolen: projektHolen,
     zustand: function () { return zustand; },
     basis: function () { return basisUrl; },
     /* für Tests */

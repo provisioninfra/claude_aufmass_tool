@@ -672,6 +672,8 @@
     if (!alt || !alt.parentNode) { return; }
     alt.parentNode.replaceChild(statusKnoten(), alt);
     hinweisAktualisieren();
+    /* Die Liste der vorbereiteten Aufmaße zieht ebenso mit. */
+    if (global.DriveUI) { global.DriveUI.aktualisieren(); }
   }
 
   /* Der Hinweis im Schließplan zieht ebenfalls mit, ohne die Ansicht neu

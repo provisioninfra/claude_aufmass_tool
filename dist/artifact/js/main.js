@@ -360,6 +360,9 @@
           var tippt = aktiv && /^(INPUT|TEXTAREA|SELECT)$/.test(aktiv.tagName);
           if ((tippt || document.querySelector('.dialog-hinter')) && !global.AbgleichUI.brauchtAnmeldung()) { global.AbgleichUI.statusAktualisieren(); }
           else { zeichnen(); }
+          /* Jetzt steht fest, ob dieses Gerät angemeldet ist: Eine Aufmaß-Datei
+             oder ein Link, mit dem das Werkzeug geöffnet wurde, kommt an die Reihe. */
+          if (global.DriveUI) { global.DriveUI.starten(); }
         });
       }
     });

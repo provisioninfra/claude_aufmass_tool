@@ -1463,3 +1463,18 @@ table.zyl-positionen input[data-zyl-feld="stk"] { width: 60px; }
 .euro-hinweise > summary { cursor: pointer; font-weight: 600; }
 table.matrix.europlan th.spaltenkopf.auto { background: var(--akzent-bg); }
 table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
+
+/* --- Aufmaß-Dateien aus Google Drive (drive.js) --------------------------- */
+.grund-daten { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 10px 0; font-size: 14px; }
+.grund-daten dt { color: var(--text-schwach); font-size: 12.5px; font-weight: 600; padding-top: 1px; }
+.grund-daten dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.grund-frage .meldung { margin: 10px 0 0; }
+.vorbereitet-bereich:empty { display: none; }
+.vorbereitet-bereich { margin-bottom: 14px; }
+.vorbereitet-zeile { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--rand-zart); }
+.vorbereitet-zeile .fuellen { flex: 1; min-width: 180px; }
+.vorbereitet-zeile .titel { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.drive-eingabe { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.drive-eingabe input { flex: 1; min-width: 220px; }
+.drive-ablage .meldung { margin-top: 8px; }
+@media print { .vorbereitet-bereich, .drive-ablage { display: none !important; } }
