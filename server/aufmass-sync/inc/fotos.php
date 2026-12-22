@@ -56,6 +56,9 @@ class Aufmass_Fotos {
     public static function speichern($id, $projekt_id, $tuer_id, $bytes, $mime, $benutzer) {
         global $wpdb;
 
+        /* Nur der Typ selbst zählt: Ein Browser oder Proxy hängt gern
+           „; charset=…“ an - das ist kein anderes Format. */
+        $mime = strtolower(trim((string) strtok((string) $mime, ';')));
         if (!isset(self::ERLAUBT[$mime])) {
             return new WP_Error('falsches_format',
                 'Nur JPEG, PNG oder WebP. Empfangen: ' . $mime, array('status' => 415));
@@ -78,6 +81,13 @@ class Aufmass_Fotos {
         $tab = Aufmass_Datenbank::tabelle('fotos');
         $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
         if ($vorhanden) {
+            /* Dieselbe Kennung in einem anderen Aufmaß: nicht still als
+               „schon da“ melden - sonst bliebe das Foto beim fremden Aufmaß
+               registriert und verschwände mit dessen Aufräumen. */
+            if ((string) $vorhanden['projekt_id'] !== (string) $projekt_id) {
+                return new WP_Error('fremdes_foto',
+                    'Ein Foto mit dieser Kennung gehört zu einem anderen Aufmaß.', array('status' => 409));
+            }
             /* Ein Foto ändert sich nicht. Zweiter Versuch = schon da. */
             return self::beschreiben($vorhanden);
         }
@@ -91,7 +101,7 @@ class Aufmass_Fotos {
                 array('status' => 500));
         }
 
-        $wpdb->insert($tab, array(
+        $eingetragen = $wpdb->insert($tab, array(
             'id' => $id,
             'projekt_id' => $projekt_id,
             'tuer_id' => (string) $tuer_id,
@@ -101,6 +111,16 @@ class Aufmass_Fotos {
             'erstellt_am' => Aufmass_Datenbank::jetzt(),
             'hochgeladen_von' => $benutzer['id']
         ));
+        if ($eingetragen === false) {
+            /* Zwei Geräte haben dasselbe Foto gleichzeitig hochgeladen: Die
+               Zeile des anderen gilt, die eigene Datei wäre eine Waise. */
+            @unlink($ziel);
+            $andere = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
+            if ($andere) { return self::beschreiben($andere); }
+            return new WP_Error('nicht_gespeichert',
+                'Das Foto ließ sich nicht eintragen. Bitte erneut versuchen.',
+                array('status' => 500));
+        }
         return self::beschreiben($wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A));
     }
 
@@ -132,22 +152,56 @@ class Aufmass_Fotos {
         return true;
     }
 
+    /** So viele Tage bleibt ein Foto liegen, das in seinem Aufmaß nicht mehr vorkommt. */
+    const SCHONFRIST_TAGE = 30;
+
     /**
-     * Fotos wegräumen, die in keinem Aufmaß mehr vorkommen. Wird nach dem
-     * Speichern eines Aufmaßes aufgerufen - nur für dieses Aufmaß.
+     * Fotos vormerken, die im gespeicherten Aufmaß nicht mehr vorkommen.
+     * Wird nach dem Speichern eines Aufmaßes aufgerufen - nur für dieses
+     * Aufmaß.
+     *
+     * Entfernt wird hier NICHTS. Das Aufmaß selbst hat einen Papierkorb und
+     * einen Versionsabgleich; ein Foto dagegen wäre mit einem einzigen
+     * fehlerhaften Speichern (ein Programm, das die Fotoliste weglässt, oder
+     * ein Gerät, dessen Stand das eben hochgeladene Foto noch nicht kennt)
+     * unwiederbringlich weg. Deshalb bekommt es nur einen Vermerk mit dem
+     * Zeitpunkt. Kommt es in einem späteren Stand wieder vor, fällt der
+     * Vermerk weg; erst nach der Schonfrist räumt die tägliche Aufgabe auf.
      */
     public static function verwaiste_aufraeumen($projekt_id, $daten) {
+        global $wpdb;
         $gebraucht = array();
         foreach ((isset($daten['tueren']) && is_array($daten['tueren']) ? $daten['tueren'] : array()) as $tuer) {
             foreach ((isset($tuer['fotos']) && is_array($tuer['fotos']) ? $tuer['fotos'] : array()) as $foto) {
-                if (!empty($foto['id'])) { $gebraucht[$foto['id']] = true; }
+                if (is_array($foto) && !empty($foto['id']) && is_scalar($foto['id'])) { $gebraucht[(string) $foto['id']] = true; }
             }
         }
-        $weg = 0;
-        foreach (self::vorhandene($projekt_id) as $id) {
-            if (!isset($gebraucht[$id])) { self::loeschen($id); $weg++; }
+        $tab = Aufmass_Datenbank::tabelle('fotos');
+        $zeilen = $wpdb->get_results($wpdb->prepare("SELECT id, verwaist_am FROM $tab WHERE projekt_id = %s", $projekt_id), ARRAY_A);
+        $jetzt = Aufmass_Datenbank::jetzt();
+        $neu = 0;
+        foreach (($zeilen ?: array()) as $z) {
+            $da = isset($gebraucht[(string) $z['id']]);
+            if ($da && !empty($z['verwaist_am'])) {
+                $wpdb->update($tab, array('verwaist_am' => null), array('id' => $z['id']));
+            } elseif (!$da && empty($z['verwaist_am'])) {
+                $wpdb->update($tab, array('verwaist_am' => $jetzt), array('id' => $z['id']));
+                $neu++;
+            }
         }
-        return $weg;
+        return $neu;
+    }
+
+    /** Täglich: Fotos endgültig entfernen, deren Schonfrist abgelaufen ist. */
+    public static function verwaiste_loeschen($tage = null) {
+        global $wpdb;
+        $tage = $tage === null ? self::SCHONFRIST_TAGE : (int) $tage;
+        $tab = Aufmass_Datenbank::tabelle('fotos');
+        $grenze = gmdate('Y-m-d H:i:s', time() - $tage * 86400) . '.000000';
+        $ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT id FROM $tab WHERE verwaist_am IS NOT NULL AND verwaist_am < %s", $grenze));
+        foreach (($ids ?: array()) as $id) { self::loeschen($id); }
+        return count($ids ?: array());
     }
 
     private static function beschreiben($z) {

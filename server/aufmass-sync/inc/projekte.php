@@ -72,9 +72,10 @@ class Aufmass_Projekte {
         global $wpdb;
         $tab = Aufmass_Datenbank::tabelle('projekte');
         $z = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
-        if (!$z) { return null; }
+        if (!$z || !self::kennung_genau($id, $z['id'])) { return null; }
         $daten = json_decode($z['daten'], true);
         if (!is_array($daten)) { $daten = array(); }
+        $daten = self::objekte_wahren(self::codes_entfernen($daten));
         $namen = self::namen_sammeln();
         return array(
             'id' => $z['id'],
@@ -104,9 +105,23 @@ class Aufmass_Projekte {
         if (!is_array($daten)) {
             return new WP_Error('daten_fehlen', 'Es wurden keine Projektdaten übergeben.', array('status' => 400));
         }
+        /* Gespeichert wird immer das GANZE Aufmaß. Ein Ausschnitt ohne
+           Türliste (ein Programm, das nur ein paar Felder schickt) würde
+           sonst als neuer Stand gelten - und jedes Gerät führte „alle Türen
+           gelöscht“ in seine Arbeit ein. */
+        if (!isset($daten['tueren']) || !is_array($daten['tueren'])) {
+            return new WP_Error('daten_unvollstaendig',
+                'Es wurde kein vollständiges Aufmaß übergeben (die Türliste fehlt). Gespeichert wird immer das ganze Aufmaß.',
+                array('status' => 400));
+        }
+        /* Die Kennung im Inhalt ist die Kennung im Weg. Die Geräte legen ein
+           abgeholtes Aufmaß unter der Kennung in seinem Inhalt ab: Stünde
+           dort die eines ANDEREN Aufmaßes, überschriebe jedes Gerät dieses
+           andere bei sich - vorbei an der Prüfung, wer es ändern darf. */
+        $daten['id'] = (string) $id;
         /* Fotos gehören nicht in die Projektdaten - sie haben einen eigenen
            Weg. Hier wird das durchgesetzt, nicht nur erwartet. */
-        $daten = self::fotos_entladen($daten);
+        $daten = self::objekte_wahren(self::codes_entfernen(self::fotos_entladen($daten)));
         $json = wp_json_encode($daten);
         if ($json === false) {
             return new WP_Error('daten_unlesbar', 'Die Projektdaten ließen sich nicht verarbeiten.', array('status' => 400));
@@ -119,11 +134,15 @@ class Aufmass_Projekte {
         }
 
         $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
+        if ($vorhanden && !self::kennung_genau($id, $vorhanden['id'])) {
+            return new WP_Error('kennung_ungueltig',
+                'Diese Kennung ist hier in anderer Schreibweise vergeben.', array('status' => 400));
+        }
         $jetzt = Aufmass_Datenbank::jetzt();
 
         /* --- Neu --- */
         if (!$vorhanden) {
-            $wpdb->insert($tab, array(
+            $eingefuegt = $wpdb->insert($tab, array(
                 'id' => $id,
                 'kunde' => self::kurz(isset($daten['kunde']) ? $daten['kunde'] : '', 255),
                 'objekt' => self::kurz(isset($daten['objekt']) ? $daten['objekt'] : '', 255),
@@ -136,6 +155,20 @@ class Aufmass_Projekte {
                 'geaendert_von' => $benutzer['id'],
                 'geloescht' => 0
             ));
+            if ($eingefuegt === false) {
+                /* Zwischen dem Lesen oben und dem Einfügen hier hat ein zweites
+                   Gerät dasselbe Aufmaß angelegt (gleiche Kennung): Dann ist das
+                   ein Konflikt wie beim Versionsabgleich - mit dem Serverstand,
+                   damit das Gerät zusammenführt statt seinen Stand für gesendet
+                   zu halten. Alles andere ist ein Datenbankfehler. */
+                $server = self::laden($id);
+                if ($server && !is_wp_error($server)) {
+                    return new WP_Error('konflikt',
+                        'Dieses Aufmaß wurde zwischenzeitlich von einer anderen Stelle angelegt.',
+                        array('status' => 409, 'server' => $server));
+                }
+                return new WP_Error('db_fehler', 'Das Aufmaß ließ sich nicht ablegen (Datenbankfehler).', array('status' => 500));
+            }
             /* Wer anlegt, ist zuständig. */
             self::zustaendig_hinzufuegen($id, $benutzer['id']);
             return self::laden($id);
@@ -154,7 +187,13 @@ class Aufmass_Projekte {
                 array('status' => 409, 'server' => $server));
         }
 
-        $wpdb->update($tab, array(
+        /* Die Version steht mit in der WHERE-Bedingung: Zwischen dem Lesen
+           oben und dem Schreiben hier kann ein zweites Gerät mit derselben
+           Basis gespeichert haben. Ohne diese Bedingung überschriebe der
+           Zweite den Ersten stillschweigend - ein verlorener Stand, den
+           niemand bemerkt. So trifft die Änderung nur die erwartete Version;
+           sonst gibt es den Konflikt wie oben, samt Serverstand. */
+        $betroffen = $wpdb->update($tab, array(
             'kunde' => self::kurz(isset($daten['kunde']) ? $daten['kunde'] : '', 255),
             'objekt' => self::kurz(isset($daten['objekt']) ? $daten['objekt'] : '', 255),
             'anlagen_nr' => self::kurz(isset($daten['anlagenNr']) ? $daten['anlagenNr'] : '', 100),
@@ -165,28 +204,45 @@ class Aufmass_Projekte {
             /* Ein erneutes Speichern holt ein gelöschtes Aufmaß zurück. */
             'geloescht' => 0,
             'geloescht_am' => null
-        ), array('id' => $id));
+        ), array('id' => $id, 'version' => (int) $vorhanden['version']));
+        if (!$betroffen) {
+            return new WP_Error('konflikt',
+                'Dieses Aufmaß wurde im selben Augenblick von einer anderen Stelle geändert.',
+                array('status' => 409, 'server' => self::laden($id)));
+        }
 
         return self::laden($id);
     }
 
     /** Löschen heißt Papierkorb: Die Mappe bleibt, wird aber überall ausgeblendet. */
-    public static function loeschen($id, $benutzer) {
+    public static function loeschen($id, $benutzer, $basis_version = null) {
         global $wpdb;
         $tab = Aufmass_Datenbank::tabelle('projekte');
-        $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT id FROM $tab WHERE id = %s", $id), ARRAY_A);
-        if (!$vorhanden) {
+        $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT id, version, geloescht FROM $tab WHERE id = %s", $id), ARRAY_A);
+        if (!$vorhanden || !self::kennung_genau($id, $vorhanden['id'])) {
             return new WP_Error('unbekannt', 'Dieses Aufmaß gibt es hier nicht.', array('status' => 404));
         }
         $darf = self::darf_aendern($id, $benutzer);
         if (is_wp_error($darf)) { return $darf; }
+        if ((int) $vorhanden['geloescht'] === 1) { return array('ok' => true); }
 
+        /* Hat inzwischen jemand anderes gespeichert, wird nicht über seine
+           Änderung hinweg gelöscht: Das Gerät bekommt den neuen Stand. */
+        if ($basis_version !== null && (int) $vorhanden['version'] !== (int) $basis_version) {
+            return new WP_Error('veraltet', 'Das Aufmaß wurde inzwischen von anderer Stelle geändert und deshalb nicht gelöscht.',
+                array('status' => 409, 'server' => self::laden($id)));
+        }
         $jetzt = Aufmass_Datenbank::jetzt();
-        $wpdb->update($tab, array(
-            'geloescht' => 1, 'geloescht_am' => $jetzt,
-            'geaendert_am' => $jetzt, 'geaendert_von' => $benutzer['id'],
-            'version' => $wpdb->get_var($wpdb->prepare("SELECT version FROM $tab WHERE id = %s", $id)) + 1
-        ), array('id' => $id));
+        /* Die Version zählt die Datenbank selbst hoch - in einem Schritt,
+           ohne Lücke zwischen Lesen und Schreiben. */
+        $bedingung = $basis_version !== null ? $wpdb->prepare(' AND version = %d', (int) $basis_version) : '';
+        $n = $wpdb->query($wpdb->prepare(
+            "UPDATE $tab SET geloescht = 1, geloescht_am = %s, geaendert_am = %s, geaendert_von = %s, version = version + 1 WHERE id = %s",
+            $jetzt, $jetzt, $benutzer['id'], $id) . $bedingung);
+        if ($basis_version !== null && $n === 0) {
+            return new WP_Error('veraltet', 'Das Aufmaß wurde inzwischen von anderer Stelle geändert und deshalb nicht gelöscht.',
+                array('status' => 409, 'server' => self::laden($id)));
+        }
         return array('ok' => true);
     }
 
@@ -213,6 +269,7 @@ class Aufmass_Projekte {
             }
             $wpdb->delete(Aufmass_Datenbank::tabelle('zustaendig'), array('projekt_id' => $id));
             if (class_exists('Aufmass_Freigaben')) { Aufmass_Freigaben::alle_loeschen($id); }
+            if (class_exists('Aufmass_Grunddateien')) { Aufmass_Grunddateien::projekt_entfernt($id); }
             $wpdb->delete($tab, array('id' => $id));
         }
         return count($ids ?: array());
@@ -234,7 +291,8 @@ class Aufmass_Projekte {
          * an Aufmaße hängen, die es gar nicht gibt. */
         $tab = self::tabelle_projekte();
         $da = $wpdb->get_var($wpdb->prepare("SELECT id FROM $tab WHERE id = %s", $id));
-        if (!$da) {
+        /* ... und zwar unter genau dieser Kennung - siehe kennung_genau(). */
+        if (!$da || !self::kennung_genau($id, $da)) {
             return new WP_Error('unbekannt', 'Dieses Aufmaß gibt es hier nicht.', array('status' => 404));
         }
         if ($benutzer['rolle'] === 'verwaltung') { return true; }
@@ -309,8 +367,44 @@ class Aufmass_Projekte {
     }
 
     public static function zustaendige_von($projekt_id) {
-        $alle = self::zustaendige_sammeln(array($projekt_id));
-        return isset($alle[$projekt_id]) ? $alle[$projekt_id] : array();
+        /* Gefragt ist nach EINEM Aufmaß: Jede gefundene Zeile gehört dazu,
+           gleich unter welcher Schreibweise der Kennung die Datenbank sie
+           geliefert hat (siehe kennung_genau()). Sonst stünde ein Aufmaß,
+           das Zuständige hat, als herrenlos da. */
+        $aus = array();
+        foreach (self::zustaendige_sammeln(array($projekt_id)) as $liste) {
+            foreach ($liste as $z) { $aus[] = $z; }
+        }
+        return $aus;
+    }
+
+    /**
+     * Eine Kennung gilt nur in genau der Schreibweise, in der sie abgelegt
+     * ist.
+     *
+     * MySQL und MariaDB vergleichen Text in der WordPress-Vorgabe ohne
+     * Rücksicht auf Groß- und Kleinschreibung und auf Leerzeichen am Ende:
+     * Die Frage nach "PRJ-abc" findet die Zeile "prj-abc". PHP unterscheidet
+     * die beiden. Wer sich darauf verließe, dass die Datenbank nur die
+     * genaue Kennung findet, prüfte Rechte für eine Kennung und änderte
+     * Daten unter einer anderen.
+     */
+    public static function kennung_genau($gefragt, $abgelegt) {
+        return is_scalar($gefragt) && is_scalar($abgelegt) && (string) $gefragt === (string) $abgelegt;
+    }
+
+    /**
+     * Der Code eines Freigabe-Links ist ein Ausweis: Wer ihn kennt, kann als
+     * Kunde antworten und freigeben. In den Projektdaten hat er nichts zu
+     * suchen - die liest jeder Angemeldete, auch ein Nur-Lesen-Schlüssel,
+     * und sie liegen als Kopie in Google Drive. Ältere Fassungen des
+     * Werkzeugs haben ihn dort beim Vermerk der Freigabe mitgeschrieben.
+     */
+    public static function codes_entfernen($daten) {
+        if (is_array($daten) && isset($daten['freigabe']) && is_array($daten['freigabe'])) {
+            unset($daten['freigabe']['code']);
+        }
+        return $daten;
     }
 
     private static function zustaendige_sammeln($projekt_ids) {
@@ -337,6 +431,24 @@ class Aufmass_Projekte {
     /* ---------------------------------------------------------------- */
 
     /** Entfernt die Bilddaten, behält aber jeden Fotoeintrag. */
+    /**
+     * PHP kennt beim Lesen von JSON keinen Unterschied zwischen einem leeren
+     * Objekt {} und einer leeren Liste []. Die Matrix des Schließplans ist ein
+     * Objekt ("tuerId|schliessungId" => Wert); käme sie als [] zurück, trüge
+     * das Werkzeug neue Kreuze in eine Liste ein und verlöre sie beim nächsten
+     * Speichern. Deshalb werden die Objektfelder hier als Objekte gewahrt.
+     */
+    public static function objekte_wahren($daten) {
+        if (!is_array($daten)) { return $daten; }
+        if (!isset($daten['matrix']) || !is_array($daten['matrix']) || empty($daten['matrix'])) {
+            $daten['matrix'] = (isset($daten['matrix']) && is_object($daten['matrix'])) ? $daten['matrix'] : new stdClass();
+        }
+        foreach (array('freigabe', 'pipedrive') as $feld) {
+            if (isset($daten[$feld]) && is_array($daten[$feld]) && empty($daten[$feld])) { $daten[$feld] = null; }
+        }
+        return $daten;
+    }
+
     public static function fotos_entladen($daten) {
         if (empty($daten['tueren']) || !is_array($daten['tueren'])) { return $daten; }
         foreach ($daten['tueren'] as $i => $tuer) {

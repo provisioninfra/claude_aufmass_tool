@@ -22,13 +22,13 @@ class Aufmass_Pipedrive {
 
     /** Was das Werkzeug abfragt - und sonst nichts. */
     const ERLAUBT = array(
-        '#^v1/users/me$#',
-        '#^v2/pipelines$#',
-        '#^v2/stages$#',
-        '#^v2/deals$#',
-        '#^v2/deals/[0-9]{1,12}$#',
-        '#^v2/organizations/[0-9]{1,12}$#',
-        '#^v2/persons/[0-9]{1,12}$#'
+        '#^v1/users/me\\z#',
+        '#^v2/pipelines\\z#',
+        '#^v2/stages\\z#',
+        '#^v2/deals\\z#',
+        '#^v2/deals/[0-9]{1,12}\\z#',
+        '#^v2/organizations/[0-9]{1,12}\\z#',
+        '#^v2/persons/[0-9]{1,12}\\z#'
     );
     /** Parameter, die durchgereicht werden - mit ihrer Form. */
     const PARAMETER = array(
@@ -122,7 +122,7 @@ class Aufmass_Pipedrive {
 
         $sauber = array();
         foreach ((array) $parameter as $k => $w) {
-            if (!isset(self::PARAMETER[$k])) { continue; }
+            if (!isset(self::PARAMETER[$k]) || !is_scalar($w)) { continue; }
             $w = (string) $w;
             if ($w === '' || !preg_match(self::PARAMETER[$k], $w)) { continue; }
             if ($k === 'limit') { $w = (string) min(500, max(1, (int) $w)); }

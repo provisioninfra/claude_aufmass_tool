@@ -3,7 +3,7 @@
  * Plugin Name:       Aufmaß-Abgleich
  * Plugin URI:        https://www.provision-infra.de/
  * Description:       Gemeinsame Ablage für das Aufmaß-Werkzeug: Projekte, Fotos und Zuständigkeiten werden zwischen allen Geräten abgeglichen. Anmeldung über das Google-Konto der Organisation.
- * Version:           1.1.1
+ * Version:           1.9.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Provision Infra GmbH
@@ -17,20 +17,24 @@
 
 if (!defined('ABSPATH')) { exit; }
 
-define('AUFMASS_VERSION', '1.1.1');
-define('AUFMASS_SCHEMA', 2);
+define('AUFMASS_VERSION', '1.9.1');
+define('AUFMASS_SCHEMA', 6);
 define('AUFMASS_PFAD', plugin_dir_path(__FILE__));
 define('AUFMASS_URL', plugin_dir_url(__FILE__));
 
 require_once AUFMASS_PFAD . 'inc/datenbank.php';
 require_once AUFMASS_PFAD . 'inc/drossel.php';
 require_once AUFMASS_PFAD . 'inc/jwt.php';
+require_once AUFMASS_PFAD . 'inc/schluessel.php';
 require_once AUFMASS_PFAD . 'inc/anmeldung.php';
 require_once AUFMASS_PFAD . 'inc/projekte.php';
 require_once AUFMASS_PFAD . 'inc/fotos.php';
 require_once AUFMASS_PFAD . 'inc/freigaben.php';
 require_once AUFMASS_PFAD . 'inc/verschluesselung.php';
 require_once AUFMASS_PFAD . 'inc/pipedrive.php';
+require_once AUFMASS_PFAD . 'inc/diktat.php';
+require_once AUFMASS_PFAD . 'inc/drive.php';
+require_once AUFMASS_PFAD . 'inc/grunddateien.php';
 require_once AUFMASS_PFAD . 'inc/rest.php';
 require_once AUFMASS_PFAD . 'inc/einstellungen.php';
 
@@ -100,6 +104,7 @@ function aufmass_deaktivieren() {
     /* Daten bleiben erhalten - Deaktivieren ist kein Löschen. Das Ent-
        fernen der Tabellen geschieht nur über uninstall.php. */
     wp_clear_scheduled_hook('aufmass_aufraeumen');
+    wp_clear_scheduled_hook('aufmass_drive_lauf');
 }
 
 /* Schema nachziehen, falls das Plugin ohne erneute Aktivierung
@@ -119,6 +124,20 @@ add_action('init', function () {
 });
 add_action('aufmass_aufraeumen', function () {
     Aufmass_Anmeldung::sitzungen_aufraeumen();
+    Aufmass_Schluessel::aufraeumen();
     Aufmass_Freigaben::aufraeumen();
     Aufmass_Projekte::papierkorb_leeren();
+    Aufmass_Fotos::verwaiste_loeschen();
+});
+
+/* Aufmaß-Dateien in Google Drive: Was beim Speichern nicht gleich abgelegt
+   werden konnte (Drive nicht erreichbar, Ordner noch nicht da), holt dieser
+   stündliche Lauf nach - auch dann, wenn gerade kein Gerät abgleicht. */
+add_action('init', function () {
+    if (!wp_next_scheduled('aufmass_drive_lauf')) {
+        wp_schedule_event(time() + 600, 'hourly', 'aufmass_drive_lauf');
+    }
+});
+add_action('aufmass_drive_lauf', function () {
+    Aufmass_Grunddateien::abarbeiten(20, 40);
 });

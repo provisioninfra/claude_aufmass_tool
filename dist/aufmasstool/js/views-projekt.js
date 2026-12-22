@@ -14,8 +14,10 @@
     return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear();
   }
   function kb(bytes) {
-    if (bytes > 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
-    return Math.round(bytes / 1024) + ' KB';
+    var zahl = function (x) { return x.toLocaleString('de-DE', { maximumFractionDigits: 1 }); };
+    if (bytes > 1024 * 1024 * 1024) return zahl(bytes / 1024 / 1024 / 1024) + ' GB';
+    if (bytes > 1024 * 1024) return zahl(bytes / 1024 / 1024) + ' MB';
+    return Math.round(bytes / 1024).toLocaleString('de-DE') + ' KB';
   }
 
   /* =========================================================================
@@ -44,6 +46,9 @@
       })
     ]));
 
+    /* Grunddateien neuer Kundenprojekte, die das Büro vorbereitet hat (nur mit Abgleich) */
+    if (global.DriveUI) { seite.appendChild(global.DriveUI.vorbereiteteBereich()); }
+
     var listenBereich = el('div');
     seite.appendChild(listenBereich);
     listenBereich.appendChild(el('p', { class: 'zart', text: 'Projekte werden geladen …' }));
@@ -60,9 +65,21 @@
         return;
       }
       var raster = el('div', { class: 'projekt-raster' });
+      /* Ein einzelnes beschädigtes Aufmaß darf nicht die ganze Übersicht leeren */
       projekte.forEach(function (p) {
-        var s = M.statistik(p);
-        raster.appendChild(el('div', {
+        var karte;
+        try { karte = projektKarte(p); } catch (e) { karte = beschaedigteKarte(p); }
+        raster.appendChild(karte);
+      });
+      function statistikZu(p) {
+        /* Die Übersicht liest den Speicher ungeprüft. Was ein Abgleich oder ein
+           Absturz unvollständig hinterlassen hat, wird für die Zahlen geordnet. */
+        try { return M.statistik(p); }
+        catch (e) { return M.statistik(M.migriere(JSON.parse(JSON.stringify(p)))); }
+      }
+      function projektKarte(p) {
+        var s = statistikZu(p);
+        return el('div', {
           class: 'projekt-karte',
           onclick: function (e) { if (!e.target.closest('button')) projektOeffnen(p.id, neuLaden); }
         }, [
@@ -85,7 +102,7 @@
                 var klon = Store.projektKlonen(p);
                 Store.projektSpeichern(klon).then(function () {
                   A.toast('Projekt kopiert.', 'ok'); neuLaden();
-                });
+                }).catch(function (f) { A.toast('Kopieren fehlgeschlagen: ' + ((f && f.message) || 'Speicher nicht erreichbar.'), 'fehler'); });
               } }),
             el('button', { class: 'klein gefahr', text: 'Löschen',
               onclick: function () {
@@ -104,12 +121,25 @@
                         try { global.Abgleich.projektGeloescht(p.id); } catch (e2) {}
                       }
                       A.toast('Projekt gelöscht.'); neuLaden();
-                    });
+                    }).catch(function (f) { A.toast('Löschen fehlgeschlagen: ' + ((f && f.message) || 'Speicher nicht erreichbar.'), 'fehler'); });
                   });
               } })
           ])
-        ]));
-      });
+        ]);
+      }
+      function beschaedigteKarte(p) {
+        var name = (p && typeof p.kunde === 'string' && p.kunde) || (p && typeof p.name === 'string' && p.name) || 'Aufmaß ohne Namen';
+        return el('div', { class: 'projekt-karte beschaedigt' }, [
+          el('div', { class: 'titel', text: name }),
+          el('div', { class: 'meldung warn', text: 'Dieses Aufmaß ist unvollständig gespeichert und lässt sich hier nicht anzeigen. ' +
+            'Bitte als Datei sichern und melden. Auf einem anderen Gerät oder in einer Sicherung kann ein vollständiger Stand liegen.' }),
+          el('div', { class: 'aktionen' }, [
+            el('button', { class: 'klein', text: 'Als Datei sichern', onclick: function () {
+              Store.dateiHerunterladen(JSON.stringify(p, null, 1), 'Aufmass_beschaedigt.json', 'application/json');
+            } })
+          ])
+        ]);
+      }
       listenBereich.appendChild(raster);
 
       Store.speicherInfo().then(function (info) {
@@ -121,6 +151,10 @@
                 (Store.nutztFallback() ? '  ·  Hinweis: Es wird der einfache Browserspeicher genutzt (begrenzte Kapazität).' : '')
         }));
       });
+    }).catch(function (f) {
+      A.leeren(listenBereich);
+      listenBereich.appendChild(el('div', { class: 'meldung fehler', text: 'Die Projekte ließen sich nicht laden: ' +
+        ((f && f.message) || 'Speicher nicht erreichbar.') + ' Bitte die Seite neu laden.' }));
     });
   }
 
@@ -138,7 +172,7 @@
         titel: 'Pipedrive ist noch nicht verbunden', klein: true,
         inhalt: el('div', {}, [
           el('p', { class: 'hinweis', style: { marginTop: '0' },
-            text: 'Hinterlegen Sie zuerst unter Einstellungen den Zugriffsschlüssel aus Pipedrive - ' +
+            text: 'Hinterlegen Sie zuerst unter Einstellungen den Zugriffsschlüssel aus Pipedrive – ' +
                   'oder lassen Sie ihn in WordPress hinterlegen, dann braucht kein Gerät einen. ' +
                   'Danach lassen sich Aufmaße direkt aus einem Deal anlegen.' })
         ]),
@@ -429,7 +463,11 @@
     return zeilen.join('\n');
   }
 
+  /* Ein Doppeltipp auf die Deal-Zeile legte zwei Aufmaße an. Solange
+   * eine Übernahme läuft, bleibt jeder weitere Tipp wirkungslos. */
+  var dealLaeuft = false;
   function dealUebernehmen(deal, bekannt, dlg, neuLaden) {
+    if (dealLaeuft) return;
     var e = Zustand.einstellungen || {};
     var PD = global.Pipedrive;
 
@@ -443,6 +481,8 @@
     holenUndAnlegen();
 
     function holenUndAnlegen() {
+      if (dealLaeuft) return;
+      dealLaeuft = true;
       A.toast('Stammdaten werden aus Pipedrive geholt …');
       PD.dealVollstaendig(e, deal).then(function (daten) {
         var projekt = M.neuesProjekt(deal.titel || 'Aufmaß aus Pipedrive');
@@ -450,6 +490,7 @@
         var ergebnis = PD.aufProjektAbbilden(projekt, daten, e);
 
         return Store.projektSpeichern(projekt).then(function () {
+          dealLaeuft = false;
           if (dlg) dlg.schliessen();
           A.projektOeffnenIntern(projekt, 'stammdaten');
           neuLaden();
@@ -458,7 +499,8 @@
                     : 'Aufmaß angelegt. In Pipedrive waren keine Stammdaten hinterlegt.', 'ok');
         });
       }).catch(function (fehler) {
-        A.toast(fehler.message || 'Die Übernahme ist fehlgeschlagen.', 'fehler');
+        dealLaeuft = false;
+        A.toast((fehler && fehler.message) || 'Die Übernahme ist fehlgeschlagen.', 'fehler');
       });
     }
   }
@@ -492,33 +534,124 @@
 
   function importDialog(neuLaden) {
     var dateiEingabe = el('input', {
-      type: 'file', accept: '.json,application/json',
+      type: 'file', accept: '.json,.aufmass,application/json', class: 'versteckt',
       onchange: function (e) {
         var datei = e.target.files && e.target.files[0];
         if (!datei) return;
+        /* Dieselbe Datei muss sich nach einer Fehlermeldung erneut wählen lassen. */
+        var feld = e.target;
+        setTimeout(function () { feld.value = ''; }, 0);
+        /* Eine Aufmaß-Datei mit Fotos ist einige Megabyte groß - nicht
+           hunderte. Eine Riesendatei liefe sonst erst durch den ganzen
+           Speicher, bevor sie als unlesbar gemeldet würde. */
+        if (datei.size > Store.IMPORT_MAX) {
+          A.toast('Die Datei ist zu groß für einen Import (über ' + Math.round(Store.IMPORT_MAX / 1048576) + ' MB).', 'fehler');
+          e.target.value = '';
+          return;
+        }
         var leser = new FileReader();
         leser.onerror = function () { A.toast('Die Datei konnte nicht gelesen werden.', 'fehler'); };
         leser.onload = function () {
           var ergebnis;
+          /* Eine Aufmaß-Datei aus Google Drive (Grunddatei oder Stand des
+             Abgleichs) nimmt den Weg mit Rückfrage und Abgleich - siehe drive.js. */
+          if (global.DriveUI) {
+            var auftrag = null;
+            try { auftrag = global.DriveUI.dateiLesen(leser.result); }
+            catch (lesefehler) { A.toast(lesefehler.message, 'fehler'); return; }
+            if (auftrag) { dlg.schliessen(); global.DriveUI.oeffnen(auftrag); return; }
+          }
           try { ergebnis = Store.importParsen(leser.result); }
           catch (fehler) { A.toast(fehler.message, 'fehler'); return; }
           Store.alleProjekte().then(function (vorhandene) {
+            /* Eine Sicherung („Alle Projekte sichern“) bringt mehrere
+               Projekte mit: alle einlesen, Vorhandenes nur auf Nachfrage
+               überschreiben, sonst als Kopie daneben legen. */
+            if (ergebnis.sicherung) {
+              var ids = {};
+              vorhandene.forEach(function (v) { ids[v.id] = v; });
+              var doppelt = ergebnis.projekte.filter(function (x) { return ids[x.id]; }).length;
+              /* Drei klare Wege: „Abbrechen“ (auch Escape oder ✕) liest
+                 nichts ein. Vorher legte Abbrechen still Kopien an. */
+              var frage = doppelt
+                ? new Promise(function (resolve) {
+                    A.dialogOeffnen({
+                      titel: 'Sicherung einlesen', klein: true,
+                      inhalt: el('p', { style: { marginTop: '0' }, text: ergebnis.projekte.length + ' Projekte in der Sicherung, davon ' + doppelt +
+                        ' bereits auf diesem Gerät. Sollen die vorhandenen überschrieben oder als Kopie daneben angelegt werden?' }),
+                      knoepfe: [
+                        { text: 'Abbrechen', wert: null },
+                        { fuellen: true },
+                        { text: 'Als Kopie anlegen', wert: 'kopie' },
+                        { text: 'Überschreiben', klasse: 'gefahr', wert: 'ueberschreiben' }
+                      ],
+                      beimSchliessen: function (w) { resolve(w || null); }
+                    });
+                  })
+                : Promise.resolve('kopie');
+              frage.then(function (wahl) {
+                if (!wahl) return false;
+                var ueberschreiben = wahl === 'ueberschreiben';
+                var reihe = Promise.resolve();
+                ergebnis.projekte.forEach(function (projekt) {
+                  var zuSpeichern = (ids[projekt.id] && !ueberschreiben)
+                    ? Store.projektKlonen(projekt, (projekt.name || 'Import') + ' (Sicherung)') : projekt;
+                  reihe = reihe.then(function () { return Store.projektSpeichern(zuSpeichern); });
+                });
+                return reihe.then(function () { return true; });
+              }).then(function (eingelesen) {
+                if (!eingelesen) return;
+                A.toast(ergebnis.projekte.length + ' Projekte aus der Sicherung eingelesen.', 'ok');
+                dlg.schliessen(); neuLaden();
+              }).catch(function (fehler) { A.toast(fehler.message || 'Einlesen fehlgeschlagen.', 'fehler'); });
+              return;
+            }
             var gleich = vorhandene.filter(function (v) { return v.id === ergebnis.projekt.id; })[0];
             var fortsetzen = function (projekt) {
               Store.projektSpeichern(projekt).then(function () {
                 A.projektOeffnenIntern(projekt, 'tueren');
                 A.toast('Projekt importiert: ' + projekt.tueren.length + ' Türen.', 'ok');
                 dlg.schliessen(); neuLaden();
-              });
+              }).catch(function (f) { A.toast('Import fehlgeschlagen: ' + ((f && f.message) || 'Speicher nicht erreichbar.'), 'fehler'); });
+            };
+            /* Dasselbe Aufmaß liegt schon hier: nur die Gliederung aus der
+               Datei ergänzen (Standorte, Gebäude, Bereiche, die hier fehlen -
+               Türen und alles andere bleiben, wie sie sind). So kommt eine
+               verlorene Gliederung aus einer Sicherung zurück. */
+            var nurGliederung = function () {
+              Store.projektLaden(gleich.id).then(function (vorhanden) {
+                if (!vorhanden) throw new Error('Das vorhandene Projekt ließ sich nicht laden.');
+                var anzahl = M.gliederungUebernehmen(vorhanden, ergebnis.projekt);
+                if (!anzahl) { A.toast('Die Gliederung aus der Datei ist hier schon vollständig vorhanden.', 'warn'); return; }
+                return Store.projektSpeichern(vorhanden).then(function () {
+                  var geladen = M.migriere(vorhanden);
+                  geladen.id = vorhanden.id;
+                  A.projektOeffnenIntern(geladen, 'struktur');
+                  A.toast(anzahl + (anzahl === 1 ? ' Eintrag' : ' Einträge') + ' der Gliederung übernommen – Türen unverändert.', 'ok');
+                  dlg.schliessen(); neuLaden();
+                });
+              }).catch(function (f) { A.toast(f.message || 'Übernahme fehlgeschlagen.', 'fehler'); });
             };
             if (gleich) {
-              A.bestaetigen('Projekt bereits vorhanden',
-                'Ein Projekt mit derselben Kennung existiert bereits („' + (gleich.kunde || gleich.name) +
-                '“). Soll es überschrieben werden? Andernfalls wird eine Kopie angelegt.',
-                'Überschreiben').then(function (ueberschreiben) {
-                  fortsetzen(ueberschreiben ? ergebnis.projekt
-                    : Store.projektKlonen(ergebnis.projekt, (ergebnis.projekt.name || 'Import') + ' (Import)'));
-                });
+              A.dialogOeffnen({
+                titel: 'Projekt bereits vorhanden', klein: true,
+                inhalt: el('div', {}, [
+                  el('p', { style: { marginTop: '0' }, text: 'Ein Projekt mit derselben Kennung existiert bereits („' +
+                    (gleich.kunde || gleich.name) + '“).' }),
+                  el('p', { class: 'zart', text: '„Nur Gliederung übernehmen“ ergänzt im vorhandenen Projekt die Standorte, ' +
+                    'Gebäude und Bereiche aus der Datei, die hier fehlen – Türen und alles andere bleiben unverändert. ' +
+                    'So lässt sich eine verlorene Gliederung aus einer Sicherung zurückholen. „Überschreiben“ ersetzt ' +
+                    'das ganze Projekt durch die Datei.' })
+                ]),
+                knoepfe: [
+                  { text: 'Abbrechen' },
+                  { fuellen: true },
+                  { text: 'Nur Gliederung übernehmen', klasse: 'weiter', aktion: function () { nurGliederung(); } },
+                  { text: 'Als Kopie anlegen', aktion: function () {
+                    fortsetzen(Store.projektKlonen(ergebnis.projekt, (ergebnis.projekt.name || 'Import') + ' (Import)')); } },
+                  { text: 'Überschreiben', klasse: 'gefahr', aktion: function () { fortsetzen(ergebnis.projekt); } }
+                ]
+              });
             } else { fortsetzen(ergebnis.projekt); }
           });
         };
@@ -528,8 +661,16 @@
     var dlg = A.dialogOeffnen({
       titel: 'Projekt importieren', klein: true,
       inhalt: el('div', {}, [
-        el('p', { class: 'hinweis', text: 'Wählen Sie eine zuvor exportierte Aufmaß-Datei (.json) aus.' }),
-        dateiEingabe
+        el('p', { class: 'hinweis', text: 'Wählen Sie eine zuvor exportierte Aufmaß-Datei (.json) oder eine Aufmaß-Datei aus Google Drive (.aufmass) aus.' }),
+        dateiEingabe,
+        el('div', { class: 'knopfleiste', style: { marginTop: '12px' } }, [
+          el('button', { class: 'haupt', text: 'Datei auswählen …', onclick: function () { dateiEingabe.click(); } }),
+          /* Manche Geräte (iPad, iPhone) bieten Dateien mit unbekannter Endung
+             im Auswahlfenster nicht an - dann ohne Einschränkung auf die Endung. */
+          el('button', { class: 'klein', text: 'Alle Dateien anzeigen',
+            title: 'Falls die gesuchte Datei im Auswahlfenster ausgegraut ist',
+            onclick: function () { dateiEingabe.removeAttribute('accept'); dateiEingabe.click(); } })
+        ])
       ]),
       knoepfe: [{ fuellen: true }, { text: 'Abbrechen' }]
     });
@@ -554,7 +695,7 @@
           'Deal-Nr. ' + p.pipedrive.dealId +
           (p.pipedrive.dealTitel ? ('  ·  ' + p.pipedrive.dealTitel) : '') +
           (p.pipedrive.orgId ? ('  ·  Organisation ' + p.pipedrive.orgId) : '') }),
-        p.pipedrive.dealLink ? el('div', { style: { marginTop: '8px' } },
+        /^https:\/\/[a-z0-9.-]+\.pipedrive\.com\//i.test(p.pipedrive.dealLink || '') ? el('div', { style: { marginTop: '8px' } },
           el('a', { class: 'knopf klein', href: p.pipedrive.dealLink, target: '_blank',
                     rel: 'noopener noreferrer', text: 'Deal in Pipedrive öffnen ↗' })) : null
       ])));
@@ -569,7 +710,8 @@
         A.textFeld(p, 'strasse', 'Straße und Hausnummer'),
         A.textFeld(p, 'plz', 'PLZ', { inputmode: 'numeric' }),
         A.textFeld(p, 'ort', 'Ort'),
-        A.textFeld(p, 'anlagenNr', 'Anlagen-Nr. / Schließanlagen-Nr.')
+        A.textFeld(p, 'anlagenNr', 'Anlagen-Nr. / Schließanlagen-Nr.'),
+        A.textFeld(p, 'oberflaeche', 'Oberfläche der Zylinder <span class="einheit">(Europlan)</span>', { platzhalter: 'z. B. NI = Nickel, MS = Messing' })
       ])
     ]));
 
@@ -691,6 +833,11 @@
       var karte = global.AbgleichUI.zustaendigeKarte(p);
       if (karte) { seite.appendChild(karte); }
     }
+    /* Ebenso: Wo legt der Server den Stand dieses Aufmaßes in Google Drive ab? */
+    if (global.DriveUI) {
+      var ablage = global.DriveUI.ablageKarte(p);
+      if (ablage) { seite.appendChild(ablage); }
+    }
   }
 
   /* =========================================================================
@@ -715,6 +862,33 @@
       el('button', { class: 'haupt', text: '+ Standort',
         onclick: function () { knotenAnlegen('standort', null, neuZeichnen); } })
     ]));
+
+    /* Türen, deren Bereich es nicht mehr gibt: Die Gliederung ist auf
+       anderem Weg verschwunden (etwa durch einen Abgleich), die Türen
+       sind vollständig. Die fehlenden Bereiche lassen sich unter denselben
+       Kennungen wieder anlegen - dann hängen die Türen wieder daran. */
+    var verwaist = M.verwaisteBereiche(p);
+    if (verwaist.length) {
+      var betroffen = verwaist.reduce(function (n, v) { return n + v.tueren.length; }, 0);
+      seite.appendChild(el('div', { class: 'meldung warn verwaist-hinweis' }, el('div', {}, [
+        el('b', { text: 'Gliederung fehlt: ' }),
+        betroffen + (betroffen === 1 ? ' Tür verweist' : ' Türen verweisen') + ' auf ' + verwaist.length +
+          (verwaist.length === 1 ? ' Bereich, den' : ' Bereiche, die') + ' es in der Gliederung nicht mehr gibt – ' +
+          'etwa nach einem Abgleich, bei dem die Gliederung verloren ging. Die Türen selbst sind vollständig. ' +
+          '„Bereiche wiederherstellen“ legt die fehlenden Bereiche unter einem neuen Standort wieder an; die Türen hängen ' +
+          'dann wieder daran, und die Einträge lassen sich umbenennen. Liegt eine Sicherung von vorher vor, lässt sich ' +
+          'stattdessen auf der Projektübersicht über „Projekt importieren“ nur die Gliederung aus ihr übernehmen.',
+        el('div', { class: 'knopfleiste', style: { marginTop: '8px' } }, [
+          el('button', { class: 'klein haupt', text: 'Bereiche wiederherstellen', onclick: function () {
+            A.schrittMerken('Bereiche wiederhergestellt');
+            var neu = M.bereicheWiederherstellen(p);
+            A.alsGeaendertMarkieren();
+            A.toast(neu.length + ' Einträge angelegt – bitte umbenennen. Alle Türen hängen wieder an ihrem Bereich.', 'ok');
+            neuZeichnen();
+          } })
+        ])
+      ])));
+    }
 
     var wurzeln = M.kinderVon(p, null);
     if (!wurzeln.length) {
@@ -887,8 +1061,9 @@
     return M.tuerenUnter(Zustand.projekt, knotenId).length;
   }
 
-  function knotenZeichnen(knoten, neuZeichnen) {
+  function knotenZeichnen(knoten, neuZeichnen, tiefe) {
     var p = Zustand.projekt;
+    tiefe = tiefe || 0;
     var kinder = M.kinderVon(p, knoten.id);
     var konfig = EBENEN[knoten.ebene] || EBENEN.bereich;
     var anzahl = tuerenImKnoten(knoten.id);
@@ -956,9 +1131,11 @@
       ])
     ]);
 
-    if (kinder.length) {
+    /* Tiefer als zwölf Ebenen gliedert niemand - eine solche Tiefe kann
+       nur ein Kreis in fremden Daten sein, und der wird nicht gezeichnet. */
+    if (kinder.length && tiefe < 12) {
       var unterliste = el('ul');
-      kinder.forEach(function (k) { unterliste.appendChild(knotenZeichnen(k, neuZeichnen)); });
+      kinder.forEach(function (k) { unterliste.appendChild(knotenZeichnen(k, neuZeichnen, tiefe + 1)); });
       eintrag.appendChild(unterliste);
     }
     return eintrag;

@@ -31,15 +31,24 @@
     schliessungen: { name: 'Schließung', bezeichnung: function (s) { return s.kuerzel || s.bezeichnung || 'ohne Kürzel'; },
                      unterlisten: ['personen'] },
     standorte: { name: 'Gliederung', bezeichnung: function (k) { return k.name || 'ohne Namen'; },
-                 unterlisten: [] }
+                 unterlisten: [] },
+    freigabenLokal: { name: 'Freigabe', bezeichnung: function (f) { return f.erstellt || 'Freigabe'; },
+                      unterlisten: [] },
+    freigabeAntworten: { name: 'Rückmeldung', bezeichnung: function (f) { return f.am || 'Rückmeldung'; },
+                         unterlisten: [] },
+    mitarbeiter: { name: 'Mitarbeiter', bezeichnung: function (m) { return m.name || 'ohne Namen'; },
+                   unterlisten: [] },
+    gruppen: { name: 'Gruppe', bezeichnung: function (g) { return g.name || 'ohne Namen'; },
+               unterlisten: [] }
   };
 
   /* Verständliche Namen für die Angaben, über die gestritten werden kann. */
   var FELDNAMEN = {
     nummer: 'Tür-Nr.', bezeichnung: 'Bezeichnung / Raum', kategorie: 'Türkategorie',
+    gleichschliessendMit: 'Gleichschließend mit', produktcode: 'Type / Produktcode', oberflaeche: 'Oberfläche', eigenschluesselVorgeplant: 'Eigenschlüssel vorgeplant',
     strukturId: 'Standort / Bereich', etage: 'Etage', anzahl: 'Anzahl baugleicher Türen',
     status: 'Status', notiz: 'Bemerkung', nacharbeit: 'Nacharbeit', nacharbeitText: 'Nacharbeit',
-    masseAussen: 'Zylinderlänge außen', masseInnen: 'Zylinderlänge innen',
+    masseAussen: 'Zylinderlänge außen', masseInnen: 'Zylinderlänge innen', zylinderPositionen: 'Zylinderlängen je Stück',
     zylinderBauform: 'Zylinder-Bauform', zylinderAusfuehrung: 'Zylinder-Ausführung',
     zylinderKnaufseite: 'Knaufseite',
     beschlagBauform: 'Beschlag-Bauform', beschlagSicherheit: 'Beschlag-Sicherheit',
@@ -70,21 +79,25 @@
     anlagenart: 'Art der Anlage', systemMechanik: 'Mechanisches System',
     systemElektronik: 'Elektronisches System', systemDetail: 'Detail zur Anlage',
     bemerkung: 'Bemerkung', kommission: 'Kommission', lieferAdresse: 'Lieferadresse',
-    kuerzel: 'Kürzel', traegerArt: 'Trägerart', gruppenName: 'Gruppenname',
-    medienTyp: 'Art des Mediums', anzahlMedien: 'Anzahl Medien',
+    kuerzel: 'Kürzel', art: 'Art der Spalte', traeger: 'Träger', medien: 'Medien',
+    gruppen: 'Gruppen', gruppeId: 'Gruppe', mitarbeiterId: 'Mitarbeiter', freigabe: 'Freigabe des Kunden',
     name: 'Name', funktion: 'Funktion / Abteilung', typ: 'Rang im Plan',
     sort: 'Reihenfolge', parentId: 'übergeordnet', ebene: 'Ebene',
     beschriftung: 'Bildunterschrift'
   };
 
   /* Angaben, die das Gerät selbst führt und über die nie gestritten wird. */
-  var EGAL = { geaendert: true, schemaVersion: true, statusVonHand: true };
+  var EGAL = { geaendert: true, schemaVersion: true };
 
   /* Schlüssel, die nie aus Daten in ein Objekt gelangen dürfen: Sie
      würden nicht das Objekt, sondern seinen Bauplan verändern. (Als
      Vergleich, nicht als Nachschlagetabelle: In einem Objekt-Literal
      setzt "__proto__:" den Bauplan, statt einen Eintrag anzulegen.) */
   function schluesselErlaubt(k) { return k !== '__proto__' && k !== 'constructor' && k !== 'prototype'; }
+  /* Ein Eintrag ohne Bilddaten - die Basis trägt nie welche */
+  function ohneBild(x) {
+    return x === undefined ? x : JSON.parse(JSON.stringify(x, function (k, v) { return k === 'dataUrl' ? '' : v; }));
+  }
   function schluesselVon(objekte) {
     var alle = {};
     objekte.forEach(function (o) {
@@ -116,7 +129,7 @@
     return false;
   }
   function nachId(liste) {
-    var aus = {};
+    var aus = Object.create(null);
     (liste || []).forEach(function (x) { if (x && x.id) { aus[x.id] = x; } });
     return aus;
   }
@@ -172,6 +185,30 @@
     return ergebnis;
   }
 
+  /* Türen und Spalten tragen ihre Kreuze nicht selbst, sie stehen im Plan.
+     Wer an einer Tür nur ein Kreuz gesetzt hat, hat sie trotzdem bearbeitet:
+     Löscht die andere Seite sie, ist das eine Frage an den Benutzer - sonst
+     verschwände die Arbeit ohne ein Wort. */
+  var MIT_KREUZEN = { tueren: true, schliessungen: true };
+  function kreuzeAnders(zusammenhang, schluessel, seite, id) {
+    return !!(MIT_KREUZEN[schluessel] && zusammenhang.kreuze && zusammenhang.kreuze[seite][id]);
+  }
+  /* Welche Türen und Spalten haben auf dieser Seite andere Kreuze als in der
+     Basis? Kreuze, die nur mit einer dort gelöschten Tür oder Spalte
+     verschwunden sind, zählen nicht. */
+  function geaenderteKreuze(basis, seite) {
+    var aus = Object.create(null);
+    var b = (basis && basis.matrix) || {}, x = (seite && seite.matrix) || {};
+    var tueren = nachId(seite && seite.tueren), spalten = nachId(seite && seite.schliessungen);
+    schluesselVon([b, x]).forEach(function (k) {
+      if (norm(b[k]) === norm(x[k])) { return; }
+      var teile = k.split('|');
+      if (!tueren[teile[0]] || !spalten[teile[1]]) { return; }
+      aus[teile[0]] = true; aus[teile[1]] = true;
+    });
+    return aus;
+  }
+
   /* Eine Liste von Datensätzen mit id zusammenführen. */
   function liste(basis, meins, server, zusammenhang, schluessel, konflikte, bericht) {
     var b = nachId(basis), m = nachId(meins), s = nachId(server);
@@ -205,13 +242,19 @@
 
       /* Auf einer Seite entfernt */
       if (inB && !inM && inS) {
-        if (gleich(b[id], s[id])) { bericht.entfernt++; return; }   /* drüben unverändert -> weg */
+        if (gleich(ohneBild(b[id]), ohneBild(s[id])) && !kreuzeAnders(zusammenhang, schluessel, 'server', id)) {
+          bericht.entfernt++; return;   /* drüben unverändert -> weg (Bilddaten zählen nicht: die Basis hat keine) */
+        }
+        if (zusammenhang.bleibt && MIT_KREUZEN[schluessel]) { zusammenhang.bleibt[id] = 'server'; }
         konflikte.push(geloeschtKonflikt(zusammenhang, schluessel, id, null, s[id]));
         aus.push(kopie(s[id]));
         return;
       }
       if (inB && inM && !inS) {
-        if (gleich(b[id], m[id])) { bericht.entfernt++; return; }    /* hier unverändert -> weg */
+        if (gleich(ohneBild(b[id]), ohneBild(m[id])) && !kreuzeAnders(zusammenhang, schluessel, 'meins', id)) {
+          bericht.entfernt++; return;   /* hier unverändert -> weg */
+        }
+        if (zusammenhang.bleibt && MIT_KREUZEN[schluessel]) { zusammenhang.bleibt[id] = 'meins'; }
         konflikte.push(geloeschtKonflikt(zusammenhang, schluessel, id, m[id], null));
         aus.push(kopie(m[id]));
         return;
@@ -247,6 +290,8 @@
       feld: '__geloescht',
       feldName: meins ? 'auf der anderen Seite gelöscht' : 'hier gelöscht',
       geloescht: true,
+      meinsGeloescht: !meins,
+      serverGeloescht: !server,
       meins: meins ? kennung.text + ' (geändert)' : '(gelöscht)',
       server: server ? kennung.text + ' (geändert)' : '(gelöscht)'
     };
@@ -263,7 +308,12 @@
 
     var schluessel = schluesselVon([b, m, s]);
 
-    var oben = { bereich: 'Aufmaß', bezeichnung: m.kunde || s.kunde || 'Aufmaß', pfad: 'projekt' };
+    var oben = { bereich: 'Aufmaß', bezeichnung: m.kunde || s.kunde || 'Aufmaß', pfad: 'projekt',
+      kreuze: { meins: geaenderteKreuze(b, m), server: geaenderteKreuze(b, s) },
+      bleibt: Object.create(null) };   /* einseitig gelöscht, aber strittig: id -> Seite, die sie noch hat */
+    /* Der Plan kommt zuletzt: Er richtet sich danach, welche Türen und Spalten bleiben. */
+    schluessel = schluessel.filter(function (k) { return k !== 'matrix'; })
+      .concat(schluessel.indexOf('matrix') === -1 ? [] : ['matrix']);
 
     schluessel.forEach(function (k) {
       if (EGAL[k]) { ergebnis[k] = norm(m[k] !== undefined ? m[k] : s[k]); return; }
@@ -273,7 +323,42 @@
         return;
       }
       if (k === 'matrix') {
-        ergebnis[k] = matrix(b[k], m[k], s[k], konflikte, bericht, ergebnis);
+        ergebnis[k] = matrix(b[k], m[k], s[k], konflikte, bericht, oben.bleibt);
+        return;
+      }
+      /* Zuordnungen der Kundenkennungen: beide Seiten vereinigen - ein Streit
+         darüber wäre keinem zu erklären, und jede Zuordnung ist für sich richtig. */
+      /* Europlan: Namen der Zentralgruppen und abgelehnte Vorschläge -
+         beide Seiten zusammen, bei gleichem Eintrag gilt dieses Gerät */
+      if (k === 'europlanNamen') {
+        /* je Spalte drei Wege: Was ein Gerät geändert oder gelöscht hat, gilt;
+           haben beide geändert, gilt dieses Gerät - außer es hat nur gelöscht */
+        var obj = function (q) { return (q && typeof q === 'object' && !Array.isArray(q)) ? q : {}; };
+        var bb = obj(b[k]), mm = obj(m[k]), ss = obj(s[k]), namen = {};
+        var text = function (v) { return v && typeof v === 'object' ? JSON.stringify({ name: String(v.name || ''), nummer: String(v.nummer || '') }) : ''; };
+        Object.keys(Object.assign({}, bb, mm, ss)).forEach(function (kk) {
+          if (!schluesselErlaubt(kk)) { return; }
+          var wb = text(bb[kk]), wm = text(mm[kk]), ws = text(ss[kk]);
+          /* hier zurückgesetzt, dort umbenannt: der neue Name geht nicht verloren */
+          var w = (wm !== wb && !(wm === '' && ws !== wb)) ? wm : ws;
+          if (w) { namen[kk] = JSON.parse(w); }
+        });
+        ergebnis[k] = namen;
+        return;
+      }
+      if (k === 'europlanVorschlaegeAus') {
+        var aus = [];
+        [s[k], m[k]].forEach(function (q) { (Array.isArray(q) ? q : []).forEach(function (x) { if (typeof x === 'string' && aus.indexOf(x) === -1) { aus.push(x); } }); });
+        ergebnis[k] = aus;
+        return;
+      }
+      if (k === 'kundenKennungen') {
+        var vereinigt = {};
+        [s[k], m[k]].forEach(function (q) {
+          if (!q || typeof q !== 'object' || Array.isArray(q)) { return; }
+          Object.keys(q).forEach(function (kk) { if (schluesselErlaubt(kk) && typeof q[kk] === 'string') { vereinigt[kk] = q[kk]; } });
+        });
+        ergebnis[k] = vereinigt;
         return;
       }
       var e = dreiWege(b[k], m[k], s[k]);
@@ -296,12 +381,23 @@
   }
 
   /* Der Kreuzschließplan ist eine Zuordnung Schlüssel -> Wert. */
-  function matrix(basis, meins, server, konflikte, bericht) {
+  function matrix(basis, meins, server, konflikte, bericht, bleibt) {
+    var streitig = bleibt || {};
     var b = basis || {}, m = meins || {}, s = server || {};
     var aus = {};
     var schluessel = schluesselVon([b, m, s]);
 
     schluessel.forEach(function (k) {
+      /* Tür oder Spalte ist auf einer Seite gelöscht, bleibt aber vorerst:
+         Dann gelten die Kreuze der Seite, die sie noch hat. Der Drei-Wege-
+         Vergleich hielte ihr Fehlen sonst für „Kreuz entfernt“, und die
+         behaltene Tür stünde ohne ihre Berechtigungen da. */
+      var teile = k.split('|'), seite = streitig[teile[0]] || streitig[teile[1]];
+      if (seite) {
+        var wert = seite === 'server' ? s[k] : m[k];
+        if (norm(wert) !== '') { aus[k] = wert; }
+        return;
+      }
       var e = dreiWege(b[k], m[k], s[k]);
       if (e.herkunft === 'streit') {
         konflikte.push({
@@ -325,10 +421,43 @@
   function anwenden(ergebnis, konflikte, wahl) {
     var aus = kopie(ergebnis);
     (konflikte || []).forEach(function (k) {
-      if ((wahl || {})[k.id] !== 'server') { return; }   /* meine Fassung steht schon */
+      var seite = (wahl || {})[k.id] === 'server' ? 'server' : 'meins';
+      if (k.geloescht) {
+        /* Gelöscht gegen geändert: Das Ergebnis führt den Eintrag vorerst
+           weiter. Entscheidet sich der Benutzer für die Seite, die ihn
+           gelöscht hat, fliegt er jetzt heraus - samt seinen Kreuzen. */
+        if ((seite === 'server' && k.serverGeloescht) || (seite === 'meins' && k.meinsGeloescht)) { entfernen(aus, k.id); }
+        return;
+      }
+      if (seite !== 'server') { return; }   /* meine Fassung steht schon */
       setzen(aus, k, k.server);
     });
     return aus;
+  }
+
+  /* Einen Listeneintrag nach seinem Konfliktpfad entfernen:
+     projekt/<liste>/<id>[/<unterliste>/<id>]:__geloescht */
+  function entfernen(projekt, konfliktId) {
+    var teile = String(konfliktId).split(':')[0].split('/');
+    var stelle = projekt, i = 1;
+    while (i + 1 < teile.length) {
+      var listenName = teile[i], id = teile[i + 1];
+      if (!Array.isArray(stelle[listenName])) { return; }
+      if (i + 2 >= teile.length) {
+        stelle[listenName] = stelle[listenName].filter(function (x) { return !(x && x.id === id); });
+        if (stelle === projekt && (listenName === 'tueren' || listenName === 'schliessungen') && projekt.matrix) {
+          Object.keys(projekt.matrix).forEach(function (key) {
+            var p = key.split('|');
+            if (p[0] === id || p[1] === id) { delete projekt.matrix[key]; }
+          });
+        }
+        return;
+      }
+      var ziel = null;
+      stelle[listenName].forEach(function (x) { if (x && x.id === id) { ziel = x; } });
+      if (!ziel) { return; }
+      stelle = ziel; i += 2;
+    }
   }
 
   function setzen(projekt, konflikt, wert) {

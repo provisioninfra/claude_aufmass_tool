@@ -97,6 +97,17 @@ $e = Aufmass_Projekte::loeschen('gibt-es-nicht', $weber);
 pruefe(is_wp_error($e) && $e->get_error_data()['status'] === 404, 'ein unbekanntes Aufmaß meldet 404');
 $e = Aufmass_Projekte::speichern('prj-2', mappe(array('id' => 'prj-2', 'kunde' => 'Zurückgeholt')), $p2['version'], $kraus);
 pruefe(!is_wp_error($e) && $e['geloescht'] === false, 'erneutes Speichern holt es aus dem Papierkorb', fehlertext($e));
+$v = $e['version'];
+$e = Aufmass_Projekte::loeschen('prj-2', $kraus, $v - 1);
+pruefe(is_wp_error($e) && $e->get_error_data()['status'] === 409 && isset($e->get_error_data()['server']['daten']),
+    'Löschen mit veralteter Version: 409 samt Serverstand, nichts gelöscht', fehlertext($e));
+pruefe(Aufmass_Projekte::laden('prj-2')['geloescht'] === false, 'das Aufmaß ist noch da');
+$e = Aufmass_Projekte::loeschen('prj-2', $kraus, $v);
+pruefe(!is_wp_error($e) && Aufmass_Projekte::laden('prj-2')['geloescht'] === true, 'mit der aktuellen Version wird gelöscht', fehlertext($e));
+$e = Aufmass_Projekte::loeschen('prj-2', $kraus, $v);
+pruefe(!is_wp_error($e), 'ein zweites Löschen (Antwort verloren) ist kein Fehler', fehlertext($e));
+$p2 = Aufmass_Projekte::laden('prj-2');
+$e = Aufmass_Projekte::speichern('prj-2', mappe(array('id' => 'prj-2', 'kunde' => 'Zurückgeholt')), $p2['version'], $kraus);
 
 echo "\n== Liste und Marke ==\n";
 $alles = Aufmass_Projekte::liste('');
@@ -185,6 +196,9 @@ $e2 = Aufmass_Fotos::speichern('f1', 'prj-1', 't1', $jpeg, 'image/jpeg', $kraus)
 pruefe(!is_wp_error($e2), 'ein zweiter Versuch mit demselben Foto ist unschädlich', fehlertext($e2));
 pruefe(count($wpdb->get_results("SELECT id FROM wp_aufmass_fotos WHERE id = 'f1'")) === 1,
     'und legt keine zweite Zeile an');
+$e3 = Aufmass_Fotos::speichern('f1', 'prj-2', 't1', $jpeg, 'image/jpeg', $kraus);
+pruefe(is_wp_error($e3) && $e3->get_error_data()['status'] === 409,
+    'dieselbe Fotokennung für ein anderes Aufmaß wird abgewiesen, nicht still als „schon da“ gemeldet', fehlertext($e3));
 
 $e = Aufmass_Fotos::speichern('f-pdf', 'prj-1', 't1', '%PDF-1.4 ...', 'application/pdf', $kraus);
 pruefe(is_wp_error($e) && $e->get_error_data()['status'] === 415, 'ein PDF wird abgewiesen', fehlertext($e));
@@ -206,13 +220,29 @@ pruefe(Aufmass_Fotos::typ_erkennen($png) === 'image/png', 'PNG wird am Dateianfa
 pruefe(Aufmass_Fotos::typ_erkennen('RIFF' . str_repeat('x', 4) . 'WEBP') === 'image/webp', 'WebP wird erkannt');
 pruefe(Aufmass_Fotos::typ_erkennen('GIF89a') === '', 'GIF gilt nicht als erlaubtes Format');
 
-echo "\n== Verwaiste Fotos aufräumen ==\n";
+echo "\n== Verwaiste Fotos: vormerken statt löschen ==\n";
 $vorher = count(Aufmass_Fotos::vorhandene('prj-1'));
 pruefe($vorher === 2, 'zwei Fotos liegen zu prj-1', $vorher);
 $pfadPng = Aufmass_Fotos::holen('f-png')['pfad'];
 $weg = Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitFoto);   /* enthält nur f1 */
-pruefe($weg === 1, 'ein nicht mehr verwendetes Foto wird weggeräumt', $weg);
-pruefe(!file_exists($pfadPng), 'die Datei ist auch von der Platte verschwunden');
+pruefe($weg === 1, 'ein nicht mehr verwendetes Foto wird vorgemerkt', $weg);
+pruefe(file_exists($pfadPng) && Aufmass_Fotos::holen('f-png') !== null,
+    'es bleibt vorerst liegen - ein fehlerhaftes Speichern kostet kein Foto');
+pruefe(Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitFoto) === 0, 'ein zweites Speichern merkt es nicht noch einmal vor');
+pruefe(Aufmass_Fotos::verwaiste_loeschen() === 0 && file_exists($pfadPng), 'innerhalb der Schonfrist räumt auch die tägliche Aufgabe nichts weg');
+$mitBeiden = $mitFoto;
+$mitBeiden['tueren'][0]['fotos'][] = array('id' => 'f-png');
+Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitBeiden);
+pruefe($GLOBALS['wpdb']->get_var("SELECT verwaist_am FROM wp_aufmass_fotos WHERE id = 'f-png'") === null,
+    'kommt das Foto im nächsten Stand wieder vor, fällt der Vermerk weg');
+$GLOBALS['wpdb']->query("UPDATE wp_aufmass_fotos SET verwaist_am = '2000-01-01 00:00:00.000000' WHERE id = 'f1'");
+Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitBeiden);
+pruefe(Aufmass_Fotos::verwaiste_loeschen() === 0 && Aufmass_Fotos::holen('f1') !== null,
+    'auch ein lange vorgemerktes Foto ist gerettet, sobald es wieder vorkommt');
+Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitFoto);
+$GLOBALS['wpdb']->query("UPDATE wp_aufmass_fotos SET verwaist_am = '2000-01-01 00:00:00.000000' WHERE id = 'f-png'");
+pruefe(Aufmass_Fotos::verwaiste_loeschen() === 1, 'nach der Schonfrist wird es entfernt');
+pruefe(!file_exists($pfadPng) && Aufmass_Fotos::holen('f-png') === null, 'die Datei ist dann auch von der Platte verschwunden');
 pruefe(Aufmass_Fotos::holen('f1') !== null, 'das noch verwendete Foto bleibt');
 
 echo "\n== Sitzungen ==\n";
@@ -230,12 +260,46 @@ function token($paar, $zusatz = array()) {
         'iss' => 'https://accounts.google.com', 'aud' => '111-abc.apps.googleusercontent.com',
         'sub' => 'u-neu', 'email' => 'neu@provision-infra.de', 'email_verified' => true,
         'hd' => 'provision-infra.de', 'name' => 'Neue Person',
-        'iat' => time() - 10, 'exp' => time() + 3600), $zusatz)));
+        'iat' => time() - 10, 'exp' => time() + 3600,
+        /* Jeder Ausweis anders - wie bei Google, wo kein Ausweis dem anderen gleicht */
+        'nonce' => bin2hex(random_bytes(6))), $zusatz)));
     openssl_sign($kopf . '.' . $inhalt, $sig, $paar, OPENSSL_ALGO_SHA256);
     return $kopf . '.' . $inhalt . '.' . b64t($sig);
 }
 
 $_COOKIE = array();
+/* Ohne Organisationsdomäne ist die Anmeldung gesperrt */
+update_option('aufmass_domaene', '');
+$e = Aufmass_Anmeldung::anmelden(token($paar));
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_eingerichtet' && stripos($e->get_error_message(), 'domäne') !== false,
+    'ohne Organisationsdomäne wird niemand angemeldet - auch kein Konto der Organisation', fehlertext($e));
+update_option('aufmass_domaene', 'provision-infra.de');
+/* Derselbe Ausweis gilt genau einmal */
+$selbe = token($paar);
+$e1 = Aufmass_Anmeldung::anmelden($selbe);
+$e2 = Aufmass_Anmeldung::anmelden($selbe);
+pruefe(!is_wp_error($e1) && is_wp_error($e2) && $e2->get_error_code() === 'anmeldung_abgelehnt' && strpos($e2->get_error_message(), 'bereits verwendet') !== false,
+    'derselbe Ausweis gilt nur einmal - ein mitgelesener Ausweis eröffnet keine zweite Sitzung', fehlertext($e2));
+Aufmass_Anmeldung::abmelden();
+$_COOKIE = array();
+/* Ein alter Ausweis wird abgelehnt, auch wenn er noch nicht abgelaufen ist */
+$e = Aufmass_Anmeldung::anmelden(token($paar, array('iat' => time() - 1200)));
+pruefe(is_wp_error($e) && strpos($e->get_error_message(), 'zu alt') !== false, 'ein 20 Minuten alter Ausweis wird abgelehnt', fehlertext($e));
+/* Neue Konten erst nach Freigabe - wenn so eingestellt */
+update_option('aufmass_neue_freigeben', '1');
+$e = Aufmass_Anmeldung::anmelden(token($paar, array('sub' => 'u-wartet', 'email' => 'wartet@provision-infra.de', 'name' => 'W. Wartet')));
+pruefe(is_wp_error($e) && $e->get_error_code() === 'freigabe_noetig' && $e->get_error_data()['status'] === 403,
+    'mit der Einstellung „erst freigeben“ bekommt ein neues Konto keine Sitzung, sondern den Hinweis', fehlertext($e));
+pruefe((int) $wpdb->get_var("SELECT aktiv FROM wp_aufmass_benutzer WHERE id = 'u-wartet'") === 0 && empty($_COOKIE['aufmass_sitzung']),
+    'der Zugang ist angelegt, aber gesperrt - und es gibt kein Cookie');
+$e = Aufmass_Anmeldung::anmelden(token($paar, array('sub' => 'u-wartet', 'email' => 'wartet@provision-infra.de')));
+pruefe(is_wp_error($e) && $e->get_error_code() === 'gesperrt', 'ein zweiter Versuch meldet: gesperrt oder noch nicht freigegeben', fehlertext($e));
+$wpdb->update('wp_aufmass_benutzer', array('aktiv' => 1), array('id' => 'u-wartet'));
+$e = Aufmass_Anmeldung::anmelden(token($paar, array('sub' => 'u-wartet', 'email' => 'wartet@provision-infra.de')));
+pruefe(!is_wp_error($e) && $e['benutzer']['id'] === 'u-wartet', 'nach der Freigabe geht die Anmeldung', fehlertext($e));
+Aufmass_Anmeldung::abmelden();
+$_COOKIE = array();
+update_option('aufmass_neue_freigeben', '0');
 $e = Aufmass_Anmeldung::anmelden(token($paar));
 pruefe(!is_wp_error($e) && $e['benutzer']['id'] === 'u-neu', 'die Anmeldung legt den Benutzer an', fehlertext($e));
 pruefe($e['benutzer']['rolle'] === 'mitarbeit', 'ein weiterer Benutzer bekommt nur Mitarbeit', $e['benutzer']['rolle']);
@@ -383,6 +447,25 @@ $html = seite_rendern();
 pruefe(strpos($html, 'Nur ein gesperrter Zugang') !== false, 'eine erfundene Kennung wird abgewiesen');
 $_POST = array();
 
+echo "\n== Einstellungsseite: Herkunft der Aufrufe ==\n";
+$_SERVER['REMOTE_ADDR'] = '203.0.113.44';
+unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+$html = seite_rendern();
+pruefe(strpos($html, 'Herkunft der Aufrufe') !== false && strpos($html, '<code>203.0.113.44</code>') !== false, 'die Seite zeigt, von welcher Adresse der Aufruf kommt');
+pruefe(preg_match('/name="aufmass_hinter_proxy" value="1"(?![^>]*checked)/', $html) === 1, 'der Haken „hinter Proxy“ ist aus');
+$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+$_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.45';
+$html = seite_rendern();
+pruefe(strpos($html, '<code>203.0.113.45</code>') !== false && strpos($html, 'weitergereicht') !== false && strpos($html, 'X-Forwarded-For: 203.0.113.45') !== false,
+    'hinter einem internen Proxy nennt sie die weitergereichte Adresse und das Kopffeld');
+$_SERVER['HTTP_X_FORWARDED_FOR'] = "203.0.113.46\r\n<script>alert(1)</script>";
+$html = seite_rendern();
+pruefe(strpos($html, '<script>alert(1)</script>') === false && strpos($html, '&lt;script&gt;') !== false, 'ein bösartiges Kopffeld landet nicht als HTML auf der Seite');
+unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+$html = seite_rendern();
+pruefe(strpos($html, 'interne Adresse ohne Kopffeld') !== false, 'eine interne Adresse ohne Kopffeld wird als Problem benannt');
+pruefe(preg_match('/Warning|Notice|Deprecated|Fatal/', $html) === 0, 'auch diese Zeile entsteht ohne PHP-Meldungen');
+
 echo "\n== Erfundene Kennungen ==\n";
 /* Ohne Existenzprüfung griffe die Regel "herrenlos darf jeder übernehmen"
    auch für eine frei erfundene Kennung. */
@@ -425,6 +508,100 @@ pruefe($rueckwaerts === 0, 'jetzt() läuft über ' . $n . ' Aufrufe und zwei Sek
 $m = Aufmass_Datenbank::marke(); $j = Aufmass_Datenbank::jetzt();
 pruefe(abs(strtotime(substr($m, 0, 19)) - strtotime(substr($j, 0, 19))) <= 1, 'marke() und jetzt() zeigen dieselbe Uhr');
 pruefe(preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $j) === 1, 'jetzt() hat immer sechs Nachkommastellen', $j);
+
+echo "\n== Marke vom Gerät: Bruchteil läuft nie auf sieben Stellen über ==\n";
+$z = Aufmass_Datenbank::marke_zu_zeit('2026-03-01T10:00:09.9999996Z');
+pruefe(preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $z) === 1, 'sechs Nachkommastellen, auch bei 0,9999996', $z);
+pruefe($z === '2026-03-01 10:00:07.999999', 'Spanne abgezogen, Bruchteil abgeschnitten', $z);
+pruefe(Aufmass_Datenbank::marke_zu_zeit('2026-03-01T10:00:09Z') === '2026-03-01 10:00:07.000000', 'ohne Bruchteil: .000000');
+pruefe(Aufmass_Datenbank::marke_zu_zeit('Unsinn') === '1970-01-01 00:00:00.000000', 'Unlesbares ergibt den Anfang der Zeit');
+
+echo "\n== Zwei Geräte legen gleichzeitig dasselbe Aufmaß an ==\n";
+/* Das zweite Gerät hat beim Lesen noch keine Zeile gesehen, sein Einfügen
+   scheitert aber am Schlüssel: Das muss ein Konflikt mit Serverstand sein,
+   kein stilles „gespeichert“ mit fremden Daten. */
+class WPDB_Blind extends WPDB_Attrappe {
+    public $blind = '';
+    public function get_row($sql, $art = ARRAY_A) {
+        if ($this->blind !== '' && strpos($sql, "id = '" . $this->blind . "'") !== false) { $this->blind = ''; return null; }
+        return parent::get_row($sql, $art);
+    }
+}
+$wpdbAlt = $GLOBALS['wpdb'];
+$GLOBALS['wpdb'] = new WPDB_Blind();
+$geraetA = test_benutzer('u-ga', 'Gerät A');
+$geraetB = test_benutzer('u-gb', 'Gerät B');
+$erst = Aufmass_Projekte::speichern('prj-race', mappe(array('id' => 'prj-race', 'kunde' => 'Erstes Gerät')), 0, $geraetA);
+pruefe(!is_wp_error($erst) && (int) $erst['version'] === 1, 'das erste Gerät legt an', fehlertext($erst));
+$GLOBALS['wpdb']->blind = 'prj-race';
+$zweit = Aufmass_Projekte::speichern('prj-race', mappe(array('id' => 'prj-race', 'kunde' => 'Zweites Gerät')), 0, $geraetB);
+$zweitDaten = is_wp_error($zweit) ? $zweit->get_error_data() : array();
+pruefe(is_wp_error($zweit) && isset($zweitDaten['status']) && $zweitDaten['status'] === 409, 'das zweite bekommt einen Konflikt (409), kein „gespeichert“', fehlertext($zweit));
+$server = is_wp_error($zweit) ? $zweit->get_error_data() : array();
+pruefe(isset($server['server']['daten']['kunde']) && $server['server']['daten']['kunde'] === 'Erstes Gerät' && (int) $server['server']['version'] === 1,
+    'mit dem Serverstand des ersten Geräts zum Zusammenführen', json_encode(isset($server['server']) ? array($server['server']['version'], $server['server']['daten']['kunde']) : $server));
+$nachher = Aufmass_Projekte::laden('prj-race');
+pruefe($nachher['daten']['kunde'] === 'Erstes Gerät' && (int) $nachher['version'] === 1, 'der Serverstand ist unverändert');
+$zust = Aufmass_Projekte::zustaendige_von('prj-race');
+pruefe(count($zust) === 1 && $zust[0]['id'] === 'u-ga', 'zuständig ist nur, wer wirklich angelegt hat', json_encode($zust));
+$GLOBALS['wpdb'] = $wpdbAlt;
+
+echo "\n== Die Kennung gilt nur in genauer Schreibweise ==\n";
+/* Der echte Server (MySQL/MariaDB) vergleicht Text ohne Rücksicht auf Groß-
+   und Kleinschreibung; die Attrappe tut es ihm gleich. Wer nicht zuständig
+   ist, darf sich über eine andere Schreibweise kein Recht erschleichen. */
+$fremd = test_benutzer('u-fremd', 'F. Fremd');
+$e = Aufmass_Projekte::speichern('prj-genau', mappe(array('id' => 'prj-genau', 'kunde' => 'Original')), 0, $weber);
+pruefe(!is_wp_error($e) && $e['version'] === 1, 'ein Aufmaß mit kleingeschriebener Kennung entsteht', fehlertext($e));
+$e = Aufmass_Projekte::speichern('PRJ-genau', mappe(array('id' => 'PRJ-genau', 'kunde' => 'Überschrieben')), 1, $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'kennung_ungueltig', 'Speichern unter „PRJ-…“ wird abgewiesen', fehlertext($e));
+$e = Aufmass_Projekte::speichern('PRJ-genau', mappe(array('id' => 'PRJ-genau', 'kunde' => 'Überschrieben')), 0, $fremd);
+pruefe(is_wp_error($e), 'auch als vermeintlich neues Aufmaß', fehlertext($e));
+$da = Aufmass_Projekte::laden('prj-genau');
+pruefe($da['daten']['kunde'] === 'Original' && $da['version'] === 1, 'der Stand ist unverändert');
+pruefe(Aufmass_Projekte::laden('PRJ-genau') === null, 'unter der anderen Schreibweise gibt es das Aufmaß nicht');
+$e = Aufmass_Projekte::loeschen('PRJ-genau', $fremd, null);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'unbekannt', 'Löschen unter „PRJ-…“ wird abgewiesen', fehlertext($e));
+pruefe(Aufmass_Projekte::laden('prj-genau')['geloescht'] === false, 'das Aufmaß liegt nicht im Papierkorb');
+$e = Aufmass_Projekte::zustaendige_setzen('PRJ-genau', array('u-fremd'), $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'unbekannt', 'die Zuständigkeit lässt sich so nicht an sich ziehen', fehlertext($e));
+$e = Aufmass_Projekte::darf_aendern('prj-genau ', $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'unbekannt', 'auch nicht mit einem Leerzeichen am Ende', fehlertext($e));
+pruefe(Aufmass_Projekte::darf_pruefen('PRJ-genau', $fremd) === false, 'Kundenrückmeldungen sieht der Unzuständige auch unter „PRJ-…“ nicht');
+$z = Aufmass_Projekte::zustaendige_von('prj-genau');
+pruefe(count($z) === 1 && $z[0]['id'] === 'u-weber', 'zuständig ist weiter nur, wer angelegt hat', json_encode($z));
+pruefe(count(Aufmass_Projekte::zustaendige_von('PRJ-genau')) === 1, 'ein Aufmaß mit Zuständigen gilt unter keiner Schreibweise als herrenlos');
+$e = Aufmass_Projekte::speichern('prj-genau', mappe(array('id' => 'prj-genau', 'kunde' => 'Fremd')), 1, $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_zustaendig', 'unter der richtigen Kennung gilt die gewohnte Ablehnung', fehlertext($e));
+
+echo "\n== Die Kennung im Inhalt ist die Kennung im Weg ==\n";
+/* Ein Gerät legt ein abgeholtes Aufmaß unter der Kennung in seinem Inhalt ab.
+   Stünde dort die eines fremden Aufmaßes, überschriebe es dieses bei sich. */
+$e = Aufmass_Projekte::speichern('prj-flagge', mappe(array('id' => 'prj-1', 'kunde' => 'Unter falscher Flagge')), 0, $fremd);
+pruefe(!is_wp_error($e) && $e['daten']['id'] === 'prj-flagge', 'eine fremde Kennung im Inhalt wird durch die Kennung im Weg ersetzt', fehlertext($e));
+pruefe(Aufmass_Projekte::laden('prj-flagge')['daten']['id'] === 'prj-flagge', 'so steht es auch in der Ablage');
+$ohne = mappe(array('kunde' => 'ohne Kennung')); unset($ohne['id']);
+$e = Aufmass_Projekte::speichern('prj-ohne-id', $ohne, 0, $fremd);
+pruefe(!is_wp_error($e) && $e['daten']['id'] === 'prj-ohne-id', 'fehlt die Kennung im Inhalt, wird sie ergänzt', fehlertext($e));
+$e = Aufmass_Projekte::speichern('prj-teil', array('id' => 'prj-teil', 'kunde' => 'nur ein Ausschnitt'), 0, $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'daten_unvollstaendig', 'ein Ausschnitt ohne Türliste wird nicht als Aufmaß angenommen', fehlertext($e));
+$v = Aufmass_Projekte::laden('prj-flagge')['version'];
+$e = Aufmass_Projekte::speichern('prj-flagge', array('kunde' => 'nur der Kunde'), $v, $fremd);
+pruefe(is_wp_error($e) && Aufmass_Projekte::laden('prj-flagge')['daten']['kunde'] === 'Unter falscher Flagge',
+    'auch ein vorhandenes Aufmaß lässt sich nicht durch einen Ausschnitt ersetzen', fehlertext($e));
+
+echo "\n== Der Code eines Freigabe-Links steht nicht in den Projektdaten ==\n";
+$e = Aufmass_Projekte::speichern('prj-code', mappe(array('id' => 'prj-code',
+    'freigabe' => array('am' => '2026-12-01T10:00:00.000Z', 'name' => 'Frau Kundin', 'art' => 'mit_antwort', 'code' => 'geheim1234'))), 0, $weber);
+pruefe(!is_wp_error($e) && !isset($e['daten']['freigabe']['code']) && $e['daten']['freigabe']['name'] === 'Frau Kundin',
+    'der Vermerk der Freigabe bleibt, der Code nicht', fehlertext($e));
+pruefe(strpos((string) $GLOBALS['wpdb']->get_var("SELECT daten FROM wp_aufmass_projekte WHERE id = 'prj-code'"), 'geheim1234') === false,
+    'er wird gar nicht erst abgelegt');
+$GLOBALS['wpdb']->update('wp_aufmass_projekte', array('daten' => json_encode(mappe(array('id' => 'prj-code',
+    'freigabe' => array('name' => 'Frau Kundin', 'code' => 'altbestand99'))))), array('id' => 'prj-code'));
+$alt = Aufmass_Projekte::laden('prj-code');
+pruefe(!isset($alt['daten']['freigabe']['code']) && $alt['daten']['freigabe']['name'] === 'Frau Kundin',
+    'aus älteren Ständen wird er beim Ausliefern entfernt');
 
 echo "\nErgebnis Server: $ok ok, $fehler Fehler\n";
 exit($fehler ? 1 : 0);

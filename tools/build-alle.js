@@ -31,6 +31,10 @@ lauf('build.js');
 lauf('build-online.js');
 lauf('build-artifact.js');
 
+/* 3b: Die Anbindung für Claude Code und eigene Programme - als eigenes ZIP und
+       in der Webserver-Fassung, damit das Werkzeug sie zum Herunterladen anbietet. */
+lauf('build-anbindung.js');
+
 /* 4: docs/ ist eine vollständige Spiegelung von src/ plus der Einzeldatei.
       Vollständig heißt vollständig - ein fehlender Service Worker fiele
       sonst nur dadurch auf, dass der Offline-Betrieb still ausbleibt. */
@@ -42,6 +46,17 @@ function spiegeln(von, nach) {
   });
 }
 spiegeln(QUELLE, DOCS);
+/* Was es in src/ nicht mehr gibt, hat auch in den Kopien nichts verloren -
+   sonst läge ein entferntes Skript dort für immer abrufbar. Aufgeräumt
+   werden nur die beiden erzeugten Unterordner js/ und css/. */
+[DOCS, path.join(WURZEL, 'dist', 'artifact')].forEach(ziel => ['js', 'css'].forEach(teil => {
+  const ordner = path.join(ziel, teil);
+  if (!fs.existsSync(ordner)) { return; }
+  fs.readdirSync(ordner).filter(n => !fs.existsSync(path.join(QUELLE, teil, n))).forEach(n => {
+    fs.unlinkSync(path.join(ordner, n));
+    console.log('Entfernt (nicht mehr in src/): ' + path.relative(WURZEL, path.join(ordner, n)));
+  });
+}));
 fs.copyFileSync(path.join(WURZEL, 'dist', 'aufmass-tool.html'),
                 path.join(DOCS, 'aufmass-tool-einzeldatei.html'));
 if (!fs.existsSync(path.join(DOCS, '.nojekyll'))) {

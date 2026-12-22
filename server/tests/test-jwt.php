@@ -128,9 +128,43 @@ foreach (array('', 'abc', 'a.b', 'a.b.c.d', '....', str_repeat('x', 5000)) as $m
     pruefe(is_array($e) && $e['ok'] === false, 'unsinnige Eingabe ' . json_encode(substr($mies, 0, 8)) . ' endet geordnet');
 }
 
-/* 14. Ohne Domänenzwang muss ein gmail-Konto durchkommen */
+/* 14. Ohne Domäne ist die Anmeldung gesperrt - nicht offen */
 $e = Aufmass_JWT::pruefen(ausweis($paar, array('hd' => null, 'email' => 'privat@gmail.com')), $CLIENT, '');
-pruefe($e['ok'] === true, 'ohne Domänenzwang wird ein privates Konto angenommen', $e['ok'] ? '' : $e['grund']);
+pruefe($e['ok'] === false && strpos($e['grund'], 'gesperrt') !== false, 'ohne festgelegte Domäne wird kein Ausweis angenommen', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar), $CLIENT, '');
+pruefe($e['ok'] === false, 'auch ein Konto der Organisation nicht - erst die Einrichtung macht die Anmeldung auf', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar), '', $DOMAENE);
+pruefe($e['ok'] === false, 'ohne Client-ID ebenso wenig', json_encode($e));
+
+/* 14b. Alter und Zeitfenster */
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('iat' => time() - 1200)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false && strpos($e['grund'], 'zu alt') !== false, 'ein 20 Minuten alter Ausweis wird abgelehnt - auch wenn er noch nicht abgelaufen ist', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('iat' => time() - 500)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === true, 'ein wenige Minuten alter Ausweis geht durch', $e['ok'] ? '' : $e['grund']);
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('iat' => null)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'ohne Ausstellungszeit wird abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('iat' => time() + 600)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'ein Ausweis aus der Zukunft wird abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('nbf' => time() + 600)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'ein noch nicht gültiger Ausweis (nbf) wird abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('exp' => 'bald')), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'ein unlesbares Ablaufdatum wird abgelehnt', json_encode($e));
+
+/* 14c. azp, hd und Adresse */
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('azp' => 'andere-app.apps.googleusercontent.com')), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'ein fremdes azp wird abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('azp' => $CLIENT)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === true, 'das eigene azp geht durch', $e['ok'] ? '' : $e['grund']);
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('hd' => array('provision-infra.de'))), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'hd als Liste wird abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('email' => 'weber@provision-infra.de weber@fremd.de')), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'zwei Adressen in einem Feld werden abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('sub' => 'kein sub!')), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'eine unbrauchbare Benutzerkennung wird abgelehnt', json_encode($e));
+$e = Aufmass_JWT::pruefen(ausweis($paar, array('sub' => 12345)), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === true && $e['daten']['sub'] === '12345', 'die Benutzerkennung wird als Text geführt', json_encode($e));
+$e = Aufmass_JWT::pruefen(str_repeat('a', 9000), $CLIENT, $DOMAENE);
+pruefe($e['ok'] === false, 'ein überlanger Ausweis wird abgewiesen, ohne ihn zu entziffern');
 
 /* 15. Groß-/Kleinschreibung der Domäne darf nicht stören */
 $e = Aufmass_JWT::pruefen(ausweis($paar, array('hd' => 'Provision-Infra.DE', 'email' => 'Weber@Provision-Infra.DE')), $CLIENT, $DOMAENE);
@@ -152,6 +186,31 @@ for ($i = 0; $i < 3; $i++) {
     $s2 = Aufmass_JWT::schluessel_aus_jwk(b64($d2['rsa']['n']), b64($d2['rsa']['e']));
     $g2 = $s2 ? openssl_pkey_get_details($s2) : null;
     pruefe($g2 && $g2['rsa']['n'] === $d2['rsa']['n'], 'Schlüssel ' . ($i + 1) . ' wird korrekt aufgebaut');
+}
+
+echo "\n== Ein Ausweis, eine Schreibweise ==\n";
+/* Dieselben Bytes lassen sich in Base64 auf mehrere Arten schreiben. Die
+   Signatur bliebe gültig, der Text wäre ein anderer - und „jeder Ausweis
+   gilt genau einmal“ ließe sich mit den Varianten umgehen. */
+$t = ausweis($paar);
+list($ta, $tb, $tc) = explode('.', $t);
+pruefe(Aufmass_JWT::pruefen($t, $CLIENT, $DOMAENE)['ok'] === true, 'die übliche Schreibweise gilt');
+$abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/* 256 Byte Signatur = 342 Zeichen; das letzte trägt zwei lose Bits */
+$stelle = strpos($abc, substr($tc, -1));
+$anderes = $abc[$stelle ^ 1];
+$varianten = array(
+    'mit einem Füllzeichen am Ende' => $t . '=',
+    'mit zwei Füllzeichen am Ende' => $t . '==',
+    'mit „+“ und „/“ statt „-“ und „_“' => $ta . '.' . $tb . '.' . strtr($tc, '-_', '+/'),
+    'mit anderen losen Bits im letzten Zeichen' => $ta . '.' . $tb . '.' . substr($tc, 0, -1) . $anderes,
+    'mit Füllzeichen im Kopf' => $ta . '=.' . $tb . '.' . $tc,
+    'mit Leerraum' => $ta . '.' . $tb . '. ' . $tc
+);
+pruefe(strlen($tc) === 342 && $anderes !== substr($tc, -1) && strtr($tc, '-_', '+/') !== $tc, 'die Varianten unterscheiden sich wirklich vom Original');
+foreach ($varianten as $name => $v) {
+    $e = Aufmass_JWT::pruefen($v, $CLIENT, $DOMAENE);
+    pruefe($e['ok'] === false, 'derselbe Ausweis ' . $name . ' wird abgelehnt', json_encode($e));
 }
 
 echo "\nErgebnis JWT: $ok ok, $fehler Fehler\n";
