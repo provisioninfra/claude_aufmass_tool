@@ -51,6 +51,7 @@ Danach kennt Claude Code das Werkzeug `aufmass` mit diesen Fähigkeiten:
 | `tueren_auflisten` / `tuer_lesen` | Türen suchen und lesen |
 | `tuer_anlegen` / `tuer_aendern` / `tuer_loeschen` | Türen pflegen, mit Prüfung der Felder und Auswahlwerte |
 | `schliessplan_lesen` | Kreuzschließplan als Tabelle, mit `darstellung: "euro"` der Europlan (Zyl.Nr., ESL, X/I/Z/M/O) |
+| `bestellung_lesen` | Bestellübersicht: Zylinder, Schlüssel, Beschläge, Schlösser, weitere Bauteile, offene Punkte. Als Text oder JSON |
 | `spalte_anlegen` | Gruppe, Mitarbeiter oder Schließung im Plan |
 | `berechtigung_setzen` | Kreuz setzen: ja, zeit, temp, sperr, plan (vorgeplant), nein - gleichschließende Türen werden mitgesetzt |
 | `bericht_erzeugen` | PDF: Türliste, Schließplan, Materialliste, Prüfprotokoll |
@@ -59,6 +60,19 @@ Danach kennt Claude Code das Werkzeug `aufmass` mit diesen Fähigkeiten:
 Beispiele für Fragen an Claude Code: „Welche Aufmaße gibt es?“, „Zeig mir die offenen
 Pflichtangaben im Aufmaß Ibsen“, „Lege im Erdgeschoss eine Tür Haupteingang mit
 Doppelzylinder 35/35 an“, „Erzeuge die Türliste als PDF in den Ordner Berichte“.
+
+### Bestellungen vorbereiten
+
+Beispiel: „Lies die Bestellübersicht vom Aufmaß Ibsen und stelle die Bestellung zusammen.“
+
+- Ganz oben steht `Bestellreif: ja` oder `Bestellreif: NEIN`. Bei NEIN folgen die offenen
+  Punkte je Tür. Der Agent soll sie melden und keine Maße schätzen.
+- *Zu beachten* nennt fehlende oder überholte Kundenfreigaben, wartende Rückmeldungen des
+  Kunden und Nacharbeit. Ob eine Rückmeldung wartet, sehen nur Zuständige und die
+  Verwaltung. Kann der Zugang das nicht sehen, steht es dort.
+- *Zylinder je Tür* sind dieselben Zylinder wie in der Übersicht, nur nach Türen
+  aufgeteilt. Eigenschlüssel stehen in dieser Liste.
+- Das Werkzeug liest nur. Es bestellt nichts und merkt sich keine Bestellung.
 
 Jede Änderung liest das Aufmaß, ändert es und speichert es mit der gelesenen Version.
 Speichert zwischendurch jemand anderes, wird dreiseitig zusammengeführt wie im Werkzeug.
@@ -76,6 +90,7 @@ node aufmass-cli.js projekt <projektId>
 node aufmass-cli.js tueren <projektId> [Suchtext]
 node aufmass-cli.js tuer <projektId> <Nummer oder tuerId>
 node aufmass-cli.js schliessplan <projektId>
+node aufmass-cli.js bestellung <projektId>            # oder: json
 node aufmass-cli.js bericht <projektId> tuerliste ./Berichte
 node aufmass-cli.js werkzeug tuer_anlegen '{"projektId":"…","felder":{"bezeichnung":"Lager"}}'
 node aufmass-cli.js werkzeug tuer_anlegen @angaben.json

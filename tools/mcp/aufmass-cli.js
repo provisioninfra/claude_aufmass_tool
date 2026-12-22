@@ -14,6 +14,7 @@
  *   tueren <projektId> [suche]           Türen des Aufmaßes
  *   tuer <projektId> <tuerId|nummer>     eine Tür als JSON
  *   schliessplan <projektId>             Kreuzschließplan als Tabelle
+ *   bestellung <projektId> [text|json] [ab]  Bestellübersicht: Zylinder, Schlüssel, Bauteile, offene Punkte
  *   bericht <projektId> <art> [ziel]     PDF: tuerliste|schliessplan|materialliste|pruefprotokoll
  *   grunddatei <datei.json>              neues Kundenprojekt anmelden (Angaben wie grunddatei_anlegen)
  *   grunddatei-stand <Projektnummer>     was ist zu diesem Projekt schon bekannt (ändert nichts)
@@ -73,6 +74,7 @@ const werkzeug = (name, args) => S.ausfuehren(name, args || {});
     case 'tueren': if (!a) throw new Error('tueren <projektId> [suche]'); aus = await werkzeug('tueren_auflisten', { projektId: a, suche: b || '' }); break;
     case 'tuer': if (!a || !b) throw new Error('tuer <projektId> <tuerId|nummer>'); aus = await werkzeug('tuer_lesen', /^tur-/.test(b) ? { projektId: a, tuerId: b } : { projektId: a, nummer: b }); break;
     case 'schliessplan': if (!a) throw new Error('schliessplan <projektId>'); aus = await werkzeug('schliessplan_lesen', { projektId: a }); break;
+    case 'bestellung': if (!a || (b && b !== 'json' && b !== 'text')) throw new Error('bestellung <projektId> [text|json] [ab]'); aus = await werkzeug('bestellung_lesen', Object.assign({ projektId: a, format: b || 'text' }, c ? { ab: Number(c) } : {})); break;
     case 'bericht': if (!a || !b) throw new Error('bericht <projektId> <art> [ziel]'); S.einstellungen.pfadFrei = true; aus = await werkzeug('bericht_erzeugen', { projektId: a, art: b, pfad: c || '', modus: opt.modus || 'detail', mitFotos: opt.fotos === 'ja' }); break;
     case 'werkzeuge': aus = S.WERKZEUGE.map(w => w.name + '\n    ' + w.beschreibung).join('\n'); break;
     case 'grunddatei': if (!a) throw new Error('grunddatei <datei.json>'); aus = await werkzeug('grunddatei_anlegen', argumente(a.charAt(0) === '@' || a === '-' || a.charAt(0) === '{' ? a : '@' + a)); break;

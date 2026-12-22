@@ -3442,7 +3442,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       if (daten.tuer && pos.tueren.length < 40) {
         var bez = daten.tuer.nummer || daten.tuer.bezeichnung;
         if (bez && pos.tueren.indexOf(bez) === -1) pos.tueren.push(bez);
-      }
+      } else if (daten.tuer) pos.weitereTueren = (pos.weitereTueren || 0) + 1;
     }
 
     projekt.tueren.forEach(function (t) {
@@ -11131,7 +11131,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.9.0';
+  var FASSUNG = '1.9.1';
 
   /* =========================================================================
    * DOM-Hilfsmittel

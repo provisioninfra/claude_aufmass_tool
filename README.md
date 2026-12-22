@@ -69,8 +69,9 @@ Es gibt es in zwei Fassungen:
 * **Schnittstelle für Programme und Claude Code** (mit gemeinsamer Ablage) –
   ein persönlicher Zugangsschlüssel aus den Einstellungen ersetzt die
   Browser-Anmeldung. Der mitgelieferte MCP-Server lässt Claude Code Aufmaße
-  lesen, anlegen und ändern, Türen und Gliederung pflegen, Kreuze setzen und
-  PDF-Berichte erzeugen; dazu Kommandozeile und Bibliothek für eigene Skripte
+  lesen, anlegen und ändern, Türen und Gliederung pflegen, Kreuze setzen,
+  PDF-Berichte erzeugen und die Bestellübersicht auslesen (Stückzahlen, offene
+  Punkte, Kundenfreigabe - nur lesend); dazu Kommandozeile und Bibliothek für eigene Skripte
   (siehe `server/API.md`)
 
 In der Einzeldatei verbleiben alle Daten auf dem jeweiligen Gerät; es findet
@@ -801,7 +802,7 @@ Die Testreihen prüfen:
 | `test-europlan-modell.js` | Europlan im Modell gegen die vier EVVA-Trainingspläne (HS- und Z-Anlage, je Euro- und Kreuzplan): Faltung in beide Richtungen zellgenau, Bearbeitungsschritte, Gleichschließung, ESL, Produktcode, Bestellübersicht |
 | `test-europlan.js` | Europlan im Browser: Umschalten, Bearbeiten mit Wirkung im Kreuzplan und zurück, Inhaber anlegen, Gleichschließung, Bestellübersicht, Europlan-PDF |
 | `test-tuerformular.js` | Türformular auf einer Seite: welche Felder je Bauteil sichtbar sind, dass jede Angabe erreichbar bleibt, Zähler an den zugeklappten Zeilen, fehlende Pflichtangaben anspringen, Bearbeiten, Telefonbreite |
-| `test-api.js` | Schnittstelle für Programme gegen den echten PHP-Code: Zugangsschlüssel erzeugen, Rechte lesen/schreiben, Widerrufen, Bibliothek mit Zusammenführung bei 409, MCP-Server als Kindprozess (alle Werkzeuge, Fehlerpfade, Leseschlüssel), Kommandozeile, Drossel |
+| `test-api.js` | Schnittstelle für Programme gegen den echten PHP-Code: Zugangsschlüssel erzeugen, Rechte lesen/schreiben, Widerrufen, Bibliothek mit Zusammenführung bei 409, MCP-Server als Kindprozess (alle Werkzeuge, Fehlerpfade, Leseschlüssel), Bestellübersicht für den Agenten (Summen, Lücken, Freigabe, große Anlagen), Kommandozeile, Drossel |
 | `test-haertung.js` | fremde Daten im Werkzeug: Import mit Skript-Namen, Kreisen in der Gliederung, falschen Bilddaten und Bauplan-Schlüsseln; PDF mit bösen Texten; Kundenseite; Riesendatei; Meldungen über Dialogen; Schutzdatei des Ordners |
 
 Die Browser-Tests laufen gegen Chromium über Playwright.

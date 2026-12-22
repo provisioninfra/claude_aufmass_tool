@@ -175,10 +175,10 @@ claude mcp add aufmass \
   -- node ~/aufmass-anbindung/aufmass-mcp.js
 ```
 
-Der Server meldet 24 Werkzeuge (seit 1.5.0 liest `schliessplan_lesen` mit `darstellung: "euro"` den Europlan, `berechtigung_setzen` kennt `plan` (vorgeplant) und `tuer_aendern` setzt `gleichschliessendMit` per Türnummer): `zugang_pruefen`, `projekte_auflisten`, `projekt_lesen`,
+Der Server meldet 25 Werkzeuge (seit 1.5.0 liest `schliessplan_lesen` mit `darstellung: "euro"` den Europlan, `berechtigung_setzen` kennt `plan` (vorgeplant) und `tuer_aendern` setzt `gleichschliessendMit` per Türnummer): `zugang_pruefen`, `projekte_auflisten`, `projekt_lesen`,
 `projekt_anlegen`, `stammdaten_aendern`, `gliederung_lesen`, `gliederung_anlegen`,
 `tueren_auflisten`, `tuer_lesen`, `tuer_anlegen`, `tuer_aendern`, `tuer_loeschen`,
-`schliessplan_lesen`, `spalte_anlegen`, `berechtigung_setzen`, `bericht_erzeugen`,
+`schliessplan_lesen`, `bestellung_lesen` (seit 1.9.1), `spalte_anlegen`, `berechtigung_setzen`, `bericht_erzeugen`,
 `katalog_lesen` und seit 1.8.0 für Google Drive `grunddatei_pruefen`, `grunddatei_anlegen`,
 `grunddateien_auflisten`, `grunddatei_verwerfen`, `drive_status`, `drive_ordner_verknuepfen`,
 `drive_jetzt_ablegen`. Türfelder werden gegen das Modell geprüft (unbekannte Felder und
@@ -186,6 +186,26 @@ Status werden abgewiesen, Werte außerhalb der Auswahllisten mit Hinweis überno
 Türen lassen sich über Nummer oder Kennung, Bereiche über Name oder Kennung, Spalten
 über Kürzel oder Kennung ansprechen. `bericht_erzeugen` schreibt die PDF in den
 Arbeitsordner oder nach `AUFMASS_AUSGABE`.
+
+`bestellung_lesen` (`projektId`, `format`: `text` oder `json`, `ab`) stellt die
+Bestellung zusammen. Die Felder im JSON:
+
+| Feld | Inhalt |
+| --- | --- |
+| `bestellreif` | `false`, solange etwas fehlt oder ungeklärt ist |
+| `offenePunkte`, `hinweise` | was vorher zu klären ist, was zu beachten ist |
+| `freigabe` | Freigabe des Kunden, `planSeitherGeaendert` bei späteren Änderungen; sonst `null` |
+| `auftrag` | Kunde, Objekt, Lieferadresse, Kommission, Anlagen-Nr., System, Oberfläche |
+| `summen` | Stückzahlen von Zylindern, Schlüsseln und weiteren Bauteilen |
+| `zylinder` | Bestellzeilen nach System, Bauform, Länge und Ausführung, mit Türen |
+| `schluessel` | Schlüssel und Medien je Spalte des Europlans |
+| `weitereBauteile` | Beschläge, Schlösser, Leser, mit einzelnen Maßen |
+| `bemerkungen` | Freitext an den Türen |
+| `positionen` | dieselben Zylinder je Tür, mit Zyl.Nr. und Eigenschlüsseln |
+
+Leere Felder fehlen in den Zeilen. `fehlt` nennt fehlende Angaben. Bei großen
+Anlagen kommen die `positionen` seitenweise: `hinweis` nennt dann das nächste
+`ab`. Die Folgeseiten enthalten nur noch `positionen`.
 
 Protokoll: `initialize` (Protokollfassungen 2024-11-05, 2025-03-26, 2025-06-18),
 `notifications/initialized`, `ping`, `tools/list`, `tools/call`; `resources/list` und

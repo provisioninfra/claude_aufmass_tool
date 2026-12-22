@@ -1334,7 +1334,7 @@
       if (daten.tuer && pos.tueren.length < 40) {
         var bez = daten.tuer.nummer || daten.tuer.bezeichnung;
         if (bez && pos.tueren.indexOf(bez) === -1) pos.tueren.push(bez);
-      }
+      } else if (daten.tuer) pos.weitereTueren = (pos.weitereTueren || 0) + 1;
     }
 
     projekt.tueren.forEach(function (t) {
