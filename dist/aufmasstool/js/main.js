@@ -348,6 +348,10 @@
       if (Store.nutztFallback()) {
         A.toast('Hinweis: Dieser Browser erlaubt keine Datenbank. Es wird der einfache Speicher genutzt – bitte häufiger exportieren.', 'fehler');
       }
+      /* Jetzt steht fest, ob dieses Gerät angemeldet ist: Eine Aufmaß-Datei
+         oder ein Link, mit dem das Werkzeug geöffnet wurde, kommt an die
+         Reihe - auch wenn der Aufbau des Abgleichs gescheitert ist. */
+      function aufmassDateiFreigeben() { if (global.DriveUI) { global.DriveUI.starten(); } }
       /* Der Abgleich wird nachgelagert aufgebaut: Das Werkzeug ist schon
          bedienbar, bevor der Server geantwortet hat. */
       if (global.AbgleichUI) {
@@ -360,10 +364,7 @@
           var tippt = aktiv && /^(INPUT|TEXTAREA|SELECT)$/.test(aktiv.tagName);
           if ((tippt || document.querySelector('.dialog-hinter')) && !global.AbgleichUI.brauchtAnmeldung()) { global.AbgleichUI.statusAktualisieren(); }
           else { zeichnen(); }
-          /* Jetzt steht fest, ob dieses Gerät angemeldet ist: Eine Aufmaß-Datei
-             oder ein Link, mit dem das Werkzeug geöffnet wurde, kommt an die Reihe. */
-          if (global.DriveUI) { global.DriveUI.starten(); }
-        });
+        }).then(aufmassDateiFreigeben, aufmassDateiFreigeben);
       }
     });
   }

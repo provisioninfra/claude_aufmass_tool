@@ -235,13 +235,30 @@ const werte = l => (l || []).map(x => (x && typeof x === 'object') ? (x.id !== u
     p((await mcp.senden('ping', {})).result !== undefined, 'ping');
     const tl = await mcp.senden('tools/list', {});
     const namen = (tl.result.tools || []).map(t => t.name);
-    p(namen.length === 17 && tl.result.tools.every(t => t.inputSchema && t.inputSchema.type === 'object' && t.description), 'tools/list: 17 Werkzeuge mit Schema und Beschreibung', namen.join(','));
-    for (const n of ['zugang_pruefen', 'projekte_auflisten', 'projekt_lesen', 'projekt_anlegen', 'tuer_anlegen', 'tuer_aendern', 'berechtigung_setzen', 'bericht_erzeugen', 'katalog_lesen']) p(namen.includes(n), 'Werkzeug ' + n);
+    p(namen.length === 24 && tl.result.tools.every(t => t.inputSchema && t.inputSchema.type === 'object' && t.description), 'tools/list: 24 Werkzeuge mit Schema und Beschreibung', namen.join(','));
+    for (const n of ['zugang_pruefen', 'projekte_auflisten', 'projekt_lesen', 'projekt_anlegen', 'tuer_anlegen', 'tuer_aendern', 'berechtigung_setzen', 'bericht_erzeugen', 'katalog_lesen',
+      'grunddatei_anlegen', 'grunddatei_pruefen', 'grunddateien_auflisten', 'grunddatei_verwerfen', 'drive_status', 'drive_ordner_verknuepfen', 'drive_jetzt_ablegen']) p(namen.includes(n), 'Werkzeug ' + n);
+    const ds = await mcp.werkzeug('drive_status');
+    p(!ds.fehler && /nicht eingerichtet/.test(ds.text), 'drive_status sagt, wenn Google Drive auf dem Server nicht eingerichtet ist', ds.text);
+    const gdl = await mcp.werkzeug('grunddateien_auflisten');
+    p(!gdl.fehler && /keine Grunddateien/.test(gdl.text), 'grunddateien_auflisten ohne Einträge', gdl.text);
+    const go = await mcp.werkzeug('grunddatei_anlegen', { kennung: 'EZS-900', kunde: 'Ohne Drive GmbH', ordner: '04_Kunden/Ohne_Drive/01_Projekte/EZS-900/01_Aufmass_Planung' });
+    p(!go.fehler && /Grunddatei angelegt: Projekt EZS-900/.test(go.text) && /nicht eingerichtet/.test(go.text),
+      'grunddatei_anlegen ohne eingerichtetes Drive: Die Grunddatei entsteht für das Werkzeug, der Hinweis nennt das fehlende Drive', go.text);
+    const gp0 = await mcp.werkzeug('grunddatei_pruefen', { kennung: 'EZS-899' });
+    p(!gp0.fehler && /unbekannt/.test(gp0.text) && /grunddatei_anlegen/.test(gp0.text), 'grunddatei_pruefen: unbekannte Projektnummer', gp0.text);
+    const gp1 = await mcp.werkzeug('grunddatei_pruefen', { kennung: 'EZS-900' });
+    p(!gp1.fehler && /offen/.test(gp1.text) && /prj-/.test(gp1.text), 'grunddatei_pruefen: offene Grunddatei', gp1.text);
+    const gv = await mcp.werkzeug('grunddatei_verwerfen', { kennung: 'EZS-900' });
+    p(!gv.fehler && /verworfen/.test(gv.text), 'grunddatei_verwerfen über die Projektnummer', gv.text);
     const zp = await mcp.werkzeug('zugang_pruefen');
     p(!zp.fehler && /lesen und schreiben/.test(zp.text) && /Claude Code/.test(zp.text) && /Chefin Test/.test(zp.text), 'zugang_pruefen nennt Person, Schlüssel und Rechte', zp.text);
     const pa = await mcp.werkzeug('projekt_anlegen', { kunde: 'MCP-Kunde', objekt: 'Verwaltung', anlagenNr: 'A-100', anlagenart: 'mechanik' });
     const pid = (/projektId (\S+)/.exec(pa.text) || [])[1];
     p(!pa.fehler && pid, 'projekt_anlegen liefert die projektId', pa.text);
+    const gp2 = await mcp.werkzeug('grunddatei_pruefen', { kennung: 'A-100' });
+    p(!gp2.fehler && /übernommen/.test(gp2.text) && gp2.text.indexOf(pid) !== -1 && /drive_ordner_verknuepfen/.test(gp2.text),
+      'grunddatei_pruefen erkennt ein von Hand angelegtes Aufmaß an seiner Anlagen-Nr.', gp2.text);
     p(/MCP-Kunde/.test((await mcp.werkzeug('projekte_auflisten')).text), 'projekte_auflisten zeigt es');
     const g1 = await mcp.werkzeug('gliederung_anlegen', { projektId: pid, ebene: 'standort', name: 'Hauptstandort' });
     const g2 = await mcp.werkzeug('gliederung_anlegen', { projektId: pid, ebene: 'gebaeude', name: 'Haus A', parent: 'Hauptstandort' });
@@ -328,6 +345,8 @@ const werte = l => (l || []).map(x => (x && typeof x === 'object') ? (x.id !== u
     await mcpLese.senden('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } });
     p(/nur lesen/.test((await mcpLese.werkzeug('zugang_pruefen')).text), 'zugang_pruefen: nur lesen');
     p(/MCP-Kunde/.test((await mcpLese.werkzeug('projekte_auflisten')).text), 'lesen geht');
+    const gf = await mcpLese.werkzeug('grunddatei_anlegen', { kennung: 'EZS-901', kunde: 'Nicht erlaubt' });
+    p(gf.fehler && /HTTP 403/.test(gf.text), 'grunddatei_anlegen mit einem Schlüssel, der nur lesen darf: HTTP 403', gf.text);
     const schreibVersuch = await mcpLese.werkzeug('tuer_anlegen', { projektId: pid, felder: { bezeichnung: 'Nicht erlaubt' } });
     p(schreibVersuch.fehler && /HTTP 403/.test(schreibVersuch.text), 'schreiben: isError mit HTTP 403', schreibVersuch.text);
     const mcpTot = mcpStarten({ AUFMASS_URL: BASIS, AUFMASS_SCHLUESSEL: lese }); mcps.push(mcpTot);
@@ -336,7 +355,7 @@ const werte = l => (l || []).map(x => (x && typeof x === 'object') ? (x.id !== u
     p(tot.fehler && /HTTP 401/.test(tot.text), 'widerrufener Schlüssel: isError mit HTTP 401', tot.text);
     const mcpOhne = mcpStarten({ AUFMASS_URL: '', AUFMASS_SCHLUESSEL: '' }); mcps.push(mcpOhne);
     const initOhne = await mcpOhne.senden('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } });
-    p(initOhne.result && (await mcpOhne.senden('tools/list', {})).result.tools.length === 17, 'ohne Zugangsdaten startet der Server trotzdem (Liste geht)');
+    p(initOhne.result && (await mcpOhne.senden('tools/list', {})).result.tools.length === 24, 'ohne Zugangsdaten startet der Server trotzdem (Liste geht)');
     const ohne = await mcpOhne.werkzeug('projekte_auflisten');
     p(ohne.fehler && /AUFMASS_URL/.test(ohne.text), 'ein Aufruf ohne Zugangsdaten erklärt, was fehlt', ohne.text);
 

@@ -417,7 +417,7 @@ class Aufmass_Einstellungen {
                Grunddatei mit den Stammdaten und danach bei jedem Abgleich den aktuellen Stand des Aufmaßes - immer in
                dieselbe Datei. Dafür braucht er ein <strong>Dienstkonto</strong> bei Google, das als Mitglied in die
                geteilte Ablage eingeladen ist. Es sieht nur diese eine Ablage. Die Schritte stehen in der
-               Datei <code>EINRICHTUNG.md</code>, Abschnitt „Google Drive“.</p>
+               Datei <code>EINRICHTUNG.md</code>, Schritt 10.</p>
             <?php
               $dr_konto = Aufmass_Drive::konto();
               $dr_kaputt = Aufmass_Drive::schluessel_unlesbar();

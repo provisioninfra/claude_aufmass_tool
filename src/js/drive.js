@@ -320,7 +320,9 @@
         });
       })
       .catch(function (f) {
-        A.toast((f && f.message) || 'Das Aufmaß ließ sich nicht anlegen.', 'fehler');
+        A.toast(f && f.nichtGespeichert
+          ? 'Das geöffnete Aufmaß ließ sich nicht sichern. Deshalb wurde kein neues angelegt.'
+          : ((f && f.message) || 'Das Aufmaß ließ sich nicht anlegen.'), 'fehler');
         zeichnen();
       });
   }

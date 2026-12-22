@@ -108,7 +108,7 @@ if ($rest === '/start' && $art === 'GET') {
         $aus['pipedriveHost'] = $aus['pipedrive'] ? Aufmass_Pipedrive::host_anzeige() : '';
         $aus['diktat'] = Aufmass_Diktat::eingerichtet();
         $aus['drive'] = Aufmass_Drive::eingerichtet();
-        $aus['version'] = '1.7.2-test';
+        $aus['version'] = '1.8.0-test';
     }
     raus($aus);
 }
@@ -131,7 +131,7 @@ if ($rest === '/ich' && $art === 'GET') {
     $b = benutzerOderRaus();
     raus(array('benutzer' => $b, 'marke' => Aufmass_Datenbank::marke(),
         'zugang' => Aufmass_Anmeldung::ueber_schluessel() ? 'schluessel' : 'sitzung',
-        'schluessel' => Aufmass_Anmeldung::schluessel_beschreibung(), 'version' => '1.7.2-test'));
+        'schluessel' => Aufmass_Anmeldung::schluessel_beschreibung(), 'version' => '1.8.0-test'));
 }
 /* --- Zugangsschlüssel --- */
 if ($rest === '/schluessel' && $art === 'GET') {
@@ -181,6 +181,11 @@ if ($rest === '/drive' && $art === 'GET') {
 }
 if ($rest === '/drive/grunddateien' && $art === 'GET') {
     benutzerOderRaus();
+    if (isset($_GET['kennung']) && is_scalar($_GET['kennung']) && (string) $_GET['kennung'] !== '') {
+        $e = Aufmass_Grunddateien::nach_kennung((string) $_GET['kennung']);
+        if (is_wp_error($e)) { fehler($e); }
+        raus($e);
+    }
     raus(array('grunddateien' => Aufmass_Grunddateien::liste_offen()));
 }
 if ($rest === '/drive/grunddateien' && $art === 'POST') {

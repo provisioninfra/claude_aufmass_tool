@@ -1,4 +1,4 @@
-# Installation des Aufmaß-Werkzeugs (Fassung 1.7.2)
+# Installation des Aufmaß-Werkzeugs (Fassung 1.8.0)
 
 Diese Anleitung führt von den vier ausgelieferten Dateien zu einer
 laufenden Installation. Die ausführlichen Hintergründe stehen in
@@ -85,7 +85,7 @@ Ordner, Prüfung.
 2. `aufmass-abgleich-plugin.zip` auswählen, **Jetzt installieren**, dann
    **Aktivieren**. Beim Aktivieren legt das Plugin seine Tabellen an und
    übernimmt die Umschreibregel für Kurzlinks.
-3. Prüfen: Unter *Plugins* steht bei „Aufmaß-Abgleich“ die Fassung 1.7.2.
+3. Prüfen: Unter *Plugins* steht bei „Aufmaß-Abgleich“ die Fassung 1.8.0.
 
 ### B3. Einstellungen in WordPress
 
@@ -164,7 +164,7 @@ Drei Adressen im Browser, in dieser Reihenfolge:
    kurze Antwort mit `"eingerichtet":true`. Bei `false` fehlt die
    Client-ID (B3), bei einer Fehlerseite ist das Plugin nicht aktiv (B2).
 3. `https://www.provision-infra.de/aufmasstool/` zeigt die Anmeldeseite
-   mit dem Google-Knopf; ganz unten steht die Fassung 1.7.2.
+   mit dem Google-Knopf; ganz unten steht die Fassung 1.8.0.
 
 Danach bei Raidboxes einmal **Cache leeren**. Der Bereich `/wp-json/`
 darf nie zwischengespeichert werden. Sperrt ein Sicherheits-Plugin
@@ -192,7 +192,7 @@ diese Adresse geben.
    es wie eine App.
 4. Unter *Einstellungen* den Firmenkopf eintragen. Unter *Einstellungen →
    Über dieses Werkzeug* stehen die Fassung des Werkzeugs und die des
-   Plugins (beide 1.7.2).
+   Plugins (beide 1.8.0).
 
 ### B7. Kundenfreigabe durchprobieren
 
@@ -210,6 +210,28 @@ diese Adresse geben.
    unabhängig davon im Werkzeug.
 
 ---
+
+## Google Drive: Grunddatei und Kopie jedes Aufmaßes (optional)
+
+Mit einem Dienstkonto bei Google legt der Server für jedes neue
+Kundenprojekt eine Datei `….aufmass` mit den Kundendaten in den
+Projektordner eurer geteilten Ablage. Wer sie öffnet, wird im Werkzeug
+gefragt, ob daraus ein neues Aufmaß werden soll. Danach überschreibt der
+Server dieselbe Datei bei jedem Abgleich mit dem aktuellen Stand.
+
+Einrichten in drei Teilen, Schritt für Schritt in
+`server/EINRICHTUNG.md`, Schritt 10:
+
+1. In der Google-Cloud-Konsole die Google Drive API aktivieren, ein
+   Dienstkonto anlegen und dessen Schlüsseldatei (JSON) laden.
+2. Das Dienstkonto in Google Drive als **Mitbearbeiter** in die geteilte
+   Ablage einladen.
+3. In WordPress unter *Einstellungen → Aufmaß-Abgleich → Google Drive*
+   die Schlüsseldatei und die Adresse der Ablage eintragen, speichern,
+   **Verbindung prüfen**.
+
+Die Büro-Routine meldet neue Projekte über das Paket *Anbindung* an; die
+fertige Regel liegt dort als `ROUTINE_GRUNDDATEI.md`.
 
 ## Anbindung für Claude Code und Programme (optional)
 

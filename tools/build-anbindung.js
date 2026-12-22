@@ -14,7 +14,7 @@ const ZIEL = path.join(WURZEL, 'dist', 'aufmass-anbindung');
 const ZIP = path.join(WURZEL, 'dist', 'aufmass-anbindung.zip');
 const ONLINE = path.join(WURZEL, 'dist', 'aufmasstool');
 
-const PROGRAMME = ['aufmass-mcp.js', 'aufmass-client.js', 'aufmass-cli.js', 'README.md'];
+const PROGRAMME = ['aufmass-mcp.js', 'aufmass-client.js', 'aufmass-cli.js', 'README.md', 'ROUTINE_GRUNDDATEI.md'];
 const BAUSTEINE = ['catalog.js', 'model.js', 'europlan.js', 'xlsx.js', 'pdf.js', 'reports.js', 'zusammenfuehren.js'];
 
 fs.rmSync(ZIEL, { recursive: true, force: true });

@@ -89,6 +89,39 @@ echter Konflikt und bricht ab.
 Unbekannte Rechte fallen auf `lesen` zurück, zu lange Namen werden gekürzt, zu lange
 Gültigkeiten auf zwei Jahre begrenzt.
 
+### Aufmaß-Dateien in Google Drive
+
+Der Server legt für Kundenprojekte eine Datei `….aufmass` in den Projektordner der
+geteilten Ablage und überschreibt sie bei jedem Abgleich (siehe EINRICHTUNG.md, Schritt 10).
+Die Datei trägt die künftige Aufmaß-Kennung; das Aufmaß selbst entsteht erst, wenn ein
+Gerät die Datei öffnet und speichert.
+
+| Methode und Weg | Rechte | Antwort |
+| --- | --- | --- |
+| `GET /drive` | lesen | `{ eingerichtet, konto, ablage, fehler }` - prüft die Verbindung zur geteilten Ablage |
+| `GET /drive/grunddateien` | lesen | `{ grunddateien: [ { projektId, kennung, kunde, objekt, strasse, plz, ort, ansprechpartner, anlagenNr, angelegtAm, inDrive } ] }` - nur offene |
+| `GET /drive/grunddateien?kennung=EZS-147` | lesen | `{ bekannt, kennung, projektId, status, aufmass, verknuepft, mehrere, ordner, datei, … }` - was zu einer Projektnummer bekannt ist; `{ bekannt: false, kennung }`, wenn nichts |
+| `POST /drive/grunddateien` | schreiben | Körper `{ kennung, stammdaten: { kunde, objekt, strasse, plz, ort, ansprechpartner, telefon, email, kundenNr, lieferAdresse, bemerkung, anlagenart, bearbeiter, kommission, … }, pipedrive: { dealId, orgId, personId, pipelineId, dealTitel, host }, ordner, dateiname, erneut }` → `{ projektId, kennung, status, oeffnen, ordner, ordnerAngabe, datei, standVersion, standAm, wartet, fehler, neu, aktualisiert, hinweis }`. Mit derselben `kennung` wiederholbar: Eine offene Grunddatei wird aktualisiert, ein vorhandenes Aufmaß bleibt unberührt, eine verworfene wird nur mit `erneut: true` wieder geöffnet |
+| `GET /drive/grunddateien/{id}` | lesen | `{ projektId, aufmass: ""\|"da"\|"geloescht", eintrag, projekt }` - `projekt` (der Inhalt der Grunddatei) nur, solange sie offen ist und es kein Aufmaß gibt |
+| `DELETE /drive/grunddateien/{id}` | schreiben | verwirft eine offene Grunddatei → `{ ok, dateiEntfernt }`; `409 uebernommen`, wenn daraus schon ein Aufmaß geworden ist |
+| `GET /projekte/{id}/drive` | lesen | `{ eingerichtet, abgeglichen, verknuepft, kennung, ordner, datei, standVersion, standAm, wartet, fehler }` |
+| `PUT /projekte/{id}/drive` | schreiben, zuständig | Körper `{ ordner }` - verknüpft das Aufmaß mit einem Ordner und legt sofort ab |
+| `POST /projekte/{id}/drive` | schreiben, zuständig | legt den aktuellen Stand sofort ab |
+| `DELETE /projekte/{id}/drive` | schreiben, zuständig | löst die Verknüpfung; die Datei bleibt in Drive liegen |
+
+`ordner` ist ein Link auf einen Drive-Ordner, dessen Kennung oder ein Pfad ab der geteilten
+Ablage (`04_Kunden/…/01_Aufmass_Planung`; auch ein lokaler Pfad, der
+`Geteilte Ablagen/<Ablage>/…` enthält). Ordner außerhalb der eingestellten Ablage werden
+abgewiesen. Gibt es den Ordner noch nicht, merkt sich der Server den Pfad und versucht es
+erneut (`wartet: true`, `ordnerAngabe`).
+
+Die Datei ist JSON: `{ hinweis, oeffnen, typ: "schliessanlagen-aufmass", version, datei: { art:
+"grunddatei"|"stand", projektId, kennung, stand, geaendertAm, geaendertVon, abgelegtAm },
+projekt }` - ohne Bilddaten. `oeffnen` ist die Adresse `…/aufmasstool/#aufmass=<projektId>`.
+
+`GET /start` und `GET /projekte` nennen Angemeldeten zusätzlich `drive` (eingerichtet oder
+nicht); `GET /projekte` führt in `grunddateien` die offenen Grunddateien mit.
+
 ### Weitere
 
 - `GET /pipedrive/{weg}` - lesender Durchgriff auf Pipedrive (Positivliste), für Angemeldete
@@ -134,11 +167,13 @@ claude mcp add aufmass \
   -- node ~/aufmass-anbindung/aufmass-mcp.js
 ```
 
-Der Server meldet 17 Werkzeuge (seit 1.5.0 liest `schliessplan_lesen` mit `darstellung: "euro"` den Europlan, `berechtigung_setzen` kennt `plan` (vorgeplant) und `tuer_aendern` setzt `gleichschliessendMit` per Türnummer): `zugang_pruefen`, `projekte_auflisten`, `projekt_lesen`,
+Der Server meldet 24 Werkzeuge (seit 1.5.0 liest `schliessplan_lesen` mit `darstellung: "euro"` den Europlan, `berechtigung_setzen` kennt `plan` (vorgeplant) und `tuer_aendern` setzt `gleichschliessendMit` per Türnummer): `zugang_pruefen`, `projekte_auflisten`, `projekt_lesen`,
 `projekt_anlegen`, `stammdaten_aendern`, `gliederung_lesen`, `gliederung_anlegen`,
 `tueren_auflisten`, `tuer_lesen`, `tuer_anlegen`, `tuer_aendern`, `tuer_loeschen`,
 `schliessplan_lesen`, `spalte_anlegen`, `berechtigung_setzen`, `bericht_erzeugen`,
-`katalog_lesen`. Türfelder werden gegen das Modell geprüft (unbekannte Felder und
+`katalog_lesen` und seit 1.8.0 für Google Drive `grunddatei_pruefen`, `grunddatei_anlegen`,
+`grunddateien_auflisten`, `grunddatei_verwerfen`, `drive_status`, `drive_ordner_verknuepfen`,
+`drive_jetzt_ablegen`. Türfelder werden gegen das Modell geprüft (unbekannte Felder und
 Status werden abgewiesen, Werte außerhalb der Auswahllisten mit Hinweis übernommen),
 Türen lassen sich über Nummer oder Kennung, Bereiche über Name oder Kennung, Spalten
 über Kürzel oder Kennung ansprechen. `bericht_erzeugen` schreibt die PDF in den

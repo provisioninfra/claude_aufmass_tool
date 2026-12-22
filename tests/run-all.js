@@ -45,7 +45,8 @@ const reihen = [
   ['Gleichlauf PHP↔JS','test-gleichlauf.js'],
   ['Offline-Betrieb', 'test-offline-pwa.js'],
   ['Aktualisierung',  'test-aktualisierung.js'],
-  ['Alle Öffnungswege','test-ueberall.js']
+  ['Alle Öffnungswege','test-ueberall.js'],
+  ['Google Drive (Browser)', 'test-drive.js']
 ];
 /* Der Serverteil ist in PHP geschrieben und wird mit PHP geprüft. Fehlt
    PHP auf diesem Rechner, werden diese Reihen gemeldet und übersprungen -
@@ -56,7 +57,8 @@ const phpReihen = [
   ['Pipedrive-Server (PHP)', '../server/tests/test-pipedrive.php'],
   ['Freigaben-Server (PHP)', '../server/tests/test-freigaben.php'],
   ['Diktat-Server (PHP)', '../server/tests/test-diktat.php'],
-  ['Zugangsschlüssel (PHP)', '../server/tests/test-schluessel.php']
+  ['Zugangsschlüssel (PHP)', '../server/tests/test-schluessel.php'],
+  ['Google Drive (PHP)', '../server/tests/test-drive.php']
 ];
 let phpDa = true;
 try { execFileSync('php', ['--version'], { stdio: 'ignore' }); } catch (e) { phpDa = false; }

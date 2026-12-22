@@ -78,11 +78,59 @@ node aufmass-cli.js tuer <projektId> <Nummer oder tuerId>
 node aufmass-cli.js schliessplan <projektId>
 node aufmass-cli.js bericht <projektId> tuerliste ./Berichte
 node aufmass-cli.js werkzeug tuer_anlegen '{"projektId":"…","felder":{"bezeichnung":"Lager"}}'
+node aufmass-cli.js werkzeug tuer_anlegen @angaben.json
 ```
 
-Statt der Umgebungsvariablen gehen auch `--url=…` und `--schluessel=…`.
+Statt der Umgebungsvariablen gehen auch `--url=…` und `--schluessel=…`. Argumente dürfen
+aus einer Datei kommen (`@angaben.json`) oder von der Standardeingabe (`-`). Das erspart das
+Maskieren von Umlauten und Anführungszeichen.
 
-## 4. Eigene Programme
+## 4. Kundenprojekte: Grunddatei in Google Drive
+
+Für jedes neue Kundenprojekt legt der Server eine Datei `….aufmass` mit den Kundendaten in
+den Projektordner in Google Drive. Ein Aufmaß entsteht erst, wenn jemand die Datei im
+Werkzeug öffnet und bestätigt. Danach überschreibt der Server dieselbe Datei bei jedem
+Abgleich mit dem aktuellen Stand. Voraussetzung: Google Drive ist in WordPress
+eingerichtet (EINRICHTUNG.md, Schritt 10).
+
+```
+node aufmass-cli.js drive                         # steht die Verbindung zur geteilten Ablage?
+node aufmass-cli.js grunddatei-stand EZS-147      # was ist zu diesem Projekt schon bekannt?
+node aufmass-cli.js grunddatei angaben.json       # Projekt anmelden (gefahrlos wiederholbar)
+node aufmass-cli.js grunddateien                  # was wartet noch auf das Öffnen?
+node aufmass-cli.js drive <projektId>             # wo liegt die Kopie dieses Aufmaßes?
+```
+
+`angaben.json`:
+
+```json
+{
+  "kennung": "EZS-147",
+  "kunde": "Chirurgie im Garberscenter",
+  "objekt": "Praxis Lüneburg",
+  "strasse": "Am Sande 1", "plz": "21335", "ort": "Lüneburg",
+  "ansprechpartner": "Dr. Petra Muster", "telefon": "04131 123456", "email": "praxis@example.org",
+  "pipedrive": { "dealId": 4711, "orgId": 12, "personId": 34, "pipelineId": 3, "host": "firma.pipedrive.com" },
+  "ordner": "04_Kunden/Chirurgie_im_Garberscenter/01_Projekte/EZS-147_Chirurgie_Garberscenter_Lueneburg/01_Aufmass_Planung"
+}
+```
+
+| Werkzeug | Zweck |
+| --- | --- |
+| `grunddatei_pruefen` | Was ist zu einer Projektnummer bekannt: unbekannt, offen, übernommen, verworfen. Ändert nichts |
+| `grunddatei_anlegen` | Projekt anmelden. Mit derselben `kennung` entsteht nie etwas Zweites |
+| `grunddateien_auflisten` | Grunddateien, aus denen noch kein Aufmaß geworden ist |
+| `grunddatei_verwerfen` | Eine offene Grunddatei verwerfen (per `projektId` oder `kennung`) |
+| `drive_status` | Verbindung zu Google Drive, oder Stand der Kopie eines Aufmaßes |
+| `drive_ordner_verknuepfen` | Ein vorhandenes Aufmaß mit einem Drive-Ordner verknüpfen |
+| `drive_jetzt_ablegen` | Den aktuellen Stand sofort ablegen |
+
+`ordner` ist der Link des Ordners, seine Kennung oder der Pfad ab der geteilten Ablage. Ist
+der Ordner in Drive noch nicht angekommen, sucht der Server von selbst weiter. Die fertige
+Regel für eine Büro-Routine (HERO, Pipedrive, Internet als Quellen) liegt als
+`ROUTINE_GRUNDDATEI.md` bei.
+
+## 5. Eigene Programme
 
 ```js
 const { verbinden } = require('./aufmass-client.js');
@@ -90,6 +138,7 @@ const a = verbinden({ url: 'https://www.provision-infra.de', schluessel: 'aufm_�
 const liste = await a.projekte();
 const voll = await a.projekt(liste[0].id);           // { id, version, daten, … }
 await a.aendern(voll.id, (p) => { p.bemerkung = 'Geprüft'; });   // liest, ändert, speichert, führt zusammen
+await a.drive.grunddateiAnlegen({ kennung: 'EZS-147', stammdaten: { kunde: 'Muster GmbH' }, ordner: '04_Kunden/…' });
 ```
 
 Ohne Node.js spricht man die Schnittstelle direkt an. Der Schlüssel geht als

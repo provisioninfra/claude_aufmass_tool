@@ -334,7 +334,13 @@ class Aufmass_Rest {
         return self::antwort($aus);
     }
 
-    public static function grunddateien_liste() {
+    public static function grunddateien_liste($anfrage) {
+        /* Mit ?kennung=<Projektnummer>: Was ist zu genau diesem Projekt bekannt? */
+        $kennung = self::text_param($anfrage, 'kennung');
+        if ($kennung !== '') {
+            $e = Aufmass_Grunddateien::nach_kennung($kennung);
+            return is_wp_error($e) ? $e : self::antwort($e);
+        }
         return self::antwort(array('grunddateien' => Aufmass_Grunddateien::liste_offen()));
     }
 

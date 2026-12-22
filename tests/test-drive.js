@@ -8,7 +8,7 @@
  * Gegen den echten PHP-Code, mit einer Attrappe von Google Drive als
  * zweitem Prozess (server/tests/fake-drive.php). */
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync, spawnSync } = require('child_process');
 const { starte, istUmgebungsGeraeusch } = require('./browser.js');
 
 const W = path.join(__dirname, '..');
@@ -50,6 +50,7 @@ const PFAD = '04_Kunden/Chirurgie_im_Garberscenter/01_Projekte/EZS-147_Chirurgie
 const PFAD_SPAETER = '04_Kunden/Neukunde_GmbH/01_Projekte/EZS-150_Neukunde_Hamburg/01_Aufmass_Planung';
 const DRIVE_DATEI = path.join(ARBEIT, 'drive.json');
 const ATTRAPPE = path.join(W, 'server/tests/drive-attrappe.php');
+const CLI = path.join(W, 'tools/mcp/aufmass-cli.js');
 
 /* Die Attrappe von außen lesen und verändern - mit derselben Sperre, die sie selbst nimmt. */
 function drive(code) {
@@ -428,6 +429,53 @@ const PD = { dealId: 4711, orgId: 12, personId: 34, pipelineId: 3, dealTitel: 'C
     await A.seite.waitForFunction(() => window.AppKern.Zustand.projekt && window.AppKern.Zustand.projekt.id === 'prj-export-1', null, { timeout: 6000 });
     p(/Projekt importiert/.test(await toasts(A.seite)), 'eine exportierte .json-Datei wird wie bisher ohne Rückfrage importiert');
 
+    console.log('\n== Doppelklick auf die Datei (installiertes Werkzeug) ==');
+    const manifest = JSON.parse(fs.readFileSync(path.join(W, 'src/manifest.webmanifest'), 'utf8'));
+    const griff = (manifest.file_handlers || [])[0] || {};
+    p(griff.action === './index.html' && Object.keys(griff.accept || {}).length === 1 && JSON.stringify(Object.values(griff.accept)[0]) === '[".aufmass"]',
+      'das Werkzeug meldet sich beim Rechner für Dateien mit der Endung .aufmass an', griff);
+    p(manifest.launch_handler && manifest.launch_handler.client_mode.indexOf('focus-existing') === 0, 'ein laufendes Werkzeug wird nach vorn geholt statt ein zweites geöffnet');
+    const g6 = await anfrage(A.seite, 'POST', '/drive/grunddateien', { kennung: 'EZS-180', stammdaten: { kunde: 'Doppelklick OHG', ort: 'Bremen' } });
+    const g7 = await anfrage(A.seite, 'POST', '/drive/grunddateien', { kennung: 'EZS-181', stammdaten: { kunde: 'Zweiter Klick UG' } });
+    const vorlage6 = (await anfrage(A.seite, 'GET', '/drive/grunddateien/' + g6.d.projektId)).d;
+    const dateiText6 = JSON.stringify({ typ: 'schliessanlagen-aufmass', version: 1, datei: { art: 'grunddatei', projektId: g6.d.projektId, kennung: 'EZS-180' }, projekt: vorlage6.projekt });
+    const F = await browser.newContext({ viewport: { width: 1180, height: 900 } });
+    /* So übergibt der Rechner die Datei an ein installiertes Werkzeug: über die launchQueue. */
+    await F.addInitScript(() => {
+      Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer(fn) { window.__uebergabe = fn; } } });
+    });
+    const fSeite = await F.newPage();
+    fSeite.on('pageerror', e => { if (!istUmgebungsGeraeusch(e.message, e.stack)) konsole.push('F PAGEERROR: ' + e.message); });
+    await fSeite.goto(BASIS + '/index.html', { waitUntil: 'load' });
+    await fSeite.waitForSelector('header.kopf', { timeout: 10000 });
+    p(await fSeite.evaluate(() => typeof window.__uebergabe === 'function'), 'das Werkzeug nimmt Dateien vom Rechner entgegen');
+    /* Die Datei kommt, bevor jemand angemeldet ist - wie beim Start per Doppelklick */
+    await fSeite.evaluate(t => window.__uebergabe({ files: [{ getFile: async () => new File([t], 'EZS-180_Doppelklick_OHG_Aufmass.aufmass') }] }), dateiText6);
+    await fSeite.waitForTimeout(700);
+    p((await fSeite.$$('.dialog-hinter')).length === 0, 'auf der Anmeldeseite wartet die Datei');
+    await fSeite.evaluate(t => window.Abgleich.anmelden(t), ausweis('u-frieda', 'Frieda Feld'));
+    await fSeite.evaluate(() => window.App.zeichnen());
+    await fSeite.waitForSelector('.dialog:has-text("Als neues Aufmaß anlegen?")', { timeout: 8000 });
+    p(/Doppelklick OHG/.test(await fSeite.textContent('.dialog')) && /EZS-180/.test(await fSeite.textContent('.dialog')), 'nach der Anmeldung kommt die Rückfrage zu genau dieser Datei');
+    await fSeite.click('.dialog button:has-text("Als neues Aufmaß anlegen")');
+    await fSeite.waitForFunction(id => window.AppKern.Zustand.projekt && window.AppKern.Zustand.projekt.id === id, g6.d.projektId, { timeout: 6000 });
+    p(await fSeite.evaluate(() => window.AppKern.Zustand.projekt.kunde === 'Doppelklick OHG' && window.AppKern.Zustand.projekt.ort === 'Bremen' && window.AppKern.Zustand.ansicht === 'stammdaten'),
+      'bestätigt: Das Aufmaß ist angelegt, die Stammdaten sind offen');
+    /* Das Werkzeug läuft schon, ein angeklickter Link kommt als Übergabe an */
+    await fSeite.evaluate(a => window.__uebergabe({ files: [], targetURL: a }), BASIS + '/index.html#aufmass=' + g7.d.projektId);
+    await fSeite.waitForSelector('.dialog:has-text("Als neues Aufmaß anlegen?")', { timeout: 8000 });
+    p(/Zweiter Klick UG/.test(await fSeite.textContent('.dialog')), 'ein Link, der im laufenden Werkzeug ankommt, führt ebenfalls zur Rückfrage');
+    await fSeite.click('.dialog button:has-text("Als neues Aufmaß anlegen")');
+    await fSeite.waitForFunction(id => window.AppKern.Zustand.projekt && window.AppKern.Zustand.projekt.id === id, g7.d.projektId, { timeout: 6000 });
+    p((await projekteLokal(fSeite)).filter(x => x.id === g6.d.projektId || x.id === g7.d.projektId).length === 2, 'das zuvor geöffnete Aufmaß wurde dabei gesichert und geschlossen, beide sind da');
+    /* Zweimal dieselbe Datei kurz hintereinander: eine Rückfrage, kein zweites Aufmaß */
+    await fSeite.evaluate(t => { const u = { files: [{ getFile: async () => new File([t], 'a.aufmass') }] }; window.__uebergabe(u); window.__uebergabe(u); }, dateiText6);
+    await fSeite.waitForFunction(id => window.AppKern.Zustand.projekt && window.AppKern.Zustand.projekt.id === id, g6.d.projektId, { timeout: 6000 });
+    await fSeite.waitForTimeout(600);
+    p((await fSeite.$$('.dialog-hinter')).length === 0 && (await projekteLokal(fSeite)).filter(x => x.id === g6.d.projektId).length === 1, 'dieselbe Datei doppelt übergeben: Das vorhandene Aufmaß öffnet sich, es bleibt bei einem');
+    await abgleich(fSeite); await warte(700); await abgleich(fSeite);
+    p((await anfrage(fSeite, 'GET', '/drive/grunddateien')).d.grunddateien.every(x => x.projektId !== g6.d.projektId && x.projektId !== g7.d.projektId), 'nach dem Abgleich gelten beide als übernommen');
+
     console.log('\n== Ohne Server: Die Datei genügt ==');
     const D = await browser.newContext({ viewport: { width: 1180, height: 900 } });
     await D.route('**/wp-json/**', r => r.abort());
@@ -471,6 +519,93 @@ const PD = { dealId: 4711, orgId: 12, personId: 34, pipelineId: 3, dealTitel: 'C
     await E.seite.waitForFunction(() => window.AppKern.Zustand.projekt && window.AppKern.Zustand.projekt.id === 'prj-xss-1', null, { timeout: 6000 });
     await E.seite.waitForTimeout(400);
     p(await E.seite.evaluate(() => window.__xss === undefined && document.querySelectorAll('main a[href^="javascript"]').length === 0), 'auch nach dem Anlegen wird nichts ausgeführt, ein gefälschter Pipedrive-Link wird nicht zum Link');
+
+    console.log('\n== Die Büro-Routine: Anbindung mit Zugangsschlüssel ==');
+    const k1 = await anfrage(A.seite, 'POST', '/schluessel', { name: 'HERO-Drive-Abgleich', rechte: 'schreiben', tage: 30 });
+    const k2 = await anfrage(A.seite, 'POST', '/schluessel', { name: 'Nur lesen', rechte: 'lesen' });
+    const SCHREIB = k1.d && k1.d.schluessel, LESE = k2.d && k2.d.schluessel;
+    p(k1.status === 200 && /^aufm_/.test(SCHREIB || '') && /^aufm_/.test(LESE || ''), 'für die Routine gibt es einen Zugangsschlüssel', String(k1.status));
+    const cli = (args, schluessel) => spawnSync(process.execPath, [CLI].concat(args),
+      { env: Object.assign({}, process.env, { AUFMASS_URL: BASIS, AUFMASS_SCHLUESSEL: schluessel || SCHREIB }), encoding: 'utf8' });
+    const c0 = cli(['drive']);
+    p(c0.status === 0 && /Google Drive ist eingerichtet/.test(c0.stdout) && /ROOT_ProVision_Infra_Claude/.test(c0.stdout) && /die Verbindung steht/.test(c0.stdout),
+      'aufmass-cli drive: Die Verbindung zur geteilten Ablage steht', c0.stdout + c0.stderr);
+    const PFAD_CLI = '04_Kunden/Mueller_Soehne/01_Projekte/EZS-200_Mueller_Soehne_Hamburg/01_Aufmass_Planung';
+    const ORDNER_CLI = drive('return $d->pfad(' + JSON.stringify(ABLAGE) + ', ' + JSON.stringify(PFAD_CLI) + ');');
+    const KUNDE_CLI = 'Müller & Söhne "Nord" GmbH';
+    const angaben = { kennung: 'EZS-200', kunde: KUNDE_CLI, objekt: "Werkstatt 'Am Hafen'", strasse: 'Große Elbstraße 12', plz: '22767', ort: 'Hamburg',
+      ansprechpartner: 'Jörg Müller', telefon: '+49 40 123456', email: 'j.mueller@example.org', kundenNr: 'K-2000',
+      bemerkung: 'Stammdaten aus HERO.\nTelefon aus Pipedrive ergänzt.', anlagenart: 'mechanik',
+      pipedrive: { dealId: 815, orgId: 7, personId: 9, pipelineId: 3, dealTitel: 'Müller Schließanlage', host: 'provisioninfra.pipedrive.com' },
+      /* So nennt die Routine den Ordner: wie er auf dem Mac liegt */
+      ordner: '/Users/buero/Library/CloudStorage/GoogleDrive-buero@example.org/Geteilte Ablagen/ROOT_ProVision_Infra_Claude/' + PFAD_CLI };
+    const angabenDatei = path.join(ARBEIT, 'ezs-200.json');
+    fs.writeFileSync(angabenDatei, JSON.stringify(angaben, null, 2));
+    const c1 = cli(['grunddatei', angabenDatei]);
+    p(c1.status === 0 && /Grunddatei angelegt: Projekt EZS-200/.test(c1.stdout) && /EZS-200_Mueller_Soehne_Nord_GmbH_Aufmass\.aufmass/.test(c1.stdout) && /#aufmass=prj-/.test(c1.stdout),
+      'aufmass-cli grunddatei <datei.json> legt die Grunddatei an und nennt Datei und Adresse', c1.stdout + c1.stderr);
+    const ID_CLI = (/projektId (prj-[A-Za-z0-9_-]+)/.exec(c1.stdout) || [])[1];
+    liegt = dateienIn(ORDNER_CLI);
+    const inhaltCli = liegt.length ? JSON.parse(liegt[0].inhalt) : { projekt: {} };
+    p(liegt.length === 1 && inhaltCli.projekt.id === ID_CLI && inhaltCli.projekt.kunde === KUNDE_CLI && inhaltCli.projekt.objekt === "Werkstatt 'Am Hafen'"
+      && inhaltCli.projekt.bemerkung === 'Stammdaten aus HERO.\nTelefon aus Pipedrive ergänzt.' && inhaltCli.projekt.anlagenNr === 'EZS-200' && inhaltCli.projekt.pipedrive.dealId === 815,
+      'sie liegt im Projektordner - mit Umlauten, Anführungszeichen und Zeilenumbruch unversehrt', liegt.map(x => x.name));
+    angaben.telefon = '+49 40 999999';
+    fs.writeFileSync(angabenDatei, JSON.stringify(angaben));
+    const c2 = cli(['werkzeug', 'grunddatei_anlegen', '@' + angabenDatei]);
+    liegt = dateienIn(ORDNER_CLI);
+    p(c2.status === 0 && /Grunddatei aktualisiert/.test(c2.stdout) && c2.stdout.indexOf(ID_CLI) !== -1 && liegt.length === 1 && JSON.parse(liegt[0].inhalt).projekt.telefon === '+49 40 999999',
+      'derselbe Aufruf noch einmal: dieselbe Datei, neuer Stand, nichts Zweites', c2.stdout + c2.stderr);
+    const c3 = cli(['grunddateien']);
+    p(c3.status === 0 && c3.stdout.indexOf(ID_CLI) !== -1 && /Projekt EZS-200/.test(c3.stdout) && /liegt in Drive/.test(c3.stdout), 'aufmass-cli grunddateien zeigt sie', c3.stdout + c3.stderr);
+    const s1 = cli(['grunddatei-stand', 'EZS-200'], LESE);
+    p(s1.status === 0 && /Projekt EZS-200: offen/.test(s1.stdout) && s1.stdout.indexOf(ID_CLI) !== -1 && /Nichts zu tun/.test(s1.stdout), 'aufmass-cli grunddatei-stand: offen, nichts zu tun', s1.stdout + s1.stderr);
+    const s2 = cli(['grunddatei-stand', 'EZS-147']);
+    p(s2.status === 0 && /Projekt EZS-147: übernommen/.test(s2.stdout) && /01_Aufmass_Planung/.test(s2.stdout) && /Nichts zu tun/.test(s2.stdout), 'ein übernommenes Projekt: Es gibt das Aufmaß, die Kopie liegt in Drive', s2.stdout + s2.stderr);
+    const s3 = cli(['grunddatei-stand', 'EZS-999']);
+    p(s3.status === 0 && /unbekannt/.test(s3.stdout) && /grunddatei_anlegen/.test(s3.stdout), 'eine unbekannte Projektnummer: Jetzt ist die Grunddatei anzulegen', s3.stdout + s3.stderr);
+    const s4 = cli(['grunddatei-stand', 'EZS-161']);
+    p(s4.status === 0 && /verworfen/.test(s4.stdout) && /nicht von selbst neu anlegen/.test(s4.stdout), 'ein verworfenes Projekt: nicht neu anlegen', s4.stdout + s4.stderr);
+    const s5 = cli(['grunddatei-stand', 'EZS 1; DROP']);
+    p(s5.status === 1 && /unerlaubte Zeichen/.test(s5.stderr), 'eine unbrauchbare Projektnummer wird abgewiesen', s5.stderr);
+    const c4 = cli(['grunddatei', angabenDatei], LESE);
+    p(c4.status === 1 && /nur lesen/.test(c4.stderr) && /HTTP 403/.test(c4.stderr), 'ein Schlüssel, der nur lesen darf, legt nichts an', c4.stderr);
+    p(cli(['grunddateien'], LESE).status === 0, 'lesen darf er');
+    const c5 = cli(['werkzeug', 'grunddatei_anlegen', JSON.stringify({ kennung: 'EZS-201' })]);
+    p(c5.status === 1 && /kunde/.test(c5.stderr), 'ohne Kunde und Objekt: klare Absage', c5.stderr);
+    const c6 = cli(['werkzeug', 'grunddatei_anlegen', JSON.stringify({ kennung: 'EZS-201', kunde: 'X', pipedrive: { dealId: 1, api_token: 'geheim' } })]);
+    p(c6.status === 1 && /api_token/.test(c6.stderr), 'Zugangsdaten für Pipedrive nimmt die Anbindung nicht an', c6.stderr);
+    const c7 = cli(['werkzeug', 'grunddatei_anlegen', JSON.stringify({ kennung: 'EZS-201', kunde: 'X', ordner: 'https://example.com/ordner' })]);
+    p(c7.status === 1 && /weder ein Link auf einen Drive-Ordner/.test(c7.stderr) && !(await anfrage(A.seite, 'GET', '/drive/grunddateien')).d.grunddateien.some(x => x.kennung === 'EZS-201'),
+      'ein Ordner, der nicht in Drive liegt, wird abgewiesen - es entsteht nichts', c7.stderr);
+    const c8 = cli(['grunddatei', path.join(ARBEIT, 'gibt-es-nicht.json')]);
+    p(c8.status === 1 && /gibt es nicht/.test(c8.stderr), 'eine fehlende Angaben-Datei wird gemeldet', c8.stderr);
+    const c9 = cli(['drive', ID]);
+    p(c9.status === 0 && /Projekt EZS-147/.test(c9.stdout) && /01_Aufmass_Planung/.test(c9.stdout) && /Stand \d+ des Aufmaßes/.test(c9.stdout), 'aufmass-cli drive <projektId> zeigt, wo die Kopie liegt', c9.stdout + c9.stderr);
+    const c10 = cli(['werkzeug', 'drive_ordner_verknuepfen', JSON.stringify({ projektId: HAND, ordner: '04_Kunden/Handwerk_Nord/01_Projekte/EZS-090_Handwerk_Nord/01_Aufmass_Planung' })]);
+    p(c10.status === 0 && /Verknüpft/.test(c10.stdout) && /Handwerk_Nord_Aufmass\.aufmass/.test(c10.stdout) && dateienIn(ORDNER.hand).filter(x => /^Handwerk_Nord/.test(x.name)).length === 1,
+      'ein vorhandenes Aufmaß lässt sich über die Anbindung mit seinem Ordner verknüpfen - in die Datei, die dort schon liegt', c10.stdout + c10.stderr);
+    const c11 = cli(['werkzeug', 'drive_jetzt_ablegen', JSON.stringify({ projektId: HAND })]);
+    p(c11.status === 0 && /Abgelegt/.test(c11.stdout) && /Zuletzt abgelegt/.test(c11.stdout), 'und sofort ablegen', c11.stdout + c11.stderr);
+    /* Vom Büro bis ins Werkzeug: Die per Anbindung angelegte Grunddatei öffnen */
+    await zuProjekten(A.seite);
+    await A.seite.evaluate(id => window.DriveUI.oeffnen({ id }), ID_CLI);
+    await A.seite.waitForSelector('.dialog:has-text("Als neues Aufmaß anlegen?")', { timeout: 8000 });
+    const frageCli = await A.seite.textContent('.dialog');
+    p(frageCli.indexOf(KUNDE_CLI) !== -1 && /Große Elbstraße 12, 22767 Hamburg/.test(frageCli) && /\+49 40 999999/.test(frageCli) && /Deal 815/.test(frageCli),
+      'im Werkzeug kommt genau das an, was die Routine gemeldet hat', frageCli.slice(0, 220));
+    await A.seite.click('.dialog button:has-text("Abbrechen")');
+    await A.seite.waitForTimeout(250);
+    const c12 = cli(['werkzeug', 'grunddatei_verwerfen', JSON.stringify({ kennung: 'ezs-200' })]);
+    p(c12.status === 0 && /verworfen/.test(c12.stdout), 'verwerfen geht auch über die Projektnummer', c12.stdout + c12.stderr);
+    const c13 = cli(['grunddatei', angabenDatei]);
+    p(c13.status === 0 && /Nichts geändert/.test(c13.stdout) && /verworfen/.test(c13.stdout) && /erneut: true/.test(c13.stdout), 'danach legt die Routine sie nicht von selbst wieder an', c13.stdout + c13.stderr);
+    angaben.erneut = true;
+    fs.writeFileSync(angabenDatei, JSON.stringify(angaben));
+    const c14 = cli(['grunddatei', angabenDatei]);
+    p(c14.status === 0 && /Grunddatei aktualisiert/.test(c14.stdout) && /offen/.test(c14.stdout), 'nur ausdrücklich (erneut: true)', c14.stdout + c14.stderr);
+    const alleAusgaben = [c0, c1, c2, c3, c4, c9, c10, c11, c14].map(c => c.stdout + c.stderr).join('\n');
+    p(alleAusgaben.indexOf(SCHREIB) === -1 && alleAusgaben.indexOf('PRIVATE') === -1, 'in keiner Ausgabe der Anbindung steht ein Schlüssel');
 
     console.log('\n== Nichts Geheimes, keine Fehler ==');
     const antworten = JSON.stringify([await anfrage(A.seite, 'GET', '/start'), await anfrage(A.seite, 'GET', '/drive'), await anfrage(A.seite, 'GET', '/projekte/' + ID + '/drive'),

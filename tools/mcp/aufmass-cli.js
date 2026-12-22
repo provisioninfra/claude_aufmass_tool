@@ -15,7 +15,11 @@
  *   tuer <projektId> <tuerId|nummer>     eine Tür als JSON
  *   schliessplan <projektId>             Kreuzschließplan als Tabelle
  *   bericht <projektId> <art> [ziel]     PDF: tuerliste|schliessplan|materialliste|pruefprotokoll
- *   werkzeug <name> [json]               beliebiges MCP-Werkzeug aufrufen
+ *   grunddatei <datei.json>              neues Kundenprojekt anmelden (Angaben wie grunddatei_anlegen)
+ *   grunddatei-stand <Projektnummer>     was ist zu diesem Projekt schon bekannt (ändert nichts)
+ *   grunddateien                         Grunddateien, die noch auf das Öffnen warten
+ *   drive [projektId]                    Stand von Google Drive, oder der Kopie eines Aufmaßes
+ *   werkzeug <name> [json|@datei.json]   beliebiges MCP-Werkzeug aufrufen
  *   werkzeuge                            alle Werkzeuge mit Beschreibung
  * Optionen: --url=<Adresse> --schluessel=<aufm_…> (statt Umgebungsvariablen)
  * ========================================================================== */
@@ -26,6 +30,25 @@ function hilfe() {
   const text = require('fs').readFileSync(__filename, 'utf8');
   const kopf = /Befehle:[\s\S]*?Optionen:[^\n]*\n/.exec(text);
   process.stdout.write('aufmass-cli ' + require('./aufmass-client.js').FASSUNG + '\n\n' + (kopf ? kopf[0].replace(/^ \* ?/gm, '') : '') + '\n');
+}
+
+/* Argumente als JSON: direkt, aus einer Datei (@pfad) oder von der Standardeingabe (-).
+   Die Datei erspart das Maskieren von Umlauten, Anführungszeichen und Zeilenumbrüchen in der Shell. */
+function argumente(angabe) {
+  if (!angabe) return {};
+  const fs = require('fs');
+  let text = angabe;
+  if (angabe === '-') text = fs.readFileSync(0, 'utf8');
+  else if (angabe.charAt(0) === '@') {
+    const pfad = angabe.slice(1);
+    if (!fs.existsSync(pfad)) throw new Error('Die Datei „' + pfad + '“ gibt es nicht.');
+    text = fs.readFileSync(pfad, 'utf8');
+  }
+  let args;
+  try { args = JSON.parse(text.replace(/^\uFEFF/, '')); }
+  catch (e) { throw new Error('Die Argumente müssen JSON sein, z. B. \'{"projektId":"…"}\' oder @datei.json'); }
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Die Argumente müssen ein JSON-Objekt sein.');
+  return args;
 }
 
 async function werkzeug(name, args) {
@@ -58,11 +81,13 @@ async function werkzeug(name, args) {
     case 'schliessplan': if (!a) throw new Error('schliessplan <projektId>'); aus = await werkzeug('schliessplan_lesen', { projektId: a }); break;
     case 'bericht': if (!a || !b) throw new Error('bericht <projektId> <art> [ziel]'); aus = await werkzeug('bericht_erzeugen', { projektId: a, art: b, pfad: c || '', modus: opt.modus || 'detail', mitFotos: opt.fotos === 'ja' }); break;
     case 'werkzeuge': aus = S.WERKZEUGE.map(w => w.name + '\n    ' + w.beschreibung).join('\n'); break;
+    case 'grunddatei': if (!a) throw new Error('grunddatei <datei.json>'); aus = await werkzeug('grunddatei_anlegen', argumente(a.charAt(0) === '@' || a === '-' || a.charAt(0) === '{' ? a : '@' + a)); break;
+    case 'grunddatei-stand': if (!a) throw new Error('grunddatei-stand <Projektnummer>'); aus = await werkzeug('grunddatei_pruefen', { kennung: a }); break;
+    case 'grunddateien': aus = await werkzeug('grunddateien_auflisten'); break;
+    case 'drive': aus = await werkzeug('drive_status', a ? { projektId: a } : {}); break;
     case 'werkzeug': {
-      if (!a) throw new Error('werkzeug <name> [json]');
-      let args = {};
-      if (b) { try { args = JSON.parse(b); } catch (e) { throw new Error('Die Argumente müssen JSON sein, z. B. \'{"projektId":"…"}\''); } }
-      aus = await werkzeug(a, args); break;
+      if (!a) throw new Error('werkzeug <name> [json|@datei.json]');
+      aus = await werkzeug(a, argumente(b)); break;
     }
     default: throw new Error('Unbekannter Befehl „' + befehl + '“. „aufmass-cli hilfe“ zeigt alle.');
   }

@@ -345,6 +345,44 @@ class Aufmass_Grunddateien {
         return $aus;
     }
 
+    /**
+     * Was ist zu einer Projektnummer schon bekannt? Für die Büro-Routine,
+     * bevor sie Kundendaten zusammensucht: Gibt es die Grunddatei schon,
+     * ist daraus ein Aufmaß geworden, wurde sie verworfen - oder trägt ein
+     * von Hand angelegtes Aufmaß diese Nummer als Anlagen-Nr.?
+     * Dieselbe Reihenfolge wie in anlegen().
+     */
+    public static function nach_kennung($wert) {
+        global $wpdb;
+        $kennung = self::kennung_pruefen($wert);
+        if ($kennung === null || $kennung === '') {
+            return new WP_Error('kennung_ungueltig', 'Die Projektnummer (kennung) fehlt oder enthält unerlaubte Zeichen.', array('status' => 400));
+        }
+        $tab = self::tabelle();
+        $z = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM $tab WHERE kennung = %s AND vorlage_status <> '' ORDER BY angelegt_am ASC LIMIT 1", $kennung), ARRAY_A);
+        if ($z) {
+            return array_merge(self::beschreiben($z), array(
+                'bekannt' => true,
+                'aufmass' => self::projekt_da($z['projekt_id']),
+                'verknuepft' => ($z['ordner_id'] !== '' || $z['ordner_pfad'] !== ''),
+                'mehrere' => false));
+        }
+        $pt = Aufmass_Datenbank::tabelle('projekte');
+        $bekannt = $wpdb->get_col($wpdb->prepare(
+            "SELECT id FROM $pt WHERE geloescht = 0 AND LOWER(anlagen_nr) = %s LIMIT 3", strtolower($kennung)));
+        if (count($bekannt ?: array()) > 0) {
+            $zeile = self::zeile($bekannt[0]);
+            $aus = $zeile ? self::beschreiben($zeile) : array('projektId' => $bekannt[0], 'oeffnen' => self::oeffnen_adresse($bekannt[0]),
+                'ordner' => null, 'ordnerAngabe' => '', 'datei' => null, 'standVersion' => 0, 'standAm' => '', 'wartet' => false, 'fehler' => '');
+            return array_merge($aus, array(
+                'kennung' => $kennung, 'status' => 'uebernommen', 'bekannt' => true, 'aufmass' => 'da',
+                'verknuepft' => (bool) ($zeile && ($zeile['ordner_id'] !== '' || $zeile['ordner_pfad'] !== '')),
+                'mehrere' => count($bekannt) > 1));
+        }
+        return array('bekannt' => false, 'kennung' => $kennung);
+    }
+
     /** Für die Einstellungsseite: Zahlen und die letzten Fehler. */
     public static function uebersicht() {
         global $wpdb;

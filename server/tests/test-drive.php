@@ -609,6 +609,27 @@ faellig_jetzt($ID150);
 Aufmass_Grunddateien::abarbeiten(5, 5);
 pruefe(count($drive->dateien_in($O150)) === 1, 'und bekommt ihre Kopie im Ordner');
 
+echo "\n== Was ist zu einer Projektnummer schon bekannt? ==\n";
+$vor_abfrage = array(count(Aufmass_Grunddateien::liste_offen()), count($drive->z['protokoll']));
+$n = Aufmass_Grunddateien::nach_kennung('EZS-147');
+pruefe(is_array($n) && $n['bekannt'] === true && $n['projektId'] === $ID && $n['status'] === 'uebernommen' && $n['aufmass'] === 'da' && $n['verknuepft'] === true && is_array($n['datei']),
+    'ein übernommenes Projekt: Aufmaß da, Kopie in Drive', ft($n));
+$n = Aufmass_Grunddateien::nach_kennung('EZS-088');
+pruefe(is_array($n) && $n['bekannt'] === true && $n['projektId'] === 'prj-hand-1' && $n['status'] === 'uebernommen' && $n['verknuepft'] === false && $n['mehrere'] === false && $n['ordner'] === null,
+    'ein von Hand angelegtes Aufmaß wird an seiner Anlagen-Nr. erkannt - noch ohne Ordner', ft($n));
+$n = Aufmass_Grunddateien::nach_kennung('EZS-777');
+pruefe(is_array($n) && $n['bekannt'] === false && $n['kennung'] === 'EZS-777' && !isset($n['projektId']), 'eine unbekannte Projektnummer', ft($n));
+$e = Aufmass_Grunddateien::anlegen(array('kennung' => 'EZS-778', 'stammdaten' => array('kunde' => 'Abfrage GmbH')), $anna);
+$n = Aufmass_Grunddateien::nach_kennung('EZS-778');
+pruefe(is_array($n) && $n['bekannt'] === true && $n['status'] === 'offen' && $n['aufmass'] === '' && $n['projektId'] === $e['projektId'] && $n['verknuepft'] === false, 'eine offene Grunddatei', ft($n));
+Aufmass_Grunddateien::verwerfen($e['projektId'], $anna);
+$n = Aufmass_Grunddateien::nach_kennung('EZS-778');
+pruefe(is_array($n) && $n['status'] === 'verworfen' && $n['bekannt'] === true, 'eine verworfene Grunddatei', ft($n));
+pruefe(code(Aufmass_Grunddateien::nach_kennung('')) === 'kennung_ungueltig' && code(Aufmass_Grunddateien::nach_kennung("x'; DROP TABLE")) === 'kennung_ungueltig'
+    && code(Aufmass_Grunddateien::nach_kennung(array('a'))) === 'kennung_ungueltig' && code(Aufmass_Grunddateien::nach_kennung(null)) === 'kennung_ungueltig',
+    'leere und unbrauchbare Projektnummern werden abgewiesen');
+pruefe($vor_abfrage === array(count(Aufmass_Grunddateien::liste_offen()), count($drive->z['protokoll'])), 'die Abfrage ändert nichts und fragt Google nicht');
+
 echo "\n== Ohne Projektnummer ==\n";
 $a = Aufmass_Grunddateien::anlegen(array('stammdaten' => array('kunde' => 'Ohne Nummer')), $anna);
 $b = Aufmass_Grunddateien::anlegen(array('stammdaten' => array('kunde' => 'Ohne Nummer')), $anna);

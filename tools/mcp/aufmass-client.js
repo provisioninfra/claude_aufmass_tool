@@ -31,7 +31,7 @@ const M = require(path.join(LIB, 'model.js'));
 const Z = require(path.join(LIB, 'zusammenfuehren.js'));
 
 const WEG = '/wp-json/aufmass/v1';
-const FASSUNG = '1.7.2';
+const FASSUNG = '1.8.0';
 
 class AufmassFehler extends Error {
   constructor(meldung, status, code, daten) { super(meldung); this.status = status || 0; this.code = code || ''; this.daten = daten || null; }
@@ -203,7 +203,27 @@ function verbinden(optionen) {
     });
   }
 
-  return { basis, anfrage, ich, projekte, projekt, fotoBytes, fotosLaden, speichern, anlegen, aendern, ohneBilddaten };
+  /* --- Aufmaß-Dateien in Google Drive -------------------------------- */
+  const driveWeg = (id) => '/projekte/' + encodeURIComponent(id) + '/drive';
+  const drive = {
+    /** Ist Google Drive auf dem Server eingerichtet, und steht die Verbindung? */
+    einrichtung: () => anfrage('/drive'),
+    /** Grunddateien, aus denen noch kein Aufmaß geworden ist. */
+    grunddateien: async () => { const d = await anfrage('/drive/grunddateien'); return (d && d.grunddateien) || []; },
+    /** Ein neues Kundenprojekt anmelden. Mit derselben kennung gefahrlos wiederholbar. */
+    grunddateiAnlegen: (angaben) => anfrage('/drive/grunddateien', { methode: 'POST', json: angaben || {} }),
+    grunddatei: (id) => anfrage('/drive/grunddateien/' + encodeURIComponent(id)),
+    /** Was ist zu einer Projektnummer schon bekannt? { bekannt, status, aufmass, verknuepft, … } */
+    nachKennung: (kennung) => anfrage('/drive/grunddateien?kennung=' + encodeURIComponent(kennung)),
+    grunddateiVerwerfen: (id) => anfrage('/drive/grunddateien/' + encodeURIComponent(id), { methode: 'DELETE' }),
+    /** Die Kopie eines Aufmaßes in seinem Drive-Ordner. */
+    stand: (id) => anfrage(driveWeg(id)),
+    verknuepfen: (id, ordner) => anfrage(driveWeg(id), { methode: 'PUT', json: { ordner: String(ordner || '') } }),
+    ablegen: (id) => anfrage(driveWeg(id), { methode: 'POST', json: {} }),
+    loesen: (id) => anfrage(driveWeg(id), { methode: 'DELETE' })
+  };
+
+  return { basis, anfrage, ich, projekte, projekt, fotoBytes, fotosLaden, speichern, anlegen, aendern, ohneBilddaten, drive };
 }
 
 module.exports = { verbinden, ohneBilddaten, ueberlagern, AufmassFehler, LIB, WEG, FASSUNG, Model: M, Katalog: K, Zusammenfuehren: Z };

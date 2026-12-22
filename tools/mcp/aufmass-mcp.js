@@ -257,6 +257,35 @@ const O = (eigenschaften, pflicht) => ({ type: 'object', properties: eigenschaft
 const S = (beschreibung, extra) => Object.assign({ type: 'string', description: beschreibung }, extra || {});
 const PROJEKT = S('Kennung des Aufmaßes (projektId aus projekte_auflisten)');
 
+/* --- Aufmaß-Dateien in Google Drive ------------------------------------ */
+/* Die Stammdaten, die eine Grunddatei mitbringen kann (siehe grunddateien.php). */
+const GRUND_FELDER = ['kunde', 'objekt', 'strasse', 'plz', 'ort', 'ansprechpartner', 'telefon', 'email', 'kundenNr',
+  'lieferAdresse', 'bemerkung', 'anlagenart', 'bearbeiter', 'kommission'];
+const GRUND_STAND = { offen: 'offen – wartet darauf, im Werkzeug geöffnet und bestätigt zu werden',
+  uebernommen: 'übernommen – daraus ist ein Aufmaß geworden', verworfen: 'verworfen – im Werkzeug abgelehnt' };
+
+/* Was der Server zu einer Grunddatei oder zur Kopie eines Aufmaßes meldet, als lesbare Zeilen. */
+function ablageText(d) {
+  d = d || {};
+  return [
+    d.ordner ? 'Ordner in Drive: ' + (d.ordner.name || d.ordner.id) + '  ' + (d.ordner.link || '')
+      : (d.ordnerAngabe ? 'Ordner in Drive: wird noch gesucht (' + d.ordnerAngabe + ')' : 'Ordner in Drive: keiner genannt'),
+    d.datei ? 'Datei: ' + (d.datei.name || d.datei.id) + '  ' + (d.datei.link || '')
+      : 'Datei: noch nicht abgelegt',
+    d.standAm ? 'Zuletzt abgelegt: ' + datum(d.standAm) + (d.standVersion ? ' (Stand ' + d.standVersion + ' des Aufmaßes)' : ' (Grunddatei)') : null,
+    d.wartet ? 'Der Server legt die Datei von selbst ab, sobald es geht.' : null,
+    d.fehler ? 'Zuletzt gescheitert: ' + d.fehler : null
+  ].filter(Boolean);
+}
+function grunddateiText(d) {
+  d = d || {};
+  const kopf = d.neu ? 'Grunddatei angelegt' : (d.aktualisiert ? 'Grunddatei aktualisiert' : 'Nichts geändert');
+  return zeilen([kopf + ': ' + (d.kennung ? 'Projekt ' + d.kennung + ', ' : '') + 'projektId ' + d.projektId,
+    'Stand: ' + (GRUND_STAND[d.status] || d.status || '?')]
+    .concat(ablageText(d))
+    .concat([d.oeffnen ? 'Im Werkzeug öffnen: ' + d.oeffnen : null, d.hinweis ? 'Hinweis: ' + d.hinweis : null]).filter(Boolean));
+}
+
 const WERKZEUGE = [
   {
     name: 'zugang_pruefen',
@@ -485,6 +514,112 @@ const WERKZEUGE = [
     }
   },
   {
+    name: 'grunddatei_anlegen',
+    beschreibung: 'Meldet ein neues Kundenprojekt an: legt eine Grunddatei (.aufmass) mit den Kundendaten an und – wenn ein Ordner genannt ist – in den Projektordner in Google Drive. Ein Aufmaß entsteht daraus erst, wenn jemand die Datei im Werkzeug öffnet und bestätigt. Gefahrlos wiederholbar: Mit derselben kennung entsteht nichts Zweites (eine offene Grunddatei wird auf den neuen Stand gebracht; gibt es schon ein Aufmaß dazu, bleibt alles, wie es ist). Pflicht: kennung (Projektnummer, z. B. EZS-147) und kunde oder objekt. ordner: Link des Drive-Ordners, seine Kennung oder der Pfad ab der geteilten Ablage, z. B. 04_Kunden/Muster_GmbH/01_Projekte/EZS-147_Muster_Hamburg/01_Aufmass_Planung (auch der lokale Pfad mit „Geteilte Ablagen/<Ablage>/…“). Ist der Ordner in Drive noch nicht angekommen, sucht der Server von selbst weiter.',
+    schema: O({ kennung: S('Projektnummer, z. B. EZS-147 – daran wird das Projekt wiedererkannt'),
+      kunde: S('Kunde (Firma oder Name)'), objekt: S('Objekt, z. B. „Praxis Lüneburg“'),
+      strasse: S('Straße und Hausnummer des Objekts'), plz: S('Postleitzahl des Objekts'), ort: S('Ort des Objekts'),
+      ansprechpartner: S('Ansprechpartner vor Ort'), telefon: S(''), email: S(''), kundenNr: S('Kundennummer'),
+      lieferAdresse: S('Abweichende Liefer- oder Rechnungsanschrift (mehrzeilig möglich)'),
+      bemerkung: S('Projektbemerkung, z. B. Herkunft der Daten und offene Abweichungen (mehrzeilig möglich)'),
+      anlagenart: S('mechanik, elektronik oder hybrid', { enum: ['mechanik', 'elektronik', 'hybrid', ''] }),
+      bearbeiter: S('Wer das Aufmaß macht'), kommission: S(''),
+      pipedrive: { type: 'object', description: 'Verknüpfung zu Pipedrive: { dealId, orgId, personId, pipelineId, dealTitel, host } – host z. B. firma.pipedrive.com. Nur Kennungen, keine Zugangsdaten.', additionalProperties: true },
+      ordner: S('Projektordner in Google Drive: Link, Kennung oder Pfad ab der geteilten Ablage'),
+      dateiname: S('Eigener Dateiname (sonst <kennung>_<Kunde>_Aufmass.aufmass)'),
+      erneut: { type: 'boolean', description: 'true legt eine im Werkzeug verworfene Grunddatei ausdrücklich neu an' } }, ['kennung']),
+    ausfuehren: async (a) => {
+      const stammdaten = {};
+      GRUND_FELDER.forEach(k => { if (a[k] !== undefined && a[k] !== null && a[k] !== '') stammdaten[k] = String(a[k]); });
+      if (!stammdaten.kunde && !stammdaten.objekt) throw new Error('Mindestens „kunde“ oder „objekt“ muss genannt sein.');
+      const angaben = { kennung: String(a.kennung), stammdaten };
+      if (a.pipedrive) {
+        const erlaubt = ['dealId', 'orgId', 'personId', 'pipelineId', 'dealTitel', 'host'];
+        const falsch = Object.keys(a.pipedrive).filter(k => erlaubt.indexOf(k) === -1);
+        if (falsch.length) throw new Error('Unbekannte Angaben in „pipedrive“: ' + falsch.join(', ') + '. Erlaubt: ' + erlaubt.join(', ') + '.');
+        angaben.pipedrive = a.pipedrive;
+      }
+      if (a.ordner) angaben.ordner = String(a.ordner);
+      if (a.dateiname) angaben.dateiname = String(a.dateiname);
+      if (a.erneut === true) angaben.erneut = true;
+      return grunddateiText(await verbindung().drive.grunddateiAnlegen(angaben));
+    }
+  },
+  {
+    name: 'grunddatei_pruefen',
+    beschreibung: 'Fragt, was zu einer Projektnummer schon bekannt ist – bevor Kundendaten zusammengesucht werden. Antwort: unbekannt (dann grunddatei_anlegen), offen (Grunddatei wartet, nichts zu tun), übernommen (es gibt das Aufmaß; ist es noch mit keinem Drive-Ordner verknüpft, drive_ordner_verknuepfen) oder verworfen (nichts tun). Ändert nichts.',
+    schema: O({ kennung: S('Projektnummer, z. B. EZS-147') }, ['kennung']),
+    ausfuehren: async (a) => {
+      const d = await verbindung().drive.nachKennung(String(a.kennung));
+      if (!d.bekannt) return 'Projekt ' + d.kennung + ': unbekannt – es gibt weder eine Grunddatei noch ein Aufmaß mit dieser Nummer. Nächster Schritt: grunddatei_anlegen.';
+      const wasTun = d.status === 'offen' ? (d.datei || d.ordnerAngabe || d.ordner ? 'Nichts zu tun.' : 'Nichts zu tun – außer es soll noch ein Drive-Ordner dazu (grunddatei_anlegen mit ordner).')
+        : d.status === 'verworfen' ? 'Nichts zu tun – nicht von selbst neu anlegen.'
+        : d.aufmass === 'geloescht' ? 'Nichts zu tun – das Aufmaß wurde im Werkzeug gelöscht.'
+        : d.mehrere ? 'Mehrere Aufmaße tragen diese Nummer – bitte im Werkzeug klären, nichts anlegen.'
+        : d.verknuepft ? 'Nichts zu tun.' : 'Das Aufmaß ist noch mit keinem Drive-Ordner verknüpft. Nächster Schritt: drive_ordner_verknuepfen mit projektId ' + d.projektId + '.';
+      return zeilen(['Projekt ' + d.kennung + ': ' + (GRUND_STAND[d.status] || d.status) + ' (projektId ' + d.projektId + ')']
+        .concat(d.verknuepft || d.datei ? ablageText(d) : ['Ordner in Drive: keiner verknüpft'])
+        .concat([wasTun]));
+    }
+  },
+  {
+    name: 'grunddateien_auflisten',
+    beschreibung: 'Listet die Grunddateien, aus denen noch kein Aufmaß geworden ist: projektId, Projektnummer, Kunde, Objekt, Ort, angelegt am, ob die Datei schon in Drive liegt.',
+    schema: O({}),
+    ausfuehren: async () => {
+      const liste = await verbindung().drive.grunddateien();
+      if (!liste.length) return 'Es warten keine Grunddateien darauf, geöffnet zu werden.';
+      return liste.map(g => [g.projektId, g.kennung ? 'Projekt ' + g.kennung : '(ohne Projektnummer)', g.kunde || '(ohne Kunde)', g.objekt || '',
+        [g.plz, g.ort].filter(Boolean).join(' '), 'angelegt ' + datum(g.angelegtAm), g.inDrive ? 'liegt in Drive' : 'noch nicht in Drive'].filter(Boolean).join(' | ')).join('\n');
+    }
+  },
+  {
+    name: 'grunddatei_verwerfen',
+    beschreibung: 'Verwirft eine Grunddatei, aus der noch kein Aufmaß geworden ist (z. B. weil das Projekt doch nicht kommt). Sie verschwindet im Werkzeug aus der Liste der vorbereiteten Aufmaße und wird nicht von selbst neu angelegt. Angabe: projektId oder kennung (Projektnummer).',
+    schema: O({ projektId: S('projektId der Grunddatei (aus grunddateien_auflisten)'), kennung: S('oder die Projektnummer, z. B. EZS-147') }),
+    ausfuehren: async (a) => {
+      let id = a.projektId || '';
+      if (!id) {
+        if (!a.kennung) throw new Error('„projektId“ oder „kennung“ ist nötig.');
+        const treffer = (await verbindung().drive.grunddateien()).filter(g => String(g.kennung || '').toLowerCase() === String(a.kennung).toLowerCase());
+        if (!treffer.length) throw new Error('Zu „' + a.kennung + '“ wartet keine Grunddatei (grunddateien_auflisten zeigt alle).');
+        if (treffer.length > 1) throw new Error('Zu „' + a.kennung + '“ gibt es mehrere Grunddateien – bitte die projektId angeben: ' + treffer.map(g => g.projektId).join(', '));
+        id = treffer[0].projektId;
+      }
+      const e = await verbindung().drive.grunddateiVerwerfen(id);
+      return 'Grunddatei ' + id + ' verworfen.' + (e && e.dateiEntfernt ? ' Die Datei in Drive liegt im Papierkorb.' : ' Eine Datei in Drive bleibt dort liegen (sie legt nichts mehr an).');
+    }
+  },
+  {
+    name: 'drive_status',
+    beschreibung: 'Ohne projektId: Ist Google Drive auf dem Server eingerichtet, und steht die Verbindung zur geteilten Ablage? Mit projektId: Wo liegt die Kopie dieses Aufmaßes in Drive (Ordner, Datei, zuletzt abgelegter Stand, letzter Fehler).',
+    schema: O({ projektId: S('Kennung des Aufmaßes (optional)') }),
+    ausfuehren: async (a) => {
+      if (!a.projektId) {
+        const d = await verbindung().drive.einrichtung();
+        if (!d.eingerichtet) return 'Google Drive ist auf dem Server nicht eingerichtet (WordPress → Einstellungen → Aufmaß-Abgleich → Google Drive).';
+        return zeilen(['Google Drive ist eingerichtet.', 'Dienstkonto: ' + (d.konto || '?'),
+          d.fehler ? 'Die Verbindung steht NICHT: ' + d.fehler : 'Geteilte Ablage: ' + (d.ablage || '?') + ' – die Verbindung steht.']);
+      }
+      const s = await verbindung().drive.stand(a.projektId);
+      if (!s.eingerichtet) return 'Google Drive ist auf dem Server nicht eingerichtet.';
+      if (!s.verknuepft) return (s.abgeglichen ? 'Das Aufmaß ' : 'Zu ') + a.projektId + (s.abgeglichen ? ' ist mit keinem Ordner in Drive verknüpft (drive_ordner_verknuepfen).' : ' gibt es auf dem Server kein Aufmaß und keine Ablage in Drive.');
+      return zeilen([(s.kennung ? 'Projekt ' + s.kennung + ', ' : '') + 'projektId ' + a.projektId + (s.abgeglichen ? '' : ' (noch kein Aufmaß – Grunddatei)')].concat(ablageText(s)));
+    }
+  },
+  {
+    name: 'drive_ordner_verknuepfen',
+    beschreibung: 'Verknüpft ein vorhandenes Aufmaß mit einem Ordner in Google Drive. Der Server legt den aktuellen Stand sofort als .aufmass-Datei dort ab und überschreibt sie danach bei jedem Abgleich. ordner: Link, Kennung oder Pfad ab der geteilten Ablage. Wer für das Aufmaß nicht zuständig ist, darf das nicht.',
+    schema: O({ projektId: PROJEKT, ordner: S('Ordner in Google Drive: Link, Kennung oder Pfad ab der geteilten Ablage') }, ['projektId', 'ordner']),
+    ausfuehren: async (a) => zeilen(['Verknüpft: projektId ' + a.projektId].concat(ablageText(await verbindung().drive.verknuepfen(a.projektId, a.ordner))))
+  },
+  {
+    name: 'drive_jetzt_ablegen',
+    beschreibung: 'Legt den aktuellen Stand eines verknüpften Aufmaßes sofort in seinem Drive-Ordner ab, statt den nächsten Abgleich abzuwarten.',
+    schema: O({ projektId: PROJEKT }, ['projektId']),
+    ausfuehren: async (a) => zeilen(['Abgelegt: projektId ' + a.projektId].concat(ablageText(await verbindung().drive.ablegen(a.projektId))))
+  },
+  {
     name: 'katalog_lesen',
     beschreibung: 'Nennt die Türfelder mit Bedeutung und Auswahlwerten, die Stammdatenfelder, Status, Spaltenarten, Berechtigungen und die bekannten Schließsysteme - zum korrekten Befüllen.',
     schema: O({ bereich: S('felder, systeme oder alles', { enum: ['felder', 'systeme', 'alles'] }) }),
@@ -547,7 +682,7 @@ async function verarbeiten(zeile) {
     return antwort(id, { protocolVersion: PROTOKOLLE.indexOf(gewuenscht) !== -1 ? gewuenscht : PROTOKOLLE[PROTOKOLLE.length - 1],
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'aufmass', version: C.FASSUNG },
-      instructions: 'Aufmaß-Werkzeug für Schließanlagen: Aufmaße, Gliederung, Türen, Schließplan und PDF-Berichte der gemeinsamen Ablage. Mit zugang_pruefen beginnen, dann projekte_auflisten. Änderungen speichern sofort auf dem Server; bei gleichzeitigen Änderungen anderer wird zusammengeführt.' });
+      instructions: 'Aufmaß-Werkzeug für Schließanlagen: Aufmaße, Gliederung, Türen, Schließplan und PDF-Berichte der gemeinsamen Ablage. Mit zugang_pruefen beginnen, dann projekte_auflisten. Änderungen speichern sofort auf dem Server; bei gleichzeitigen Änderungen anderer wird zusammengeführt. Für ein neues Kundenprojekt grunddatei_anlegen (legt die Kundendaten als Datei in den Projektordner in Google Drive; das Aufmaß entsteht erst beim Öffnen im Werkzeug) – nicht projekt_anlegen.' });
   }
   if (method.indexOf('notifications/') === 0) return;   /* keine Antwort auf Benachrichtigungen */
   if (method === 'ping') return antwort(id, {});

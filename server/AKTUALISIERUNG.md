@@ -2,10 +2,72 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.7.2** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.8.0** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.7.2 bringt** (gegenüber 1.7.1) – Prüfung auf Fehler, Abläufe und Sicherheit
+**Was 1.8.0 bringt** (gegenüber 1.7.2) – Aufmaß-Dateien in Google Drive
+
+Für jedes neue Kundenprojekt liegt im Projektordner in Google Drive eine
+Datei `….aufmass` mit den Kundendaten. Wer sie öffnet, wird im Werkzeug
+gefragt, ob daraus ein neues Aufmaß werden soll. Danach schreibt der
+Server bei jedem Abgleich den aktuellen Stand in dieselbe Datei.
+**Plugin und Werkzeug bitte beide erneuern.** Ohne eingerichtetes Google
+Drive ändert sich am Werkzeug nichts.
+
+*Neu im Werkzeug*
+
+- **Rückfrage „Als neues Aufmaß anlegen?“** mit Kunde, Objekt, Anschrift,
+  Ansprechpartner, Projektnummer und Pipedrive-Deal. Erst die
+  Bestätigung legt das Aufmaß an und öffnet die Stammdaten.
+- **Vier Wege zur Rückfrage:** Doppelklick auf die Datei (Mac und PC mit
+  installiertem Werkzeug), die Liste **Vorbereitete Aufmaße** in der
+  Projektübersicht, der Link aus der Datei, oder **Projekt importieren**.
+- **Nie ein zweites Aufmaß:** Die Kennung steht in der Datei. Öffnen zwei
+  Geräte dieselbe Datei, gleichen sie miteinander ab.
+- **Stammdaten → Ablage in Google Drive:** zeigt Ordner, Datei und den
+  zuletzt abgelegten Stand. Dort lässt sich auch ein vorhandenes Aufmaß
+  mit seinem Ordner verknüpfen, sofort ablegen oder lösen.
+- **Projekt importieren** hat wieder einen sichtbaren Knopf **Datei
+  auswählen**. Er fehlte seit 1.1.2; der Dialog zeigte nur „Abbrechen“.
+  Dazu **Alle Dateien anzeigen** für Geräte, die die Endung nicht kennen.
+
+*Neu auf dem Server*
+
+- **Einstellungen → Aufmaß-Abgleich → Google Drive:** Schlüssel des
+  Dienstkontos (verschlüsselt abgelegt), geteilte Ablage, **Verbindung
+  prüfen**, Stand und letzte Fehler.
+- **Kopie bei jedem Abgleich**, frühestens alle 20 Sekunden je Aufmaß,
+  ohne Fotos. Scheitert das Ablegen, wird in wachsenden Abständen erneut
+  versucht. Der Abgleich selbst hängt davon nicht ab.
+- Neue Tabelle `wp_aufmass_drive`, stündlicher Zeitplan
+  `aufmass_drive_lauf`. Beides legt das Plugin beim ersten Aufruf an.
+
+*Neu in der Anbindung*
+
+- Sieben Werkzeuge für Claude Code und die Kommandozeile:
+  `grunddatei_pruefen`, `grunddatei_anlegen`, `grunddateien_auflisten`,
+  `grunddatei_verwerfen`, `drive_status`, `drive_ordner_verknuepfen`,
+  `drive_jetzt_ablegen`. Argumente dürfen aus einer Datei kommen
+  (`@angaben.json`).
+- `ROUTINE_GRUNDDATEI.md`: die fertige Regel für die Büro-Routine, mit
+  HERO als führender Quelle, Pipedrive für Lücken und dem Internet nur
+  zur Kontrolle.
+
+*Einrichten*
+
+Die Schritte stehen in `EINRICHTUNG.md`, Schritt 10: Dienstkonto
+anlegen, in die geteilte Ablage einladen, Schlüssel in WordPress
+eintragen. Danach das Paket *Anbindung* neu laden und die Regel in die
+Routine übernehmen.
+
+*Zu beachten*
+
+- Die Datei in Drive kann jedes Mitglied der geteilten Ablage lesen,
+  samt Schließplan und Namen. Siehe „Datenschutz“ in `EINRICHTUNG.md`.
+- iPad und iPhone öffnen die Datei nicht per Antippen im Werkzeug. Dort
+  nimmt man die Liste **Vorbereitete Aufmaße**.
+
+**Was 1.7.2 brachte** (gegenüber 1.7.1) – Prüfung auf Fehler, Abläufe und Sicherheit
 
 Werkzeug, Server-Plugin, Kundenseite und die Anbindung für Programme
 wurden systematisch durchgesehen. Jeder Fund wurde nachgestellt, behoben
@@ -606,11 +668,12 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.7.2**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.8.0**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
-der Aufrufe“** erscheinen, weiter unten der Abschnitt **„Tür einsprechen
-(OpenAI)“**. Fehlen sie, läuft noch die alte Fassung.
+der Aufrufe“** erscheinen, weiter unten die Abschnitte **„Google Drive“**
+(neu in 1.8.0) und **„Tür einsprechen (OpenAI)“**. Fehlen sie, läuft noch
+die alte Fassung.
 
 > **Nicht** das Plugin „Löschen“ und neu installieren: Löschen räumt die
 > Einstellungen weg (Google-Client-ID, Domäne), die müssten danach neu
@@ -677,7 +740,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.7.2**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.8.0**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -740,13 +803,18 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.7.2. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.8.0. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.7.2). Unter *Schließplan* steht oben rechts der Umschalter
+   1.8.0). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.
+   **Projekt importieren** zeigt den Knopf **Datei auswählen**. Ist
+   Google Drive eingerichtet (EINRICHTUNG.md, Schritt 10), steht in den
+   Stammdaten eines abgeglichenen Aufmaßes die Karte **Ablage in Google
+   Drive**: den Link eines Ordners der geteilten Ablage einfügen,
+   **Verknüpfen** – kurz darauf liegt dort die Datei `….aufmass`.
 2. Ein bestehendes Aufmaß öffnen → **Schließplan**. Unter der Matrix
    stehen jetzt **Mitarbeiter und Gruppen**: Die früheren Personen je
    Schließung sind zur Mitarbeiterliste geworden, benannte Gruppen zu

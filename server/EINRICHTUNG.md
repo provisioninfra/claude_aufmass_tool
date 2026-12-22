@@ -436,6 +436,153 @@ je Person die Zahl ihrer Schlüssel; **„alle widerrufen“** nimmt einer
 Person sämtliche Schlüssel auf einmal. Beim Sperren oder Löschen eines
 Zugangs erlöschen seine Schlüssel von selbst.
 
+## Schritt 10 — Google Drive: Grunddatei und Kopie jedes Aufmaßes (optional)
+
+Mit einem Dienstkonto bei Google legt der Server Aufmaß-Dateien in eure
+geteilte Ablage:
+
+- **Für jedes neue Kundenprojekt eine Grunddatei** `….aufmass` mit den
+  Kundendaten im Projektordner. Angemeldet wird das Projekt von der
+  Büro-Routine (siehe unten). Ein Aufmaß entsteht daraus erst, wenn
+  jemand die Datei öffnet und im Werkzeug bestätigt.
+- **Bei jedem Abgleich den aktuellen Stand** des Aufmaßes, immer in
+  dieselbe Datei. Im Ordner liegt also stets genau eine Datei je Aufmaß.
+
+Ohne diesen Schritt fehlt nichts am Werkzeug; die Karten und Knöpfe für
+Google Drive bleiben dann einfach weg.
+
+### 10.1 Dienstkonto anlegen (einmalig, mit dem Firmenkonto)
+
+Ein Dienstkonto ist ein Google-Konto für ein Programm. Es hat kein
+Postfach und kein Passwort, sondern eine Schlüsseldatei. Es sieht nur,
+wozu es eingeladen wird – hier genau eine geteilte Ablage.
+
+1. Mit dem Firmenkonto **console.cloud.google.com** öffnen. Oben das
+   Projekt wählen, in dem schon die Google-Anmeldung aus Schritt 1 liegt
+   (ein neues Projekt geht genauso).
+2. Menü **APIs & Dienste → Bibliothek**. Nach **Google Drive API**
+   suchen, öffnen, **Aktivieren**.
+3. Menü **IAM & Verwaltung → Dienstkonten → Dienstkonto erstellen**.
+   Name: `aufmass-ablage`. **Erstellen und fortfahren**. Die beiden
+   folgenden Abfragen (Rollen, Nutzerzugriff) leer lassen, **Fertig**.
+4. In der Liste das neue Dienstkonto anklicken. Reiter **Schlüssel →
+   Schlüssel hinzufügen → Neuen Schlüssel erstellen → JSON →
+   Erstellen**. Der Browser lädt eine Datei `….json` herunter. Das ist
+   der Schlüssel. Niemandem schicken, nirgends ablegen.
+5. Die Adresse des Dienstkontos kopieren. Sie sieht so aus:
+   `aufmass-ablage@<projekt>.iam.gserviceaccount.com`.
+
+> **Wenn Schritt 4 abgelehnt wird** („Das Erstellen von
+> Dienstkontoschlüsseln ist deaktiviert“): Bei Google-Organisationen,
+> die ab Mai 2024 angelegt wurden, sperrt eine Organisationsrichtlinie
+> das von Haus aus (`iam.disableServiceAccountKeyCreation`). Ein
+> Super-Administrator gibt sich auf der Ebene der **Organisation** unter
+> *IAM & Verwaltung → IAM* die Rolle **Administrator für
+> Unternehmensrichtlinien**. Danach unter *IAM & Verwaltung →
+> Organisationsrichtlinien* nach „Erstellen von Dienstkontoschlüsseln
+> deaktivieren“ suchen, **Richtlinie verwalten**, „Übergeordnete
+> Richtlinie überschreiben“, Erzwingung **aus**, speichern. Nach einigen
+> Minuten Schritt 4 wiederholen. Wer die Sperre nur für dieses eine
+> Projekt aufheben will, findet den Weg über Tags in Googles Hilfe unter
+> „Fehlerbehebung bei Organisationsrichtlinien für Dienstkonten“.
+
+### 10.2 Das Dienstkonto in die geteilte Ablage einladen
+
+1. In **Google Drive** links **Geteilte Ablagen**, eure Ablage öffnen.
+2. Oben auf den Namen der Ablage klicken → **Mitglieder verwalten**.
+3. Die Adresse des Dienstkontos einfügen. Rolle: **Mitbearbeiter**.
+   Den Haken „Personen benachrichtigen“ entfernen. **Senden**.
+
+Mit „Mitbearbeiter“ darf das Dienstkonto Dateien anlegen und
+überschreiben, aber nichts verschieben oder löschen. Das genügt. Wer
+möchte, dass verworfene Grunddateien auch aus Drive verschwinden, wählt
+**Inhaltsmanager**.
+
+> **Wenn Drive die Adresse ablehnt:** Das Dienstkonto zählt als Adresse
+> außerhalb eurer Domäne. In der Admin-Konsole (admin.google.com) unter
+> *Apps → Google Workspace → Drive und Docs → Freigabeeinstellungen*
+> muss das Teilen mit Adressen außerhalb der Organisation für geteilte
+> Ablagen erlaubt sein.
+
+### 10.3 In WordPress eintragen
+
+1. **Einstellungen → Aufmaß-Abgleich → Google Drive**.
+2. Die heruntergeladene JSON-Datei mit einem Texteditor öffnen, alles
+   markieren, kopieren und in das Feld **Schlüssel des Dienstkontos**
+   einfügen.
+3. In Google Drive die geteilte Ablage öffnen, die Adresse aus der
+   Adresszeile kopieren und in das Feld **Geteilte Ablage** einfügen.
+4. **Änderungen speichern**. Danach **„Verbindung prüfen“** anklicken.
+   Die Meldung nennt den Namen der Ablage.
+5. Die heruntergeladene JSON-Datei löschen, auch aus dem Papierkorb.
+
+Auf den Geräten erscheint nach dem nächsten Abgleich in den Stammdaten
+jedes Aufmaßes die Karte **Ablage in Google Drive**.
+
+> **Wie der Schlüssel abgelegt ist:** verschlüsselt wie die anderen
+> Schlüssel, mit einem Schlüssel aus der `wp-config.php`. Er verlässt den
+> Server nie und wird nirgends wieder angezeigt. Der Server spricht nur
+> mit `www.googleapis.com` und `oauth2.googleapis.com` und nur über die
+> Wege für Dateien und Ordner. Abgelegt wird ausschließlich in Ordnern
+> der eingetragenen Ablage; ein Link in eine andere Ablage wird
+> abgewiesen.
+
+### 10.4 So läuft es im Alltag
+
+**Neues Kundenprojekt.** Die Büro-Routine meldet es mit Projektnummer,
+Kundendaten und Projektordner an (Paket *Anbindung*, Datei
+`ROUTINE_GRUNDDATEI.md` – dort steht die fertige Regel). Kurz darauf
+liegt im Ordner die Datei `<Projektnummer>_<Kunde>_Aufmass.aufmass`.
+Ist der Ordner in Drive noch nicht angekommen, sucht der Server von
+selbst weiter.
+
+**Die Datei öffnen.** Es gibt vier Wege, alle enden bei derselben
+Rückfrage „Als neues Aufmaß anlegen?“:
+
+| Weg | Gerät | Voraussetzung |
+|---|---|---|
+| Doppelklick auf die Datei | Mac, PC | Drive für den Desktop; das Werkzeug ist in Chrome oder Edge als App installiert. Beim ersten Mal fragt der Rechner, ob das Werkzeug solche Dateien öffnen darf: erlauben |
+| Liste **Vorbereitete Aufmaße** in der Projektübersicht | alle | angemeldet |
+| Link aus der Datei oder aus der Meldung der Routine (`…/aufmasstool/#aufmass=…`) | alle | angemeldet |
+| **Projekt importieren** und die Datei wählen | alle | die Datei liegt auf dem Gerät |
+
+iPad und iPhone können eine Datei aus Drive nicht von selbst an das
+Werkzeug übergeben. Dort nimmt man die Liste **Vorbereitete Aufmaße** –
+sie zeigt dieselben Projekte.
+
+**Bestätigen.** Das Werkzeug zeigt die Kundendaten und fragt nach. Erst
+„Als neues Aufmaß anlegen“ legt das Aufmaß an und öffnet die Stammdaten.
+Öffnen zwei Geräte dieselbe Datei, entsteht trotzdem nur ein Aufmaß –
+die Kennung steht in der Datei.
+
+**Kopie bei jedem Abgleich.** Kurz nach jedem Abgleich schreibt der
+Server den Stand in dieselbe Datei, frühestens alle 20 Sekunden je
+Aufmaß. Fotos sind nicht enthalten. Schlägt das Ablegen fehl (Google
+nicht erreichbar, Ordner verschoben), versucht er es in wachsenden
+Abständen erneut; der Abgleich selbst läuft davon unberührt weiter. Die
+Karte in den Stammdaten und die Einstellungsseite zeigen den letzten
+Fehler.
+
+**Aufmaße, die es schon gibt.** In den Stammdaten unter **Ablage in
+Google Drive** den Link des Ordners einfügen und **Verknüpfen**. Die
+Datei liegt sofort dort. Trägt ein Aufmaß die Projektnummer als
+Anlagen-Nr., erkennt die Routine es und verknüpft es selbst.
+
+**Gut zu wissen**
+
+- Die Datei in Drive ist eine **Kopie zum Ansehen und Sichern**. Wer sie
+  von Hand ändert, ändert das Aufmaß nicht; der nächste Abgleich
+  überschreibt sie.
+- Umbenennen und Verschieben innerhalb der Ablage verträgt der Server:
+  Er schreibt weiter in dieselbe Datei. Wird sie gelöscht, legt er beim
+  nächsten Abgleich eine neue an.
+- Wird ein anderer Ordner verknüpft, entsteht dort eine neue Datei. Die
+  alte bleibt im alten Ordner liegen.
+- Wird ein Aufmaß im Werkzeug gelöscht, bleibt die Datei in Drive
+  liegen. Die Routine legt das Projekt nicht von selbst neu an.
+- **Wer die geteilte Ablage sieht, kann die Datei lesen** – samt
+  Schließplan und Namen. Siehe „Datenschutz“.
+
 ## Was danach gilt
 
 **Alle sehen alles, ändern darf nur, wer zuständig ist.**
@@ -476,6 +623,15 @@ nichts länger als nötig behalten, nichts an Dritte geben.
 - An Google geht **nichts** außer der Anmeldung selbst. Google erfährt,
   dass sich jemand angemeldet hat – nicht, woran gearbeitet wird. Das
   Profilbild aus dem Google-Konto wird nicht gespeichert.
+- **Ausnahme, nur wenn Schritt 10 eingerichtet ist:** Für jedes Aufmaß,
+  das mit einem Drive-Ordner verknüpft ist, liegt eine Kopie des
+  vollständigen Aufmaßes (ohne Fotos) in eurer geteilten Ablage bei
+  Google – mit Schließplan, Namen der Mitarbeiter und Kontaktdaten des
+  Kunden. Lesen kann sie jedes Mitglied der Ablage. Die Ablage deshalb
+  nur mit Personen teilen, die diese Angaben sehen dürfen, und prüfen,
+  ob euer Vertrag mit Google (Workspace, Auftragsverarbeitung) das
+  abdeckt. Aufmaße ohne verknüpften Ordner bleiben allein auf eurem
+  Server.
 - Die Fotos liegen außerhalb des öffentlich erreichbaren Bereichs und
   tragen zusätzlich einen nicht erratbaren Dateinamen.
 - Auf jedem angemeldeten Gerät liegt eine Offline-Kopie der Aufmaße im
@@ -496,6 +652,7 @@ nichts länger als nötig behalten, nichts an Dritte geben.
 | Anmeldung | ein Abdruck jedes verwendeten Google-Ausweises (gegen Wiederverwendung) | bis der Ausweis bei Google abgelaufen wäre, höchstens rund eine Stunde |
 | Drosselung | ein Zähler je Herkunft (gekürzter, gehashter Adressbereich – keine IP-Adresse) | 10 Minuten |
 | Tür einsprechen | nichts – Aufnahme, Text und Vorschlag werden nur durchgereicht und nicht abgelegt; je Person ein Zähler der Diktate | Zähler: eine Minute bzw. ein Tag |
+| Google Drive (Schritt 10) | je Aufmaß: Ordner, Datei, zuletzt abgelegter Stand, letzter Fehler. Für Grunddateien die Kundendaten, bis daraus ein Aufmaß geworden ist | bis das Aufmaß endgültig gelöscht ist; von einer Grunddatei bleibt danach nur die Projektnummer als Vermerk |
 
 Die Fristen räumt ein täglicher WordPress-Zeitplan ab; er läuft, sobald
 die Website besucht wird. Die Gültigkeit der Links lässt sich unter
@@ -603,6 +760,35 @@ Die Seite erlaubt Verbindungen nur zu `*.pipedrive.com` (siehe
 lässt sich nicht vom Gerät aus abfragen – dann den Schlüssel in WordPress
 hinterlegen (Schritt 6), der Server übernimmt die Abfrage.
 
+**Google Drive: „Verbindung prüfen“ meldet einen Fehler**
+- *Die Google Drive API ist nicht aktiviert* → Schritt 10.1, Punkt 2.
+- *Das Dienstkonto hat keinen Zugriff auf die Ablage* → Schritt 10.2;
+  die Adresse des Dienstkontos steht auf der Einstellungsseite.
+- *Der Schlüssel ist ungültig* → in der Google-Cloud-Konsole einen neuen
+  Schlüssel erstellen und einfügen (den alten dort löschen).
+- *Der hinterlegte Schlüssel ist nicht mehr lesbar* → die Salts in der
+  `wp-config.php` wurden geändert; die Schlüsseldatei neu einfügen.
+
+**Die Datei erscheint nicht im Projektordner**
+Die Einstellungsseite zeigt unter *Google Drive → Stand* die letzten
+Fehler. Häufigster Grund: Der Ordner ist in Drive noch nicht angekommen
+oder heißt anders als gemeldet. Der Server versucht es von selbst
+erneut (nach 30 Sekunden, 2, 5 und 15 Minuten, dann stündlich und
+seltener). Sofort geht es im Werkzeug mit **Jetzt ablegen** in den
+Stammdaten. Der stündliche Nachlauf braucht Besuche auf der Website
+oder einen echten Cron-Aufruf von `wp-cron.php`.
+
+**Doppelklick auf die `.aufmass`-Datei öffnet einen Texteditor**
+Das Werkzeug ist auf diesem Rechner nicht als App installiert. In Chrome
+oder Edge das Werkzeug öffnen und in der Adresszeile **Installieren**
+wählen. Danach die Datei einmal mit Rechtsklick → *Öffnen mit* → dem
+Werkzeug öffnen und die Nachfrage des Browsers bestätigen. Safari und
+Firefox können das nicht; dort die Liste **Vorbereitete Aufmaße**
+nutzen.
+
+**Im Importdialog ist die `.aufmass`-Datei ausgegraut (iPad, iPhone)**
+**Alle Dateien anzeigen** wählen.
+
 ---
 
 ## Sicherheit – was gegen Angriffe von außen vorgesehen ist
@@ -703,7 +889,18 @@ baut: `npm run build` erzeugt alle Fassungen auf einmal.
   der Server mit `409` und legt seine Fassung bei. Das Gerät führt dann
   über einen Drei-Wege-Vergleich zusammen.
 - Tabellen: `wp_aufmass_benutzer`, `_projekte`, `_zustaendig`, `_fotos`,
-  `_sitzungen`, `_freigaben`, `_schluessel`.
+  `_sitzungen`, `_freigaben`, `_schluessel`, `_drive`.
+- Google Drive: Anmeldung als Dienstkonto (JWT, RS256, Bereich
+  `auth/drive`), der Zugang wird verschlüsselt zwischengespeichert. Alle
+  Aufrufe mit `supportsAllDrives`, Ordner werden nur innerhalb der
+  eingestellten Ablage aufgelöst. Dateien tragen das Merkmal
+  `appProperties.aufmassProjekt`, daran findet der Server sie nach einer
+  verlorenen Antwort wieder. Bis 4,5 MB als ein Aufruf, darüber in zwei
+  Schritten. Je Aufmaß eine Zeile in `_drive` mit Auftragszähler, Sperre
+  (90 s) und Wartezeit; abgearbeitet wird nach der Antwort eines
+  Abgleichs und stündlich (`aufmass_drive_lauf`). Der Mindestabstand von
+  20 Sekunden lässt sich mit `AUFMASS_DRIVE_ABSTAND` in der
+  `wp-config.php` ändern.
 - Zugangsschlüssel für Programme: `Authorization: Bearer aufm_…` (oder
   `X-Aufmass-Schluessel`), nur Prüfwert (SHA-256) in der Datenbank,
   Rechte `lesen`/`schreiben`, Ablauf, höchstens 20 je Person, Drossel
