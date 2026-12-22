@@ -80,9 +80,7 @@ pruefe(zz[1].teil === true && zz[1].esl === null, 'die zweite Zeile ist Teil der
 pruefe(zz[0].produktcode !== zz[1].produktcode && /40\/45/.test(zz[1].produktcode), 'Type je Länge', zz.map(z => z.produktcode).join(' | '));
 const kp = E.kreuzplan(p).zeilen.filter(z => z.tuer.id === tuer.id);
 pruefe(kp.length === 2 && kp[0].stk + kp[1].stk === 3, 'auch die Schlüsselliste (EVVA-Kreuzplan) teilt die Zeile');
-const blatt = E.evvaBlatt(p, {}, 'euro');
-const zeilenMitTuer = Object.keys(blatt.zellen).filter(k => /^B\d+$/.test(k) && blatt.zellen[k].v === (tuer.nummer || '')).length;
-pruefe(zeilenMitTuer === 2, 'im EVVA-Formular zwei Zeilen mit derselben Tür.Nr.', zeilenMitTuer);
+pruefe(E.evvaMappe === undefined && E.evvaBlatt === undefined, 'die Excel-Ausgabe im EVVA-Formular gibt es nicht mehr');
 
 console.log('\n== Bestellübersicht ==');
 const b = E.bestellung(p);
@@ -100,10 +98,6 @@ const merkeBauform = ohneBauform.zylinderBauform; ohneBauform.zylinderBauform = 
 const b2 = E.bestellung(p);
 pruefe(b2.luecken.some(l => l.tuer.id === ohneBauform.id) && b2.zylinder.some(g => g.unvollstaendig && g.tueren.indexOf(ohneBauform.nummer) !== -1), 'eine Tür ohne Bauform steht als Lücke und unvollständige Bestellzeile');
 ohneBauform.zylinderBauform = merkeBauform;
-const mappe = E.evvaMappe(p, {}, 'euro');
-const best = mappe.blaetter.filter(x => x.name === 'Bestellung')[0];
-pruefe(mappe.blaetter[0].name === 'Plan' && mappe.blaetter[1].name === 'Vorlagen' && !!best, 'EVVA-Mappe: Blatt „Bestellung“ nach Plan und Vorlagen', mappe.blaetter.map(x => x.name).join(','));
-pruefe(best && Object.keys(best.zellen).some(k => best.zellen[k].v === 'Zylinder') && Object.keys(best.zellen).some(k => best.zellen[k].v === 'Schlüssel'), 'das Blatt nennt Zylinder und Schlüssel');
 
 console.log('\n== Materialliste ==');
 const ml = M.materialliste(p);

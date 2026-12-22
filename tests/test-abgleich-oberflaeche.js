@@ -326,6 +326,33 @@ fs.writeFileSync(OPT, JSON.stringify({
     p(/Noch kein Schlüssel vorhanden/.test(await seite.textContent('#karte-schluessel')), 'nach dem Widerrufen ist die Liste leer');
     p((await fetch(BASIS + '/wp-json/aufmass/v1/ich', { headers: { Authorization: 'Bearer ' + geheim } })).status === 401, 'und der Schlüssel ist sofort tot (401)');
 
+    console.log('\n== Abmelden und Gerät leeren ==');
+    const amGeraet = () => seite.evaluate(() => window.Store.alleProjekte().then(l => l.length));
+    await seite.evaluate(() => window.Abgleich.jetzt());
+    await seite.waitForTimeout(600);
+    const vorDemLeeren = await amGeraet();
+    p(vorDemLeeren > 0, 'auf dem Gerät liegen Aufmaße', String(vorDemLeeren));
+    await seite.click('.abgleich-status');
+    await seite.waitForSelector('.dialog button:text-is("Abmelden")');
+    await seite.click('.dialog button:text-is("Abmelden")');
+    await seite.waitForSelector('.dialog button:text-is("Abmelden und Gerät leeren")');
+    p((await seite.$$('.dialog-hinter')).length === 1, 'es steht nur ein Dialog offen');
+    await seite.click('.dialog button:text-is("Abbrechen")');
+    await seite.waitForTimeout(300);
+    p(await seite.evaluate(() => window.Abgleich.zustand().angemeldet) === true && await amGeraet() === vorDemLeeren, 'Abbrechen ändert nichts');
+    await seite.click('.abgleich-status');
+    await seite.click('.dialog button:text-is("Abmelden")');
+    await seite.click('.dialog button:text-is("Abmelden und Gerät leeren")');
+    await seite.waitForFunction(() => !window.Abgleich.zustand().angemeldet && /von diesem Gerät entfernt/.test(document.body.textContent), null, { timeout: 20000 });
+    p(await amGeraet() === 0, 'nach dem Leeren liegt kein Aufmaß mehr auf dem Gerät', String(await amGeraet()));
+    p((await seite.$$('.dialog-hinter')).length === 0, 'und kein Dialog steht mehr offen');
+    /* Zu Beginn wurde „Ohne Abgleich weiterarbeiten“ gewählt: Der Weg zurück
+       zur Anmeldung führt über den Statusknopf in der Kopfzeile. */
+    await seite.click('.abgleich-status');
+    await seite.click('.dialog button:text-is("Anmelden")');
+    await seite.waitForSelector('.anmelde-seite', { timeout: 5000 });
+    p((await seite.$$('.dialog-hinter')).length === 0, 'der Abgleich-Dialog führt ohne Neuladen zur Anmeldeseite');
+
     p(konsole.length === 0, 'keine JavaScript-Fehler in der Oberfläche', konsole.join(' | '));
     p(serverFehler === '', 'keine Fehler auf dem Server', serverFehler.slice(0, 300));
   } catch (e) {

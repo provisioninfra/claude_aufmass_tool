@@ -72,10 +72,10 @@ class Aufmass_Projekte {
         global $wpdb;
         $tab = Aufmass_Datenbank::tabelle('projekte');
         $z = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
-        if (!$z) { return null; }
+        if (!$z || !self::kennung_genau($id, $z['id'])) { return null; }
         $daten = json_decode($z['daten'], true);
         if (!is_array($daten)) { $daten = array(); }
-        $daten = self::objekte_wahren($daten);
+        $daten = self::objekte_wahren(self::codes_entfernen($daten));
         $namen = self::namen_sammeln();
         return array(
             'id' => $z['id'],
@@ -105,9 +105,23 @@ class Aufmass_Projekte {
         if (!is_array($daten)) {
             return new WP_Error('daten_fehlen', 'Es wurden keine Projektdaten übergeben.', array('status' => 400));
         }
+        /* Gespeichert wird immer das GANZE Aufmaß. Ein Ausschnitt ohne
+           Türliste (ein Programm, das nur ein paar Felder schickt) würde
+           sonst als neuer Stand gelten - und jedes Gerät führte „alle Türen
+           gelöscht“ in seine Arbeit ein. */
+        if (!isset($daten['tueren']) || !is_array($daten['tueren'])) {
+            return new WP_Error('daten_unvollstaendig',
+                'Es wurde kein vollständiges Aufmaß übergeben (die Türliste fehlt). Gespeichert wird immer das ganze Aufmaß.',
+                array('status' => 400));
+        }
+        /* Die Kennung im Inhalt ist die Kennung im Weg. Die Geräte legen ein
+           abgeholtes Aufmaß unter der Kennung in seinem Inhalt ab: Stünde
+           dort die eines ANDEREN Aufmaßes, überschriebe jedes Gerät dieses
+           andere bei sich - vorbei an der Prüfung, wer es ändern darf. */
+        $daten['id'] = (string) $id;
         /* Fotos gehören nicht in die Projektdaten - sie haben einen eigenen
            Weg. Hier wird das durchgesetzt, nicht nur erwartet. */
-        $daten = self::objekte_wahren(self::fotos_entladen($daten));
+        $daten = self::objekte_wahren(self::codes_entfernen(self::fotos_entladen($daten)));
         $json = wp_json_encode($daten);
         if ($json === false) {
             return new WP_Error('daten_unlesbar', 'Die Projektdaten ließen sich nicht verarbeiten.', array('status' => 400));
@@ -120,6 +134,10 @@ class Aufmass_Projekte {
         }
 
         $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tab WHERE id = %s", $id), ARRAY_A);
+        if ($vorhanden && !self::kennung_genau($id, $vorhanden['id'])) {
+            return new WP_Error('kennung_ungueltig',
+                'Diese Kennung ist hier in anderer Schreibweise vergeben.', array('status' => 400));
+        }
         $jetzt = Aufmass_Datenbank::jetzt();
 
         /* --- Neu --- */
@@ -201,7 +219,7 @@ class Aufmass_Projekte {
         global $wpdb;
         $tab = Aufmass_Datenbank::tabelle('projekte');
         $vorhanden = $wpdb->get_row($wpdb->prepare("SELECT id, version, geloescht FROM $tab WHERE id = %s", $id), ARRAY_A);
-        if (!$vorhanden) {
+        if (!$vorhanden || !self::kennung_genau($id, $vorhanden['id'])) {
             return new WP_Error('unbekannt', 'Dieses Aufmaß gibt es hier nicht.', array('status' => 404));
         }
         $darf = self::darf_aendern($id, $benutzer);
@@ -273,7 +291,8 @@ class Aufmass_Projekte {
          * an Aufmaße hängen, die es gar nicht gibt. */
         $tab = self::tabelle_projekte();
         $da = $wpdb->get_var($wpdb->prepare("SELECT id FROM $tab WHERE id = %s", $id));
-        if (!$da) {
+        /* ... und zwar unter genau dieser Kennung - siehe kennung_genau(). */
+        if (!$da || !self::kennung_genau($id, $da)) {
             return new WP_Error('unbekannt', 'Dieses Aufmaß gibt es hier nicht.', array('status' => 404));
         }
         if ($benutzer['rolle'] === 'verwaltung') { return true; }
@@ -348,8 +367,44 @@ class Aufmass_Projekte {
     }
 
     public static function zustaendige_von($projekt_id) {
-        $alle = self::zustaendige_sammeln(array($projekt_id));
-        return isset($alle[$projekt_id]) ? $alle[$projekt_id] : array();
+        /* Gefragt ist nach EINEM Aufmaß: Jede gefundene Zeile gehört dazu,
+           gleich unter welcher Schreibweise der Kennung die Datenbank sie
+           geliefert hat (siehe kennung_genau()). Sonst stünde ein Aufmaß,
+           das Zuständige hat, als herrenlos da. */
+        $aus = array();
+        foreach (self::zustaendige_sammeln(array($projekt_id)) as $liste) {
+            foreach ($liste as $z) { $aus[] = $z; }
+        }
+        return $aus;
+    }
+
+    /**
+     * Eine Kennung gilt nur in genau der Schreibweise, in der sie abgelegt
+     * ist.
+     *
+     * MySQL und MariaDB vergleichen Text in der WordPress-Vorgabe ohne
+     * Rücksicht auf Groß- und Kleinschreibung und auf Leerzeichen am Ende:
+     * Die Frage nach "PRJ-abc" findet die Zeile "prj-abc". PHP unterscheidet
+     * die beiden. Wer sich darauf verließe, dass die Datenbank nur die
+     * genaue Kennung findet, prüfte Rechte für eine Kennung und änderte
+     * Daten unter einer anderen.
+     */
+    public static function kennung_genau($gefragt, $abgelegt) {
+        return is_scalar($gefragt) && is_scalar($abgelegt) && (string) $gefragt === (string) $abgelegt;
+    }
+
+    /**
+     * Der Code eines Freigabe-Links ist ein Ausweis: Wer ihn kennt, kann als
+     * Kunde antworten und freigeben. In den Projektdaten hat er nichts zu
+     * suchen - die liest jeder Angemeldete, auch ein Nur-Lesen-Schlüssel,
+     * und sie liegen als Kopie in Google Drive. Ältere Fassungen des
+     * Werkzeugs haben ihn dort beim Vermerk der Freigabe mitgeschrieben.
+     */
+    public static function codes_entfernen($daten) {
+        if (is_array($daten) && isset($daten['freigabe']) && is_array($daten['freigabe'])) {
+            unset($daten['freigabe']['code']);
+        }
+        return $daten;
     }
 
     private static function zustaendige_sammeln($projekt_ids) {

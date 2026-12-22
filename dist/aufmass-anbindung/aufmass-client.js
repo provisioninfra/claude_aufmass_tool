@@ -31,7 +31,7 @@ const M = require(path.join(LIB, 'model.js'));
 const Z = require(path.join(LIB, 'zusammenfuehren.js'));
 
 const WEG = '/wp-json/aufmass/v1';
-const FASSUNG = '1.8.0';
+const FASSUNG = '1.9.0';
 
 class AufmassFehler extends Error {
   constructor(meldung, status, code, daten) { super(meldung); this.status = status || 0; this.code = code || ''; this.daten = daten || null; }
@@ -81,9 +81,22 @@ function verbinden(optionen) {
   optionen = optionen || {};
   const basis = String(optionen.url || process.env.AUFMASS_URL || '').trim().replace(/\/+$/, '');
   const schluessel = String(optionen.schluessel || process.env.AUFMASS_SCHLUESSEL || '').trim();
-  if (!/^https?:\/\/[^/\s]+/.test(basis)) {
+  let adresse = null;
+  try { adresse = /^https?:\/\/[^/\s]+/.test(basis) ? new URL(basis) : null; } catch (e) { adresse = null; }
+  if (!adresse) {
     throw new AufmassFehler('AUFMASS_URL fehlt oder ist keine Adresse - erwartet wird die Adresse der WordPress-Website, z. B. https://www.provision-infra.de');
   }
+  /* Benutzername oder Kennwort in der Adresse (https://name:kennwort@…)
+     gingen mit jeder Fehlermeldung an das Sprachmodell und in dessen
+     Verlauf. Ausgewiesen wird allein mit dem Zugangsschlüssel. */
+  if (adresse.username || adresse.password) {
+    throw new AufmassFehler('AUFMASS_URL darf keine Zugangsdaten enthalten (name:kennwort@…). Bitte nur die Adresse der Website angeben.');
+  }
+  if (adresse.search || adresse.hash) {
+    throw new AufmassFehler('AUFMASS_URL darf weder „?“ noch „#“ enthalten - erwartet wird nur die Adresse der Website.');
+  }
+  /* In Meldungen steht nur der Rechner - nie die Adresse im Wortlaut. */
+  const rechner = adresse.origin + adresse.pathname.replace(/\/+$/, '');
   /* Der Schlüssel geht nur verschlüsselt über das Netz; http nur zum eigenen Rechner. */
   if (/^http:/i.test(basis) && !/^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i.test(basis)) {
     throw new AufmassFehler('AUFMASS_URL muss mit https:// beginnen - über http würde der Zugangsschlüssel unverschlüsselt übertragen.');
@@ -106,7 +119,7 @@ function verbinden(optionen) {
         signal: AbortSignal.timeout(o.zeit || zeitgrenze), redirect: 'manual'
       });
     } catch (f) {
-      throw new AufmassFehler('Der Server ' + basis + ' ist nicht erreichbar: ' + (f && f.message ? f.message : f), 0, 'netz');
+      throw new AufmassFehler('Der Server ' + rechner + ' ist nicht erreichbar: ' + (f && f.message ? f.message : f), 0, 'netz');
     }
     if (antwort.status >= 300 && antwort.status < 400) {
       let ziel = '';
@@ -148,10 +161,44 @@ function verbinden(optionen) {
   const speichern = (id, daten, basisVersion) =>
     anfrage('/projekte/' + encodeURIComponent(id), { methode: 'PUT', json: { daten: ohneBilddaten(daten), basisVersion: basisVersion || 0 } });
 
+  /* Unklarer Ausgang: Die Anfrage ging hinaus, eine Antwort kam nicht an
+     (Verbindung gerissen, Zeit abgelaufen, 502/503/504 eines vorgeschalteten
+     Dienstes). Der Server kann gespeichert haben - oder nicht. */
+  const unklar = (f) => !!f && (f.code === 'netz' || f.status === 502 || f.status === 503 || f.status === 504);
+  const pause = optionen.pause === undefined ? 400 : optionen.pause;
+  const warten = (ms) => new Promise(r => setTimeout(r, ms));
+  const OFFEN = ' Ob die Änderung noch angekommen ist, ist offen - vor einer Wiederholung bitte nachlesen.';
+
+  /* Zwei Stände inhaltlich vergleichen: gleich eingelesen, ohne Bilddaten
+     und ohne den Zeitstempel der letzten Speicherung. */
+  function inhaltlich(daten) {
+    const d = ohneBilddaten(M.migriere(JSON.parse(JSON.stringify(daten || {}))));
+    delete d.geaendert; delete d.schemaVersion; delete d.id;
+    return JSON.stringify(d);
+  }
+
   async function anlegen(vorgabe) {
     const p = M.migriere(Object.assign(M.neuesProjekt((vorgabe && (vorgabe.kunde || vorgabe.name)) || 'Neues Aufmaß'), vorgabe || {}));
-    const antwort = await speichern(p.id, p, 0);
-    return { id: p.id, antwort };
+    /* Dieselbe Kennung bei jeder Wiederholung: Kam die erste Anfrage doch
+       an, antwortet der Server auf die zweite mit „gibt es schon“ - das ist
+       dann genau dieses Aufmaß und kein Fehler. Eine neue Kennung je Versuch
+       legte dasselbe Aufmaß doppelt an. */
+    for (let versuch = 0; ; versuch++) {
+      try {
+        const antwort = await speichern(p.id, p, 0);
+        return { id: p.id, antwort };
+      } catch (f) {
+        const server = f && f.daten && f.daten.server;
+        if (versuch > 0 && f.status === 409 && server && server.daten && !server.geloescht) {
+          return { id: p.id, antwort: { version: server.version } };
+        }
+        if (!unklar(f) || versuch >= 2) {
+          if (unklar(f)) f.message += ' Ob das Aufmaß noch angelegt wurde, ist offen - vor einer Wiederholung bitte projekte_auflisten.';
+          throw f;
+        }
+        await warten(pause * (versuch + 1));
+      }
+    }
   }
 
   /**
@@ -166,34 +213,76 @@ function verbinden(optionen) {
     const kopie = (x) => JSON.parse(JSON.stringify(x));
     const geloescht = () => new AufmassFehler('Das Aufmaß ' + id + ' wurde gelöscht und wird deshalb nicht geändert (eine Änderung würde es still zurückholen).', 409, 'geloescht');
     return nacheinander(warteschlangen, id, async () => {
-      const voll = await projekt(id);
+      let voll = await projekt(id);
       if (!voll || !voll.daten) throw new AufmassFehler('Das Aufmaß ' + id + ' gibt es nicht.', 404, 'unbekannt');
       if (voll.geloescht && !wiederherstellen) throw geloescht();
       /* Alle Stände gleich eingelesen (migriere), damit eine Zahl 3 gegen
          den Text "3" nicht als Änderung zählt; gespeichert wird aber auf
          den Rohdaten des Servers (ueberlagern). */
-      let roh = kopie(voll.daten);
-      let rohEingelesen = M.migriere(kopie(voll.daten));
-      let ausgang = M.migriere(kopie(voll.daten));
-      let meins = M.migriere(kopie(voll.daten));
-      meins.id = id;
-      const ergebnis = await fn(meins, voll);
-      let version = voll.version;
+      let roh, rohEingelesen, ausgang, meins, ergebnis, version;
+      async function ansetzen(stand) {
+        roh = kopie(stand.daten);
+        rohEingelesen = M.migriere(kopie(stand.daten));
+        ausgang = M.migriere(kopie(stand.daten));
+        meins = M.migriere(kopie(stand.daten));
+        meins.id = id;
+        ergebnis = await fn(meins, stand);
+        version = stand.version;
+      }
+      await ansetzen(voll);
+      /* Nichts geändert: nichts speichern. Sonst entstünde eine neue Version,
+         die jedes Gerät abholt - für nichts. */
+      if (inhaltlich(meins) === inhaltlich(ausgang)) {
+        return { antwort: null, ergebnis, version: voll.version, unveraendert: true };
+      }
+      let unklarGewesen = false, netzVersuche = 0;
       for (let versuch = 0; ; versuch++) {
         try {
           const antwort = await speichern(id, ueberlagern(roh, rohEingelesen, meins), version);
           return { antwort, ergebnis, version: antwort && antwort.version };
         } catch (f) {
+          /* Unklarer Ausgang: dieselbe Speicherung noch einmal. Kam die erste
+             doch an, meldet der Server jetzt „Version veraltet“ - das fängt
+             der Zweig darunter ab, ohne die Änderung doppelt einzutragen. */
+          if (unklar(f)) {
+            if (netzVersuche >= 2) { f.message += OFFEN; throw f; }
+            unklarGewesen = true; netzVersuche++;
+            await warten(pause * netzVersuche);
+            versuch--;
+            continue;
+          }
           const server = f && f.daten && f.daten.server;
           if (f.status !== 409 || !server || !server.daten || versuch >= 3) throw f;
           if (server.geloescht && !wiederherstellen) throw geloescht();
           const serverEingelesen = M.migriere(kopie(server.daten));
+          /* Steht meine Änderung schon drüben (die Antwort ging verloren)? */
+          if (inhaltlich(serverEingelesen) === inhaltlich(meins)) {
+            return { antwort: { version: server.version }, ergebnis, version: server.version };
+          }
+          /* Dieselbe Angabe auf beiden Seiten verschieden: nicht überschreiben. */
           const e = Z.projekte(ausgang, meins, serverEingelesen);
           if (e.konflikte.length) {
             const stellen = e.konflikte.slice(0, 8).map(k => k.gegenstand + ' / ' + k.feldName).join('; ');
             throw new AufmassFehler('Konflikt: Dieselben Angaben wurden inzwischen von anderer Stelle geändert (' + stellen + '). Bitte das Aufmaß neu lesen und die Änderung erneut vornehmen.', 409, 'konflikt', { konflikte: e.konflikte });
           }
-          meins = e.ergebnis; meins.id = id;
+          if (!unklarGewesen) {
+            /* Jemand anderes hat inzwischen gespeichert; von mir ist nichts
+               angekommen. Die Änderung wird auf dem neuen Stand NEU
+               ausgeführt - nicht bloß daruntergemischt. Nur so gelten ihre
+               Prüfungen für das, was jetzt da ist: die nächste freie
+               Türnummer, das eindeutige Kürzel, „diese Tür gibt es noch“.
+               Vorher konnte eine eben vom Tablet angelegte Tür 002 neben
+               einer zweiten Tür 002 landen. */
+            await ansetzen({ daten: server.daten, version: server.version, geloescht: server.geloescht, id });
+            if (inhaltlich(meins) === inhaltlich(ausgang)) {
+              return { antwort: null, ergebnis, version: server.version, unveraendert: true };
+            }
+            continue;
+          }
+          /* Nach einem unklaren Ausgang kann ein Teil von mir schon drüben
+             sein - dann wird zusammengeführt statt neu ausgeführt, damit
+             nichts doppelt entsteht. */
+          meins = M.migriere(e.ergebnis); meins.id = id;
           ausgang = serverEingelesen;
           roh = kopie(server.daten);
           rohEingelesen = M.migriere(kopie(server.daten));
@@ -223,7 +312,7 @@ function verbinden(optionen) {
     loesen: (id) => anfrage(driveWeg(id), { methode: 'DELETE' })
   };
 
-  return { basis, anfrage, ich, projekte, projekt, fotoBytes, fotosLaden, speichern, anlegen, aendern, ohneBilddaten, drive };
+  return { basis: rechner, anfrage, ich, projekte, projekt, fotoBytes, fotosLaden, speichern, anlegen, aendern, ohneBilddaten, drive };
 }
 
 module.exports = { verbinden, ohneBilddaten, ueberlagern, AufmassFehler, LIB, WEG, FASSUNG, Model: M, Katalog: K, Zusammenfuehren: Z };

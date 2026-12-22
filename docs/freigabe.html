@@ -5,7 +5,7 @@
 <!-- Diese Seite darf nur eigene Dateien laden und nur mit der eigenen
      Website sprechen. Das eingebettete Skript steht über seinen Prüfwert
      in der Richtlinie (tools/csp.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-gr9iTDZjCxgWgl3tP/bKIMi50SghpGK020aiL3/F1qs='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mRWmg1IJKO4eIh+W3EdtH+9t7lpDWXec4XDZXnykj0I=' 'sha256-g25kVisoYFnIE7YsOcpG9VdZ/Kcao5GeZy/g/+7Gm/4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1637">
@@ -354,7 +354,7 @@
       if (!stand || typeof stand.matrix !== 'string' || stand.matrix.length !== daten.matrix.length) return false;
       /* nur freigegebene Felder, nur gültige Zeichen - der Speicher könnte von Hand verändert sein */
       var m = arbeitsMatrix.slice();
-      for (var i = 0; i < m.length; i++) { if (daten.maske[i] === '1' && F.ZEICHEN.indexOf(stand.matrix[i]) !== -1) m[i] = stand.matrix[i]; }
+      for (var i = 0; i < m.length; i++) { if (daten.maske[i] === '1' && (stand.matrix[i] === '0' || stand.matrix[i] === '1' || stand.matrix[i] === daten.matrix[i])) m[i] = stand.matrix[i]; }
       arbeitsMatrix = m;
       if (Array.isArray(stand.ma)) mitarbeiter = F.mitarbeiterBereinigen(stand.ma);
       if (Array.isArray(stand.gr)) gruppen = F.gruppenBereinigen(stand.gr);
@@ -362,7 +362,7 @@
       entfernteGr = F.kennungenBereinigen(stand.grx);
       neueSpalten = (Array.isArray(stand.n) ? stand.n : []).filter(function (x) { return x && typeof x === 'object' && Array.isArray(x.zellen); })
         .map(function (x) {
-          var z = x.zellen.slice(0, daten.t.length).map(function (c) { return F.ZEICHEN.indexOf(c) !== -1 ? String(c) : '0'; });
+          var z = x.zellen.slice(0, daten.t.length).map(function (c) { return String(c) === '1' ? '1' : '0'; });
           while (z.length < daten.t.length) z.push('0');
           return { art: x.art === 'gruppe' ? 'gruppe' : 'mitarbeiter', refId: String(x.refId || ''), zellen: z };
         });
@@ -542,6 +542,14 @@
 
     var inhalt = el('div', { class: 'fr-inhalt' });
     WURZEL.appendChild(inhalt);
+
+    /* Der lange Link trägt alles selbst: Firma, Hinweis und Adresse könnte
+       jeder hineinschreiben, der den Aufbau kennt. Das wird gesagt - beim
+       Kurzlink kommt der Inhalt dagegen aus der Ablage des Absenders. */
+    if (modus !== 'server') {
+      inhalt.appendChild(el('p', { class: 'hinweis', id: 'fr-linkherkunft', style: { margin: '0 0 10px' },
+        text: 'Die Angaben auf dieser Seite stehen im Link selbst. Bitte bearbeiten Sie den Plan nur, wenn Sie den Link direkt von Ihrem Ansprechpartner bekommen haben.' }));
+    }
 
     var zusatz = [
       daten.hinweis ? el('div', { style: { marginTop: '8px' } }, [el('b', { text: 'Hinweis: ' }), daten.hinweis]) : null,

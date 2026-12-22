@@ -9,6 +9,7 @@
 # Block übergangen, statt den Ordner lahmzulegen.
 <IfModule mod_headers.c>
   Header always set X-Frame-Options "SAMEORIGIN"
+  Header always append Content-Security-Policy "frame-ancestors 'self'"
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "no-referrer"
   Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"

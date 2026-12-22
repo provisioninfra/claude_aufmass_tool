@@ -6,7 +6,7 @@
      sind damit ausgeschlossen; die eigenen eingebetteten Skripte stehen über
      ihren Prüfwert darin (tools/csp.js). Google nur für die Anmeldung,
      Pipedrive nur für die Anbindung vom Gerät aus. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-cEnzxSo0zLBSv0fwloc9kWT/5tZebFzVr8aCkocCmjo='; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; connect-src 'self' https://accounts.google.com/gsi/ https://*.pipedrive.com; frame-src https://accounts.google.com/gsi/; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-cEnzxSo0zLBSv0fwloc9kWT/5tZebFzVr8aCkocCmjo='; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; connect-src 'self' https://accounts.google.com/gsi/ https://*.pipedrive.com; frame-src https://accounts.google.com/gsi/; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark light">
@@ -49,7 +49,6 @@
 <script src="js/catalog.js"></script>
 <script src="js/model.js"></script>
 <script src="js/europlan.js"></script>
-<script src="js/xlsx.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/reports.js"></script>
 <script src="js/store.js"></script>

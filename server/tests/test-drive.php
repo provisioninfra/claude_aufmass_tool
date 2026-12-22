@@ -269,6 +269,8 @@ pruefe($d['projekt']['telefon'] === '04131 999999' && $d['projekt']['bemerkung']
 pruefe(count(Aufmass_Grunddateien::liste_offen()) === 1, 'in der Liste steht sie weiter einmal');
 $e3 = Aufmass_Grunddateien::anlegen(array('kennung' => 'ezs-147', 'stammdaten' => $STAMM), $anna);
 pruefe(is_array($e3) && ($e3['projektId'] === $ID || $e3['neu'] === true), 'Groß- und Kleinschreibung der Projektnummer führt zu keinem Fehler', ft($e3));
+pruefe(getenv('AUFMASS_TEST_GROSSKLEIN') === 'genau' || (is_array($e3) && $e3['projektId'] === $ID && $e3['neu'] === false && db($ID)['kennung'] === 'EZS-147'),
+    'wie auf dem echten Server trifft „ezs-147“ dieselbe Grunddatei - es entsteht keine zweite', ft($e3));
 if (is_array($e3) && $e3['projektId'] !== $ID) { Aufmass_Grunddateien::verwerfen($e3['projektId'], $anna); global $wpdb; $wpdb->delete('wp_aufmass_drive', array('projekt_id' => $e3['projektId'])); }
 
 echo "\n== Eingaben werden gesäubert ==\n";
@@ -307,6 +309,9 @@ pruefe($z['ordner_id'] === $O150 && $z['fehler'] === '' && (int) $z['versuche'] 
 echo "\n== Aus der Grunddatei wird ein Aufmaß ==\n";
 /* Das Werkzeug legt das Projekt unter der vorgegebenen Kennung an und gleicht ab. */
 $projekt = $h0 = Aufmass_Grunddateien::holen($ID)['projekt'];
+/* Bis hierher wurde die Datei schon mehrfach überschrieben (auf dem echten
+   Server trifft auch „ezs-147“ dieselbe Grunddatei) - gezählt wird ab jetzt. */
+$fassungen147 = $drive->z['dateien'][$DATEI]['fassungen'];
 $projekt['bearbeiter'] = 'Anna Aufmaß';
 $projekt['aufmassDatum'] = '2026-12-22';
 $s = Aufmass_Projekte::speichern($ID, $projekt, 0, $anna);
@@ -322,7 +327,7 @@ pruefe($z['faellig_am'] > Aufmass_Datenbank::jetzt() && Aufmass_Grunddateien::ab
 faellig_jetzt($ID);
 pruefe(Aufmass_Grunddateien::abarbeiten(5, 5) === 1, 'die Kopie wird abgelegt');
 $liegt = $drive->dateien_in($ORDNER);
-pruefe(count($liegt) === 1 && $liegt[0]['id'] === $DATEI && $liegt[0]['fassungen'] === 3, 'in dieselbe Datei - es bleibt bei einer', count($liegt));
+pruefe(count($liegt) === 1 && $liegt[0]['id'] === $DATEI && $liegt[0]['fassungen'] === $fassungen147 + 1, 'in dieselbe Datei - es bleibt bei einer', count($liegt));
 $d = inhalt($drive, $DATEI);
 pruefe($d['datei']['art'] === 'stand' && $d['datei']['stand'] === 1 && $d['datei']['geaendertVon'] === 'Anna Aufmaß', 'jetzt gekennzeichnet als Stand 1 des Aufmaßes', $d['datei']);
 pruefe($d['projekt']['bearbeiter'] === 'Anna Aufmaß' && $d['projekt']['id'] === $ID, 'mit dem Inhalt des Aufmaßes');
@@ -339,7 +344,7 @@ pruefe(is_array($s) && $s['version'] === 2, 'eine Änderung wird gespeichert', f
 Aufmass_Grunddateien::nach_speichern($ID);
 $z = db($ID);
 pruefe($z['faellig_am'] > Aufmass_Datenbank::jetzt(), 'die nächste Kopie wartet den Mindestabstand ab');
-pruefe(Aufmass_Grunddateien::abarbeiten(5, 5) === 0 && $drive->z['dateien'][$DATEI]['fassungen'] === 3, 'vorher wird nicht hochgeladen');
+pruefe(Aufmass_Grunddateien::abarbeiten(5, 5) === 0 && $drive->z['dateien'][$DATEI]['fassungen'] === $fassungen147 + 1, 'vorher wird nicht hochgeladen');
 faellig_jetzt($ID);
 pruefe(Aufmass_Grunddateien::abarbeiten(5, 5) === 1, 'danach schon');
 $d = inhalt($drive, $DATEI);
@@ -697,6 +702,110 @@ pruefe(inhalt($drive, db($ID)['datei_id'])['datei']['stand'] === $soll, 'der Nac
 $vor = count($drive->z['protokoll']);
 Aufmass_Grunddateien::nachlauf();
 pruefe(count($drive->z['protokoll']) === $vor, 'ist nichts fällig, fragt er Google gar nicht erst');
+
+echo "\n== Während des Ablegens wird das Aufmaß umgehängt ==\n";
+/* Der laufende Vorgang kennt noch den alten Ordner. Was er am Ende in die
+   Zeile schreibt, darf die neue Verknüpfung nicht überschreiben. */
+$UM_A = $drive->pfad($ABLAGE, '04_Kunden/Umzug_GmbH/01_Projekte/EZS-300_Alt/01_Aufmass_Planung');
+$UM_B = $drive->pfad($ABLAGE, '04_Kunden/Umzug_GmbH/01_Projekte/EZS-300_Neu/01_Aufmass_Planung');
+$um = array('id' => 'prj-umzug', 'kunde' => 'Umzug GmbH', 'tueren' => array(), 'matrix' => array());
+Aufmass_Projekte::speichern('prj-umzug', $um, 0, $anna);
+$v = Aufmass_Grunddateien::verknuepfen('prj-umzug', $UM_A, $anna);
+pruefe(is_array($v) && count($drive->dateien_in($UM_A)) === 1, 'das Aufmaß liegt im ersten Ordner', ft($v));
+$um['bemerkung'] = 'neuer Stand';
+Aufmass_Projekte::speichern('prj-umzug', $um, 1, $anna);
+Aufmass_Grunddateien::nach_speichern('prj-umzug');
+faellig_jetzt('prj-umzug');
+$einmal = false;
+$WAEHREND = function ($methode, $weg) use (&$einmal, $anna, $UM_B) {
+    if ($einmal || strpos($weg, '/upload/') !== 0) { return; }
+    $einmal = true;
+    Aufmass_Grunddateien::verknuepfen('prj-umzug', $UM_B, $anna);
+};
+Aufmass_Grunddateien::abarbeiten(5, 5);
+$WAEHREND = null;
+$z = db('prj-umzug');
+pruefe($einmal && $z['ordner_id'] === $UM_B && $z['datei_id'] === '', 'die neue Verknüpfung bleibt stehen - ohne die Datei aus dem alten Ordner', json_encode(array($z['ordner_id'], $z['datei_id'])));
+pruefe($z['faellig_am'] !== null && $z['sperre_bis'] === null, 'die Kopie für den neuen Ordner ist vorgemerkt, die Sperre ist frei');
+faellig_jetzt('prj-umzug');
+Aufmass_Grunddateien::abarbeiten(5, 5);
+$z = db('prj-umzug');
+$neu_dort = $drive->dateien_in($UM_B);
+pruefe(count($neu_dort) === 1 && $z['datei_id'] === $neu_dort[0]['id'] && inhalt($drive, $z['datei_id'])['projekt']['bemerkung'] === 'neuer Stand',
+    'der nächste Lauf legt den Stand im neuen Ordner ab', count($neu_dort));
+/* Gelöst während des Ablegens */
+$um['bemerkung'] = 'noch ein Stand';
+Aufmass_Projekte::speichern('prj-umzug', $um, 2, $anna);
+Aufmass_Grunddateien::nach_speichern('prj-umzug');
+faellig_jetzt('prj-umzug');
+$einmal = false;
+$WAEHREND = function ($methode, $weg) use (&$einmal, $anna) {
+    if ($einmal || strpos($weg, '/upload/') !== 0) { return; }
+    $einmal = true;
+    Aufmass_Grunddateien::loesen('prj-umzug', $anna);
+};
+Aufmass_Grunddateien::abarbeiten(5, 5);
+$WAEHREND = null;
+pruefe($einmal && db('prj-umzug') === null, 'wird währenddessen gelöst, entsteht die Verknüpfung nicht von selbst wieder', json_encode(db('prj-umzug')));
+
+echo "\n== Ein neuer Stand geht nicht verloren ==\n";
+/* Auftrag und Fälligkeit entstehen in einem Schritt - auch wenn die Zeile
+   gerade keine Fälligkeit trägt. */
+$v = Aufmass_Grunddateien::verknuepfen('prj-umzug', $UM_B, $anna);
+$z0 = db('prj-umzug');
+pruefe($z0['faellig_am'] === null, 'nach dem Ablegen ist nichts vorgemerkt');
+Aufmass_Grunddateien::nach_speichern('prj-umzug');
+$z = db('prj-umzug');
+pruefe((int) $z['auftrag'] === (int) $z0['auftrag'] + 1 && $z['faellig_am'] !== null, 'ein Speichern zählt den Auftrag hoch und merkt die Kopie vor');
+Aufmass_Grunddateien::nach_speichern('prj-umzug');
+$z2 = db('prj-umzug');
+pruefe((int) $z2['auftrag'] === (int) $z['auftrag'] + 1 && $z2['faellig_am'] === $z['faellig_am'], 'ein zweites zählt weiter und lässt die Fälligkeit stehen');
+db_setzen('prj-umzug', array('versuche' => Aufmass_Grunddateien::VERSUCHE_MAX, 'faellig_am' => null));
+Aufmass_Grunddateien::nach_speichern('prj-umzug');
+$z = db('prj-umzug');
+pruefe((int) $z['versuche'] === 0 && $z['faellig_am'] !== null, 'ruhte das Ablegen nach zu vielen Fehlversuchen, fängt es neu an');
+Aufmass_Grunddateien::loesen('prj-umzug', $anna);
+
+echo "\n== Dateinamen werden an Zeichengrenzen gekürzt ==\n";
+$lang = Aufmass_Drive::dateiname('x' . str_repeat('ä', 100));
+pruefe(mb_check_encoding($lang, 'UTF-8') && strlen($lang) <= 180 && substr($lang, -8) === '.aufmass' && json_encode($lang) !== false,
+    'ein langer Name mit Umlauten bleibt gültiger Text', strlen($lang));
+$lang = Aufmass_Drive::dateiname(str_repeat('€', 90) . '.aufmass');
+pruefe(mb_check_encoding($lang, 'UTF-8') && strlen($lang) <= 180 && substr($lang, -8) === '.aufmass', 'auch mit Zeichen aus drei Bytes', strlen($lang));
+
+echo "\n== Grenzen für neue Grunddateien ==\n";
+$flut = test_benutzer('g-flut', 'F. Flut');
+$angenommen = 0; $letzter = null;
+for ($i = 0; $i < Aufmass_Grunddateien::NEU_JE_STUNDE + 5; $i++) {
+    $letzter = Aufmass_Grunddateien::anlegen(array('stammdaten' => array('kunde' => 'Flut ' . $i)), $flut);
+    if (is_array($letzter)) { $angenommen++; }
+}
+pruefe($angenommen === Aufmass_Grunddateien::NEU_JE_STUNDE && code($letzter) === 'zu_viele',
+    'je Person und Stunde nimmt der Server nur eine begrenzte Zahl neuer Grunddateien an', $angenommen);
+$e = Aufmass_Grunddateien::anlegen(array('kennung' => 'EZS-200', 'stammdaten' => array('kunde' => 'Muster GmbH', 'ort' => 'Lüneburg')), $flut);
+pruefe(is_array($e) && $e['neu'] === false, 'eine vorhandene Grunddatei lässt sich trotzdem auf den neuen Stand bringen', ft($e));
+$e = Aufmass_Grunddateien::anlegen(array('stammdaten' => array('kunde' => 'eine andere Person')), $bernd);
+pruefe(is_array($e) && $e['neu'] === true, 'andere Personen sind davon nicht betroffen', ft($e));
+$liste = Aufmass_Grunddateien::liste_offen();
+$mit = array(); $erste_ohne = -1;
+foreach ($liste as $n => $g) { if ($g['kennung'] !== '') { $mit[] = $n; } elseif ($erste_ohne < 0) { $erste_ohne = $n; } }
+pruefe(count($mit) >= 1 && $erste_ohne > max($mit), 'in der Liste der Geräte stehen die Grunddateien mit Projektnummer vorn', json_encode(array($mit, $erste_ohne)));
+/* Die Obergrenze insgesamt */
+$jetzt = Aufmass_Datenbank::jetzt();
+$offen = (int) $wpdb->get_var("SELECT COUNT(*) FROM wp_aufmass_drive WHERE vorlage_status = 'offen'");
+for ($i = $offen; $i < Aufmass_Grunddateien::OFFEN_MAX; $i++) {
+    $wpdb->insert('wp_aufmass_drive', array('projekt_id' => 'prj-voll-' . $i, 'kennung' => '', 'vorlage' => '{"kunde":"voll"}', 'vorlage_status' => 'offen',
+        'ordner_id' => '', 'ordner_name' => '', 'ordner_pfad' => '', 'datei_id' => '', 'datei_name' => '', 'stand_version' => 0, 'auftrag' => 1,
+        'versuche' => 0, 'fehler' => '', 'angelegt_am' => $jetzt, 'angelegt_von' => 'g-flut', 'geaendert_am' => $jetzt));
+}
+$e = Aufmass_Grunddateien::anlegen(array('kennung' => 'EZS-999', 'stammdaten' => array('kunde' => 'einer zu viel')), $chefin);
+pruefe(code($e) === 'zu_viele_offen', 'sind zu viele offen, wird keine weitere angenommen - mit klarer Meldung', ft($e));
+$liste = Aufmass_Grunddateien::liste_offen();
+$kennungen = array();
+foreach ($liste as $g) { if ($g['kennung'] !== '') { $kennungen[] = $g['kennung']; } }
+pruefe(count($liste) === Aufmass_Grunddateien::LISTE_MAX && in_array('EZS-200', $kennungen, true),
+    'die echten Grunddateien bleiben für die Geräte sichtbar', count($liste));
+$wpdb->query("DELETE FROM wp_aufmass_drive WHERE angelegt_von = 'g-flut'");
 
 echo "\n== Nichts Geheimes nach außen ==\n";
 $alles = json_encode(array(Aufmass_Grunddateien::status($ID), Aufmass_Grunddateien::liste_offen(), Aufmass_Grunddateien::holen($ID), Aufmass_Grunddateien::uebersicht()));

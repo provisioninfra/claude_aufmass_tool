@@ -238,7 +238,7 @@ $a = Aufmass_Freigaben::antwort_annehmen($code,
         ),
         'max' => array('m2', 'm2'),
         'gr' => array(array('g1', 'EDV'), array('g2', 'Verwaltung (neu)'), array('neu-g1', 'Empfang'), array('neu-g2', '  ')),
-        'n' => array(array('gruppe', 'neu-g1', '1~3'), array('mitarbeiter', 'neu-ab12', '002')),
+        'n' => array(array('gruppe', 'neu-g1', '1~3'), array('mitarbeiter', 'neu-ab12', '001')),
         'fr' => array('name' => "Frau\nChefin", 'funktion' => 'GF', 'art' => 'erfunden'))),
     "  Frau   Kundig \n Zeile2 ", "Bitte den Hausmeister\nmit 3 Schlüsseln.");
 pruefe(!is_wp_error($a), 'die Antwort wird angenommen', fehlertext($a));
@@ -257,7 +257,7 @@ pruefe(!isset($gespeichert['max']) && count($gespeichert['gr']) === 3 && !isset(
     'Entfernen ist dem Kunden nicht freigegeben (fällt weg), Gruppen ohne Namen weg', json_encode(array(isset($gespeichert['max']) ? $gespeichert['max'] : null, $gespeichert['gr'])));
 pruefe($gespeichert['ma'][0][1] === 'Herr Özdemir' && $gespeichert['ma'][0][3] === array(array('Transponder', 2)),
     'ein vorhandener Mitarbeiter behält Name und Medien aus dem Link (der Kunde legt nur neue an)', json_encode($gespeichert['ma'][0]));
-pruefe($gespeichert['n'] === array(array('gruppe', 'neu-g1', '111'), array('mitarbeiter', 'neu-ab12', '002')), 'neue Spalten reisen mit (drei Zeilen: noch ohne Lauflänge)', json_encode($gespeichert['n']));
+pruefe($gespeichert['n'] === array(array('gruppe', 'neu-g1', '111'), array('mitarbeiter', 'neu-ab12', '001')), 'neue Spalten reisen mit (drei Zeilen: noch ohne Lauflänge)', json_encode($gespeichert['n']));
 pruefe($gespeichert['fr'] === array('name' => 'Frau Chefin', 'funktion' => 'GF', 'art' => 'mit_antwort'), 'die Freigabe steht bereinigt in der Antwort', json_encode($gespeichert['fr']));
 pruefe($gespeichert['gesendet'] !== '2026-10-12T08:00:00Z', 'die Sendezeit stellt der Server, nicht der Kunde');
 

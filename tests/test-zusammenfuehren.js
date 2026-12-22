@@ -157,6 +157,48 @@ delete meins.matrix['t1|s1'];
 e = Z.projekte(b, meins, server);
 p(e.ergebnis.matrix['t1|s1'] === undefined, 'ein entferntes Kreuz bleibt entfernt');
 
+console.log('\n== Kreuze an einer Tür oder Spalte, die drüben gelöscht wurde ==');
+{
+  const ohneTuer = (pr, id) => { const x = k(pr); x.tueren = x.tueren.filter(t => t.id !== id); Object.keys(x.matrix).forEach(q => { if (q.split('|')[0] === id) delete x.matrix[q]; }); return x; };
+  const ohneSpalte = (pr, id) => { const x = k(pr); x.schliessungen = x.schliessungen.filter(t => t.id !== id); Object.keys(x.matrix).forEach(q => { if (q.split('|')[1] === id) delete x.matrix[q]; }); return x; };
+  const bp = basisProjekt();
+  bp.schliessungen.push({ id: 's2', kuerzel: 'S2', bezeichnung: 'Zwei', art: 'schliessung', traeger: [], medien: [] });
+  bp.matrix = { 't1|s1': 'ja', 't2|s1': 'ja', 't1|s2': 'zeit' };
+  const DEL = 'projekt/tueren/t1:__geloescht';
+  /* Tür geändert, drüben gelöscht: Wer sie behält, behält auch ihre Kreuze */
+  let mm = k(bp); mm.tueren[0].bezeichnung = 'Neu benannt';
+  let r = Z.projekte(bp, mm, ohneTuer(bp, 't1'));
+  p(r.konflikte.length === 1 && r.konflikte[0].id === DEL, 'geändert gegen gelöscht: genau eine Frage', JSON.stringify(r.konflikte));
+  let a = Z.anwenden(r.ergebnis, r.konflikte, {});
+  p(a.tueren.length === 3 && a.matrix['t1|s1'] === 'ja' && a.matrix['t1|s2'] === 'zeit' && a.matrix['t2|s1'] === 'ja', 'die behaltene Tür behält ihre Kreuze', JSON.stringify(a.matrix));
+  a = Z.anwenden(r.ergebnis, r.konflikte, { [DEL]: 'server' });
+  p(a.tueren.length === 2 && JSON.stringify(a.matrix) === '{"t2|s1":"ja"}', 'für das Löschen entschieden: Tür und Kreuze sind weg', JSON.stringify(a.matrix));
+  /* umgekehrt: hier gelöscht, drüben geändert */
+  mm = k(bp); mm.tueren[0].bezeichnung = 'Drüben benannt';
+  r = Z.projekte(bp, ohneTuer(bp, 't1'), mm);
+  a = Z.anwenden(r.ergebnis, r.konflikte, { [DEL]: 'server' });
+  p(r.konflikte.length === 1 && a.tueren.length === 3 && a.matrix['t1|s1'] === 'ja' && a.matrix['t1|s2'] === 'zeit', 'hier gelöscht, drüben behalten: ihre Kreuze kommen mit', JSON.stringify(a.matrix));
+  a = Z.anwenden(r.ergebnis, r.konflikte, {});
+  p(a.tueren.length === 2 && JSON.stringify(a.matrix) === '{"t2|s1":"ja"}', 'die eigene Löschung bestätigt: nichts bleibt zurück', JSON.stringify(a.matrix));
+  /* nur Kreuze geändert: auch das ist Arbeit an der Tür */
+  mm = k(bp); mm.matrix['t1|s2'] = 'ja';
+  r = Z.projekte(bp, mm, ohneTuer(bp, 't1'));
+  p(r.konflikte.length === 1 && r.konflikte[0].id === DEL && r.ergebnis.matrix['t1|s2'] === 'ja' && r.ergebnis.matrix['t1|s1'] === 'ja', 'nur ein Kreuz gesetzt, Tür drüben gelöscht: Rückfrage statt stillem Verlust', JSON.stringify([r.konflikte, r.ergebnis.matrix]));
+  mm = k(bp); delete mm.matrix['t1|s1'];
+  r = Z.projekte(bp, ohneTuer(bp, 't1'), mm);
+  p(r.konflikte.length === 1 && r.konflikte[0].meinsGeloescht === true, 'dasselbe, wenn die andere Seite das Kreuz geändert hat', JSON.stringify(r.konflikte));
+  /* Spalte drüben gelöscht, hier ein Kreuz darin gesetzt */
+  mm = k(bp); mm.matrix['t3|s2'] = 'ja';
+  r = Z.projekte(bp, mm, ohneSpalte(bp, 's2'));
+  p(r.konflikte.length === 1 && r.konflikte[0].id === 'projekt/schliessungen/s2:__geloescht' && r.ergebnis.matrix['t3|s2'] === 'ja' && r.ergebnis.matrix['t1|s2'] === 'zeit', 'ebenso bei einer gelöschten Spalte', JSON.stringify([r.konflikte, r.ergebnis.matrix]));
+  /* keine falschen Fragen: Das Fehlen von Kreuzen gelöschter Einträge ist keine Änderung */
+  r = Z.projekte(bp, ohneTuer(bp, 't1'), ohneSpalte(bp, 's2'));
+  p(r.konflikte.length === 0 && JSON.stringify(r.ergebnis.matrix) === '{"t2|s1":"ja"}', 'hier eine Tür, dort eine Spalte gelöscht: keine Frage, beides ist weg', JSON.stringify([r.konflikte, r.ergebnis.matrix]));
+  mm = k(bp); mm.matrix['t2|s2'] = 'ja';
+  r = Z.projekte(bp, mm, ohneTuer(bp, 't1'));
+  p(r.konflikte.length === 0 && r.ergebnis.tueren.length === 2 && r.ergebnis.matrix['t2|s2'] === 'ja' && r.ergebnis.matrix['t1|s1'] === undefined, 'ein Kreuz an einer anderen Tür löst keine Frage aus', JSON.stringify([r.konflikte, r.ergebnis.matrix]));
+}
+
 console.log('\n== Fotos und Personen ==');
 b = basisProjekt();
 meins = k(b); server = k(b);

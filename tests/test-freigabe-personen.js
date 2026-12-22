@@ -78,9 +78,28 @@ p(bericht.spaltenNeu === 2 && ziel.schliessungen.length === vorherSp + 2, 'zwei 
 const spEmpfang = ziel.schliessungen.filter(s => s.art === 'gruppe' && M.gruppeVon(ziel, s.gruppeId) && M.gruppeVon(ziel, s.gruppeId).name === 'Empfang')[0];
 p(spEmpfang && ziel.tueren.every(t => M.getBerechtigung(ziel, t.id, spEmpfang.id) === 'ja'), 'die Gruppenspalte hat an allen Türen ein Kreuz');
 const spNeu = ziel.schliessungen.filter(s => s.art === 'mitarbeiter' && s.mitarbeiterId === neuMa.id)[0];
-p(spNeu && M.getBerechtigung(ziel, rund.t[rund.t.length - 1][0], spNeu.id) === 'zeit' && spNeu.kuerzel
-  && ziel.tueren.filter(t => M.getBerechtigung(ziel, t.id, spNeu.id) !== 'nein').length === 1,
-  'die Mitarbeiterspalte hat genau das eine Z (in der Reihenfolge des Links) - und ein Kürzel', JSON.stringify(spNeu));
+/* Der Rückschlüssel trägt an der letzten Tür eine „2“ (Zeitprofil). Der Kunde
+   setzt Kreuze, sonst nichts - auch nicht in der Spalte seines neuen Mitarbeiters. */
+p(spNeu && spNeu.kuerzel && ziel.tueren.every(t => M.getBerechtigung(ziel, t.id, spNeu.id) === 'nein'),
+  'ein Zeitprofil in der neuen Mitarbeiterspalte wird nicht übernommen - die Spalte entsteht, mit Kürzel und ohne Eintrag', JSON.stringify(spNeu));
+{
+  const zk = k(q);
+  const mitKreuz = k(rueck);
+  mitKreuz.n = mitKreuz.n.map(x => x[0] === 'mitarbeiter' ? [x[0], x[1], '0'.repeat(rund.t.length - 1) + '1'] : x);
+  F.antwortUebernehmen(zk, mitKreuz, {});
+  const neuerMa = zk.mitarbeiter.filter(m => m.name === 'Frau Neu')[0];
+  const sp = zk.schliessungen.filter(s => s.art === 'mitarbeiter' && s.mitarbeiterId === neuerMa.id)[0];
+  p(sp && M.getBerechtigung(zk, rund.t[rund.t.length - 1][0], sp.id) === 'ja' && zk.tueren.filter(t => M.getBerechtigung(zk, t.id, sp.id) !== 'nein').length === 1,
+    'ein Kreuz dort wird übernommen - genau das eine, in der Reihenfolge des Links', JSON.stringify(sp));
+  ['3', '4', '5'].forEach(z => {
+    const zz = k(q), a = k(rueck);
+    a.n = a.n.map(x => x[0] === 'mitarbeiter' ? [x[0], x[1], z.repeat(rund.t.length)] : x);
+    F.antwortUebernehmen(zz, a, {});
+    const ma = zz.mitarbeiter.filter(m => m.name === 'Frau Neu')[0];
+    const s2 = zz.schliessungen.filter(s => s.art === 'mitarbeiter' && s.mitarbeiterId === ma.id)[0];
+    p(s2 && zz.tueren.every(t => M.getBerechtigung(zz, t.id, s2.id) === 'nein'), 'Zeichen „' + z + '“ in einer neuen Spalte setzt nichts');
+  });
+}
 /* Ein Rückschlüssel ist Text: eine verbindliche Freigabe darin gilt nicht ohne Server */
 p(!bericht.freigabe && !ziel.freigabe && bericht.freigabeUebergangen === true && bericht.aenderungen.some(x => x.hinweis && /nicht übernommen/.test(x.text)),
   'der Freigabe-Vermerk im Rückschlüssel wird ohne Server nicht übernommen - der Bericht sagt es', JSON.stringify(bericht.aenderungen.filter(x => x.hinweis)));
@@ -89,8 +108,8 @@ p(/1 Mitarbeiter neu/.test(F.berichtText(bericht)) && /2 neue Spalten/.test(F.be
 /* Über den Server geprüft gilt sie - mit dem Stand nach der Übernahme */
 const zielS = k(q);
 const berichtS = F.antwortUebernehmen(zielS, rueck, { serverGeprueft: true, code: 'c1' });
-p(berichtS.freigabe && zielS.freigabe && zielS.freigabe.name === 'Frau Chef' && zielS.freigabe.stand === M.freigabeStand(zielS) && zielS.freigabe.code === 'c1',
-  'über den Server ist die verbindliche Freigabe mit dem Stand nach der Übernahme vermerkt', JSON.stringify(zielS.freigabe));
+p(berichtS.freigabe && zielS.freigabe && zielS.freigabe.name === 'Frau Chef' && zielS.freigabe.stand === M.freigabeStand(zielS) && zielS.freigabe.code === undefined,
+  'über den Server ist die verbindliche Freigabe mit dem Stand nach der Übernahme vermerkt - ohne den Code des Links', JSON.stringify(zielS.freigabe));
 p(/^\d{4}-\d{2}-\d{2}T/.test(zielS.freigabe.am) && !isNaN(Date.parse(zielS.freigabe.am)), 'der Zeitpunkt der Freigabe ist ein gültiger Zeitstempel', zielS.freigabe.am);
 p(M.seitFreigabeGeaendert(zielS) === false, 'direkt nach der Übernahme gilt der Plan als unverändert');
 zielS.gruppen[0].name += ' x';

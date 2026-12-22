@@ -51,13 +51,7 @@ function argumente(angabe) {
   return args;
 }
 
-async function werkzeug(name, args) {
-  const w = S.WERKZEUGE.find(x => x.name === name);
-  if (!w) throw new Error('Unbekanntes Werkzeug: ' + name + '. Bekannt: ' + S.WERKZEUGE.map(x => x.name).join(', '));
-  const maengel = S.schemaPruefen(w.schema, args || {});
-  if (maengel.length) throw new Error(maengel.join(' '));
-  return w.ausfuehren(args || {});
-}
+const werkzeug = (name, args) => S.ausfuehren(name, args || {});
 
 (async () => {
   const argv = process.argv.slice(2);
@@ -79,7 +73,7 @@ async function werkzeug(name, args) {
     case 'tueren': if (!a) throw new Error('tueren <projektId> [suche]'); aus = await werkzeug('tueren_auflisten', { projektId: a, suche: b || '' }); break;
     case 'tuer': if (!a || !b) throw new Error('tuer <projektId> <tuerId|nummer>'); aus = await werkzeug('tuer_lesen', /^tur-/.test(b) ? { projektId: a, tuerId: b } : { projektId: a, nummer: b }); break;
     case 'schliessplan': if (!a) throw new Error('schliessplan <projektId>'); aus = await werkzeug('schliessplan_lesen', { projektId: a }); break;
-    case 'bericht': if (!a || !b) throw new Error('bericht <projektId> <art> [ziel]'); aus = await werkzeug('bericht_erzeugen', { projektId: a, art: b, pfad: c || '', modus: opt.modus || 'detail', mitFotos: opt.fotos === 'ja' }); break;
+    case 'bericht': if (!a || !b) throw new Error('bericht <projektId> <art> [ziel]'); S.einstellungen.pfadFrei = true; aus = await werkzeug('bericht_erzeugen', { projektId: a, art: b, pfad: c || '', modus: opt.modus || 'detail', mitFotos: opt.fotos === 'ja' }); break;
     case 'werkzeuge': aus = S.WERKZEUGE.map(w => w.name + '\n    ' + w.beschreibung).join('\n'); break;
     case 'grunddatei': if (!a) throw new Error('grunddatei <datei.json>'); aus = await werkzeug('grunddatei_anlegen', argumente(a.charAt(0) === '@' || a === '-' || a.charAt(0) === '{' ? a : '@' + a)); break;
     case 'grunddatei-stand': if (!a) throw new Error('grunddatei-stand <Projektnummer>'); aus = await werkzeug('grunddatei_pruefen', { kennung: a }); break;

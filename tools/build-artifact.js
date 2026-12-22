@@ -10,7 +10,7 @@ const QUELLE = path.join(WURZEL, 'src');
 const ZIEL = path.join(WURZEL, 'dist', 'artifact');
 
 const SKRIPTE = [
-  'catalog.js', 'model.js', 'europlan.js', 'xlsx.js', 'pdf.js', 'reports.js', 'store.js', 'verlauf.js', 'freigabe.js', 'pipedrive.js', 'diktat.js',
+  'catalog.js', 'model.js', 'europlan.js', 'pdf.js', 'reports.js', 'store.js', 'verlauf.js', 'freigabe.js', 'pipedrive.js', 'diktat.js',
   'app.js', 'views-projekt.js', 'views-tueren.js', 'views-personen.js', 'views-europlan.js', 'views-plan.js', 'main.js'
 ];
 

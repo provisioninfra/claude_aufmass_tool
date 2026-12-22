@@ -55,8 +55,8 @@ function p(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler
   /* Der schwebende Knopf ist oben verborgen, solange „+ Neue Tür“ im Kopf steht */
   await page.click('main button:has-text("+ Neue Tür")');
   await page.waitForSelector('.dialog');
-  await page.fill('.dialog input[type=text] >> nth=1', 'Testtür Zurück');
-  await page.click('.dialog button:has-text("Alle Felder")');
+  await page.fill('.dialog [data-feld="bezeichnung"] input', 'Testtür Zurück');
+  await page.click('.dialog .alles-zeigen');
   await page.waitForTimeout(250);
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(250);
@@ -82,7 +82,7 @@ function p(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler
     t.bemerkung = 'Von Gerät B ergänzt';
     return t.id;
   }, nr);
-  await page.fill('.dialog input[type=text] >> nth=1', 'Bezeichnung von Gerät A');
+  await page.fill('.dialog [data-feld="bezeichnung"] input', 'Bezeichnung von Gerät A');
   await page.click('.dialog button:has-text("Änderungen übernehmen")');
   await page.waitForTimeout(1000);
   const r3 = await page.evaluate(id => {
@@ -91,6 +91,60 @@ function p(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler
   }, tuerId);
   p(r3.bez === 'Bezeichnung von Gerät A', 'die eigene Änderung ist übernommen', JSON.stringify(r3));
   p(r3.bem === 'Von Gerät B ergänzt', 'die fremde Änderung an einem anderen Feld bleibt erhalten', JSON.stringify(r3));
+
+  console.log('\n== Notspeicher: Stand aus einer gestörten Sitzung ==');
+  {
+    /* War die Datenbank in einer Sitzung nicht erreichbar, lag die Arbeit im
+       einfachen Browserspeicher. Beim nächsten Start kommt sie zurück in die
+       Datenbank - ohne dort ungesendete Arbeit zu überschreiben. */
+    const c2 = await browser.newContext({ viewport: { width: 1180, height: 900 } });
+    const s2 = await c2.newPage();
+    s2.on('pageerror', e => seitenFehler.push('Notspeicher: ' + e.message));
+    await s2.goto(SEITE, { waitUntil: 'load' });
+    await s2.waitForSelector('header.kopf');
+    await s2.evaluate(async () => {
+      const M = window.Model, S = window.Store;
+      const bau = (id, kunde, ort) => { const pr = M.neuesProjekt(kunde); pr.id = id; pr.kunde = kunde; pr.ort = ort; return pr; };
+      for (const [id, kunde] of [['prj-nota', 'A in der Datenbank'], ['prj-notb', 'B in der Datenbank'], ['prj-notc', 'C in der Datenbank']]) {
+        await S.projektSpeichern(bau(id, kunde, 'Datenbank'), { vomAbgleich: true });
+      }
+      const frueher = '2026-01-01T00:00:00.000Z', spaeter = '2099-01-01T00:00:00.000Z';
+      await S.abgleichSchreiben({ id: 'prj-nota', version: 3, basis: null, schmutzig: true, fehler: '', zuletzt: frueher });
+      await S.abgleichSchreiben({ id: 'prj-notb', version: 3, basis: null, schmutzig: true, fehler: '', zuletzt: frueher });
+      await S.abgleichSchreiben({ id: 'prj-notc', version: 3, basis: null, schmutzig: false, fehler: '', zuletzt: frueher });
+      const not = (id, kunde, satz) => {
+        const pr = bau(id, kunde, 'Notspeicher'); pr.geaendert = spaeter;
+        localStorage.setItem('aufmass.projekt.' + id, JSON.stringify(pr));
+        localStorage.setItem('aufmass.abgleich.' + id, JSON.stringify(Object.assign({ id, basis: null, fehler: '', zuletzt: spaeter }, satz)));
+      };
+      not('prj-nota', 'A frisch vom Server', { version: 4, schmutzig: false });
+      not('prj-notb', 'B im Notspeicher bearbeitet', { version: 3, schmutzig: true });
+      not('prj-notc', 'C frisch vom Server', { version: 4, schmutzig: false });
+      not('prj-notd', 'D nur im Notspeicher', { version: 0, schmutzig: true });
+    });
+    await s2.reload({ waitUntil: 'load' });
+    await s2.waitForSelector('header.kopf');
+    const n = await s2.evaluate(async () => {
+      const S = window.Store;
+      const projekte = {}, saetze = {};
+      (await S.alleProjekte()).forEach(x => { projekte[x.id] = { kunde: x.kunde, ort: x.ort, name: x.name }; });
+      (await S.abgleichAlle()).forEach(x => { saetze[x.id] = { v: x.version, s: x.schmutzig }; });
+      return { projekte, saetze, rest: Object.keys(localStorage).filter(k => /^aufmass\.(projekt|abgleich)\./.test(k)), not: S.nutztFallback() };
+    });
+    p(n.not === false && n.rest.length === 0, 'die Datenbank läuft wieder, der Notspeicher ist geleert', JSON.stringify(n.rest));
+    p(n.projekte['prj-nota'] && n.projekte['prj-nota'].ort === 'Datenbank' && n.saetze['prj-nota'].s === true && n.saetze['prj-nota'].v === 3,
+      'ungesendete Arbeit in der Datenbank bleibt - ein jüngerer Stand vom Server überschreibt sie nicht', JSON.stringify([n.projekte['prj-nota'], n.saetze['prj-nota']]));
+    p(n.projekte['prj-notc'] && n.projekte['prj-notc'].ort === 'Notspeicher' && n.saetze['prj-notc'].v === 4 && n.saetze['prj-notc'].s === false,
+      'liegt nichts Ungesendetes in der Datenbank, gilt der jüngere Stand', JSON.stringify([n.projekte['prj-notc'], n.saetze['prj-notc']]));
+    const daneben = Object.keys(n.projekte).filter(id => /aus dem Notspeicher/.test(n.projekte[id].name || ''));
+    p(n.projekte['prj-notb'] && n.projekte['prj-notb'].ort === 'Datenbank' && daneben.length === 1 && n.projekte[daneben[0]].kunde === 'B im Notspeicher bearbeitet',
+      'wurde an beiden Stellen gearbeitet, bleiben beide Stände - der zweite als eigenes Aufmaß', JSON.stringify(n.projekte));
+    p(daneben.length === 1 && /^prj-/.test(daneben[0]) && n.saetze[daneben[0]] && n.saetze[daneben[0]].s === true && n.saetze[daneben[0]].v === 0,
+      'und das zweite ist zum Senden vorgemerkt', JSON.stringify(n.saetze[daneben[0]]));
+    p(n.projekte['prj-notd'] && n.projekte['prj-notd'].ort === 'Notspeicher' && n.saetze['prj-notd'].s === true, 'ein Aufmaß, das nur im Notspeicher lag, ist übernommen');
+    p(Object.keys(n.projekte).length === 5, 'es sind genau fünf Aufmaße', Object.keys(n.projekte).join(', '));
+    await c2.close();
+  }
 
   p(seitenFehler.length === 0, 'keine JavaScript-Fehler', seitenFehler.join(' | '));
   await browser.close();

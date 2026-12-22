@@ -86,7 +86,7 @@ function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { f
   pruefe(/Erdgeschoss/.test(vorbelegt.gewaehlt),
     'die neue Tür ist dem Bereich bereits zugeordnet', vorbelegt.gewaehlt);
 
-  await page.fill('.dialog input[type=text] >> nth=1', 'Testtür aus dem Bereich');
+  await page.fill('.dialog [data-feld="bezeichnung"] input', 'Testtür aus dem Bereich');
   await page.click('.dialog .fuss button:has-text("Tür speichern")');
   await page.waitForTimeout(600);
   const neueImBereich = await page.evaluate(() => {
@@ -136,6 +136,10 @@ function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { f
   await page.click('.tuer-zeile >> nth=0');
   await page.waitForSelector('.dialog');
   await page.waitForTimeout(300);
+  /* Der Status steht unter „Mehr zur Tür“ - die Zeile ist zu, solange dort nichts eingetragen ist */
+  const mehrZu = await page.$('.dialog details[data-abschnitt="mehrTuer"]:not([open]) > summary');
+  if (mehrZu) await mehrZu.click();
+  await page.waitForTimeout(150);
   const statusWahl = page.locator('.dialog select').filter({
     has: page.locator('option[value="freigegeben"]') }).first();
   await statusWahl.selectOption('freigegeben');
@@ -168,12 +172,14 @@ function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { f
 
   const freiwillig = await page.$$eval('.dialog .abschnitt > summary .zusatz',
     n => n.map(x => x.textContent).filter(Boolean));
-  pruefe(freiwillig.some(x => /freiwillig/.test(x)),
-    'freiwillige Abschnitte sind als solche benannt', freiwillig.join(' | '));
+  /* Jede Klappzeile sagt rechts, was in ihr steckt: die Zahl der Angaben oder Stichworte */
+  pruefe(freiwillig.length === abschnittsTitel.length && freiwillig.every(x => /^\d+ Angaben?$|,/.test(x)) &&
+    freiwillig.some(x => /^\d+ Angaben?$/.test(x)),
+    'jede Klappzeile nennt ihren Inhalt: Zahl der Angaben oder Stichworte', freiwillig.join(' | '));
 
   const detailBlock = await page.$$eval('.dialog summary span',
-    n => n.map(x => x.textContent).filter(x => /Einsteckschloss im Detail/.test(x)));
-  pruefe(detailBlock.length === 1, 'das Einsteckschloss hat einen eigenen Detailblock');
+    n => n.map(x => x.textContent).filter(x => /^Mehr zum Schloss$/.test(x)));
+  pruefe(detailBlock.length === 1, 'die Einzelheiten zum Schloss haben eine eigene Klappzeile');
 
   const neueFelder = await page.evaluate(() => {
     const d = document.querySelector('.dialog');

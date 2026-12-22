@@ -62,6 +62,16 @@ const zurueckMitFoto = V.zurueck();
 pruefe(zurueckMitFoto.projekt.tueren[0].fotos[0].dataUrl === bild,
   'das Foto ist nach dem Zurücknehmen vollständig erhalten');
 
+/* --- Bilddaten, die erst nach dem gemerkten Schritt eintreffen (Abgleich) --- */
+const spaet = M.neuesProjekt('Nachgeladen');
+spaet.tueren.push(M.neueTuer({ nummer: 'N1', fotos: [{ id: 'foto-spaet', dataUrl: '' }] }));
+V.beginnen(spaet);
+V.merken(spaet, 'vor dem Nachladen');
+spaet.tueren[0].fotos[0].dataUrl = bild; spaet.tueren[0].bezeichnung = 'geändert';
+const zurueckSpaet = V.zurueck(spaet);
+pruefe(zurueckSpaet.projekt.tueren[0].fotos[0].dataUrl === bild && zurueckSpaet.projekt.tueren[0].bezeichnung !== 'geändert',
+  'ein nachgeladenes Foto bleibt nach dem Zurücknehmen erhalten, die Änderung ist zurückgenommen');
+
 /* --- Unveränderte Stände werden nicht doppelt abgelegt --- */
 V.beginnen(p);
 V.merken(p, 'A'); V.merken(p, 'B'); V.merken(p, 'C');

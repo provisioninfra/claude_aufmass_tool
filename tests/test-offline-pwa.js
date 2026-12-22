@@ -102,7 +102,7 @@ console.log('\n== Ablage: Antwort muss zur Anfrage passen ==');
     await page.click('nav.reiter button:has-text("Türen")');
     await page.click('button:has-text("+ Neue Tür")');
     await page.waitForSelector('.dialog');
-    await page.fill('.dialog input[type=text] >> nth=1', 'Offline erfasst');
+    await page.fill('.dialog [data-feld="bezeichnung"] input', 'Offline erfasst');
     await page.click('.dialog button:has-text("Tür speichern")');
     await page.waitForTimeout(600);
     const anzahl = await page.$$eval('.tuer-zeile', n => n.length);

@@ -159,6 +159,19 @@ class Aufmass_JWT {
         $teile = explode('.', $token);
         if (count($teile) !== 3) { return self::nein('Der Ausweis ist unvollständig.'); }
 
+        /* Jeder der drei Teile muss in der einen, üblichen Schreibweise
+           vorliegen (Base64 nach URL-Art, ohne Füllzeichen, ohne lose
+           Bits). Dieselben Bytes ließen sich sonst auf mehrere Arten
+           schreiben - mit „=“ am Ende, mit „+/“ statt „-_“ oder mit einem
+           anderen letzten Zeichen. Die Signatur bliebe gültig, der Text
+           aber wäre ein anderer, und „jeder Ausweis gilt genau einmal“
+           ließe sich damit umgehen. */
+        foreach ($teile as $teil) {
+            $roh = preg_match('/^[A-Za-z0-9_-]+$/', $teil) ? self::b64_entschluesseln($teil) : null;
+            if ($roh === null || self::b64_verschluesseln($roh) !== $teil) {
+                return self::nein('Der Ausweis ist nicht lesbar.');
+            }
+        }
         $kopf = json_decode((string) self::b64_entschluesseln($teile[0]), true);
         $inhalt = json_decode((string) self::b64_entschluesseln($teile[1]), true);
         $unterschrift = self::b64_entschluesseln($teile[2]);

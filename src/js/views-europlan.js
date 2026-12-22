@@ -8,7 +8,7 @@
  * ========================================================================== */
 (function (global) {
   'use strict';
-  var A = global.AppKern, K = global.Katalog, M = global.Model, Store = global.Store;
+  var A = global.AppKern, K = global.Katalog, M = global.Model;
   var el = A.el, Zustand = A.Zustand;
 
   function E() { return global.Europlan; }
@@ -107,37 +107,6 @@
     ]);
   }
 
-  /* --- Excel im EVVA-Formular --------------------------------------------- */
-  function excelExport(art) {
-    var p = Zustand.projekt;
-    if (!p) { A.toast('Kein Aufmaß geöffnet.', 'fehler'); return; }
-    var X = global.XLSX;
-    if (!X || !E()) { A.toast('Die Excel-Ausgabe steht in dieser Fassung nicht zur Verfügung.', 'fehler'); return; }
-    var mappe, name;
-    try {
-      mappe = E().evvaMappe(p, Zustand.einstellungen || {}, art);
-      mappe.titel = (art === 'kreuz' ? 'Kreuzschließplan ' : 'Europlan ') + (p.kunde || p.name || '');
-      name = E().dateiName(p, art);
-    } catch (fehler) { console.error(fehler); A.toast('Excel-Ausgabe fehlgeschlagen: ' + fehler.message, 'fehler'); return; }
-    Store.dateiHerunterladen(X.alsBlob(mappe), name, X.MIME).then(function (stand) {
-      if (stand === 'abgelehnt') { A.toast('Speichern abgebrochen.'); return; }
-      A.toast('EVVA-Formular erzeugt: ' + mappe.anzahlZeilen + ' Zylinder, ' + mappe.anzahlSpalten + ' Schlüsselspalten.', 'ok');
-      /* Hinweise (Kürzungen, ausgelassene Zeilen) gehören in ein Fenster zum
-         Nachlesen, nicht in eine Meldung, die nach Sekunden verschwindet und
-         bis dahin den halben Bildschirm deckt. */
-      if (mappe.warnungen.length) {
-        A.dialogOeffnen({
-          titel: 'Hinweise zum EVVA-Formular', klein: true,
-          inhalt: el('div', {}, [
-            el('p', { class: 'hinweis', style: { marginTop: '0' }, text: 'Die Datei „' + name + '“ wurde gespeichert. Beim Übertragen in das Formular fiel Folgendes auf:' }),
-            el('ul', { class: 'hinweisliste' }, mappe.warnungen.map(function (w) { return el('li', { text: w }); }))
-          ]),
-          knoepfe: [{ fuellen: true }, { text: 'Verstanden', klasse: 'haupt' }]
-        });
-      }
-    }).catch(function (fehler) { A.toast(fehler.message || 'Speichern fehlgeschlagen.', 'fehler'); });
-  }
-
   /* --- Die Ansicht ---------------------------------------------------------- */
   function zeichnen(seite, p, neuZeichnen) {
     var VPers = global.ViewsPersonen, VPlan = global.ViewsPlan;
@@ -151,8 +120,7 @@
     seite.appendChild(el('div', { class: 'werkzeugleiste links', style: { marginBottom: '12px' } }, [
       el('button', { class: 'haupt', text: '+ Tür / Zylinder', onclick: function () { tuerDialog(p, neuZeichnen); } }),
       el('button', { text: '+ Schlüssel (X-Spalte)', title: 'Übergeordneter Schlüssel: Schließung mit Rang im Plan', onclick: function () { VPlan.schliessungBearbeiten(null, neuZeichnen); } }),
-      el('button', { text: '+ Gruppe (I/Z-Spalte)', title: 'Gruppe von Eigenschlüsseln, z. B. alle Mieter', onclick: function () { VPers.gruppeBearbeiten(null, neuZeichnen); } }),
-      el('button', { text: 'Excel (EVVA-Formular)', title: 'Europlan als EVVA-Bestellformular (.xlsx)', onclick: function () { excelExport('euro'); } })
+      el('button', { text: '+ Gruppe (I/Z-Spalte)', title: 'Gruppe von Eigenschlüsseln, z. B. alle Mieter', onclick: function () { VPers.gruppeBearbeiten(null, neuZeichnen); } })
     ]));
 
     var hinweisKnoten = el('div');
@@ -863,7 +831,7 @@
     gruppeAbschliessen();
   }
 
-  global.ViewsEuroplan = { zeichnen: zeichnen, schalter: schalter, darstellung: darstellung, darstellungSetzen: darstellungSetzen, excelExport: excelExport, tuerDialog: tuerDialog,
+  global.ViewsEuroplan = { zeichnen: zeichnen, schalter: schalter, darstellung: darstellung, darstellungSetzen: darstellungSetzen, tuerDialog: tuerDialog,
     zylinder: { zellen: zylZellen, kopfZellen: zylKopfZellen, dialog: zylinderDialog, lueckenLeiste: lueckenLeiste, bestellKarte: bestellKarte,
                 planLeiste: planLeiste, filterAnwenden: filterAnwenden, sichtbar: zylinderSichtbar, SPALTEN: ZYL_SPALTEN } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -107,6 +107,155 @@ const server = JSON.parse(JSON.stringify(basis));
 const e = Z.projekte(basis, meins, server);
 pruefe(({}).polluted === undefined && e.ergebnis.tueren.length === 1 && !Object.prototype.hasOwnProperty.call(e.ergebnis, '__proto__'), 'die Zusammenführung übernimmt keine Bauplan-Schlüssel und vergiftet nichts');
 
+console.log('\n== Beschädigte Datensätze ==');
+{
+  const k = x => JSON.parse(JSON.stringify(x));
+  const FAELLE = {
+    'tueren enthält null': { id: 'prj-a', tueren: [null] },
+    'Listen sind Zahlen und Text': { id: 'prj-b', tueren: 'abc', matrix: null, schliessungen: 7, standorte: 'x', mitarbeiter: 5, gruppen: true },
+    'kunde ist ein Objekt': { id: 'prj-c', kunde: { toString: 1 }, name: { a: 1 }, tueren: [5, 'x', [], { fotos: 'x', zylinderPositionen: 9, anzahl: {} }] },
+    'Einträge sind null': { id: 'prj-d', tueren: [], standorte: [null, 3, {}], schliessungen: [null, 'x'], mitarbeiter: [null, 'x', {}], gruppen: [null, 7] },
+    'ganz leer': {}
+  };
+  Object.keys(FAELLE).forEach(name => {
+    let grund = '';
+    try {
+      const m = M.migriere(k(FAELLE[name]));
+      M.statistik(m); M.pruefeProjekt(m); M.materialliste(m); M.freigabeStand(m); M.tuerenGruppiert(m);
+      Reports.tuerliste(m, einstellungen, {}).build();
+    } catch (e) { grund = e.message + ' | ' + (e.stack || '').split('\n')[1]; }
+    pruefe(grund === '', name + ': wird geordnet und lässt sich auswerten', grund);
+  });
+  const ma = M.migriere({ id: 'prj-e', tueren: [], mitarbeiter: [{ id: 'ma-1', name: { x: 1 }, funktion: 5, gruppen: 'x', medien: 7 }, { id: 'ma-2', name: 12, gruppen: [null, 5, 'g'], medien: [null, 'x'] }] }).mitarbeiter;
+  pruefe(ma.length === 2 && ma[0].name === '' && ma[0].funktion === '5' && Array.isArray(ma[0].gruppen) && Array.isArray(ma[0].medien) && ma[1].name === '12',
+    'Angaben eines Mitarbeiters werden Text und Listen', JSON.stringify(ma));
+}
+
+console.log('\n== Ein Schließsystem mit dem Namen des Bauplans ==');
+{
+  const g = baueTestprojekt();
+  g.anlagenart = 'hybrid';
+  const roh = JSON.parse(JSON.stringify(g).replace('"systemMechanik":"' + g.systemMechanik + '"', '"systemMechanik":"__proto__"').replace('"systemElektronik":"' + g.systemElektronik + '"', '"systemElektronik":"constructor"'));
+  roh.tueren.forEach((t, i) => { t.tuerTechnologie = i % 2 ? 'mechanik' : 'elektronik'; });
+  /* erst ungeordnet - so käme es aus einem Abgleich, bevor geordnet wird */
+  let grund = '';
+  try { M.materialliste(roh); M.bestellliste && M.bestellliste(roh); } catch (e) { grund = e.message; }
+  pruefe(({}).tueren === undefined && ({}).positionen === undefined && ({}).systemId === undefined && Object.prototype.label === undefined,
+    'die Materialliste vergiftet den Bauplan nicht', grund);
+  const geordnet = M.migriere(roh);
+  pruefe(geordnet.systemMechanik === '' && geordnet.systemElektronik === '', 'beim Ordnen fällt ein solcher Systemname weg', geordnet.systemMechanik + ' / ' + geordnet.systemElektronik);
+  const st = M.statistik(Object.assign(M.neuesProjekt('x'), { tueren: [Object.assign(M.neueTuer(), { status: '__proto__' }), Object.assign(M.neueTuer(), { status: 'constructor' })] }));
+  pruefe(({}).polluted === undefined && st.proStatus['__proto__'] === 1 && st.proStatus.constructor === 1, 'die Statistik zählt auch solche Werte, ohne etwas zu erben', JSON.stringify(st.proStatus));
+}
+
+console.log('\n== Kennungen ==');
+{
+  const k = x => JSON.parse(JSON.stringify(x));
+  const kp = k(baueTestprojekt());
+  kp.tueren.forEach(t => { t.gleichschliessendMit = ''; });
+  const [t0, t1, t2] = kp.tueren, s0 = kp.schliessungen[0], s1 = kp.schliessungen[1];
+  const alt = { t0: t0.id, t1: t1.id, s0: s0.id };
+  t0.id = 'tür|eins'; t1.id = 'a:b/c'; s0.id = 'sch|x y';
+  t2.gleichschliessendMit = 'tür|eins';
+  kp.matrix = {};
+  kp.matrix['tür|eins|sch|x y'] = 'ja'; kp.matrix['a:b/c|' + s1.id] = 'zeit'; kp.matrix[t2.id + '|sch|x y'] = 'ja';
+  const a = M.migriere(k(kp)), b = M.migriere(k(kp));
+  const gut = /^[A-Za-z0-9_-]{1,64}$/;
+  pruefe(a.tueren.every(t => gut.test(t.id)) && a.schliessungen.every(x => gut.test(x.id)), 'Kennungen mit |, : und / werden ersetzt', a.tueren.slice(0, 2).map(t => t.id).join(', ') + ' / ' + a.schliessungen[0].id);
+  pruefe(JSON.stringify(a.tueren.map(t => t.id)) === JSON.stringify(b.tueren.map(t => t.id)) && a.schliessungen[0].id === b.schliessungen[0].id,
+    'zwei Geräte kommen beim selben Stand auf dieselben neuen Kennungen');
+  pruefe(a.tueren[2].gleichschliessendMit === a.tueren[0].id, 'der Verweis „gleichschließend mit“ zieht mit', a.tueren[2].gleichschliessendMit);
+  pruefe(M.getBerechtigung(a, a.tueren[0].id, a.schliessungen[0].id) === 'ja' && M.getBerechtigung(a, a.tueren[1].id, a.schliessungen[1].id) === 'zeit' && M.getBerechtigung(a, a.tueren[2].id, a.schliessungen[0].id) === 'ja',
+    'die Kreuze bleiben an ihrer Tür und Spalte', JSON.stringify(a.matrix));
+  /* dieselbe Kennung zweimal */
+  const dp = k(baueTestprojekt());
+  dp.tueren.forEach(t => { t.gleichschliessendMit = ''; });
+  dp.tueren[1].id = dp.tueren[0].id; dp.tueren[2].id = dp.tueren[0].id;
+  dp.matrix = {}; dp.matrix[dp.tueren[0].id + '|' + dp.schliessungen[0].id] = 'ja';
+  const d = M.migriere(k(dp)), d2 = M.migriere(k(dp));
+  pruefe(new Set(d.tueren.map(t => t.id)).size === d.tueren.length, 'tragen drei Türen dieselbe Kennung, bekommen zwei eine eigene', d.tueren.slice(0, 3).map(t => t.id).join(', '));
+  pruefe(d.tueren[0].id === dp.tueren[0].id && M.getBerechtigung(d, d.tueren[0].id, d.schliessungen[0].id) === 'ja', 'die erste behält Kennung und Kreuz');
+  pruefe(JSON.stringify(d.tueren.map(t => t.id)) === JSON.stringify(d2.tueren.map(t => t.id)), 'auch das überall gleich');
+  /* Fotos: gleiche Kennung an zwei Türen bleibt - das Bild liegt unter ihr auf dem Server */
+  const fp = k(baueTestprojekt());
+  fp.tueren[0].fotos = [{ id: 'foto-gleich', dataUrl: '' }]; fp.tueren[1].fotos = [{ id: 'foto-gleich', dataUrl: '' }, { id: 'foto|x', dataUrl: '' }];
+  const f = M.migriere(fp);
+  pruefe(f.tueren[0].fotos[0].id === 'foto-gleich' && f.tueren[1].fotos[0].id === 'foto-gleich' && gut.test(f.tueren[1].fotos[1].id), 'Fotos behalten ihre Kennung, nur eine unzulässige wird ersetzt', JSON.stringify(f.tueren[1].fotos.map(x => x.id)));
+  /* Projektdatei: die Kennung des Aufmaßes */
+  const Store = require('../src/js/store.js');
+  ['../../etc/passwd', 'a|b', 'x:y', '', 'constructor', '__proto__', 'prj-ä', 'a'.repeat(65), 5, null, { a: 1 }].forEach(id => {
+    const r = Store.importParsen(JSON.stringify({ typ: 'schliessanlagen-aufmass', projekt: Object.assign(k(baueTestprojekt()), { id }) }));
+    pruefe(/^prj-[a-z0-9-]+$/.test(r.projekt.id) && r.projekt.id !== id, 'Import: die Kennung ' + JSON.stringify(id).slice(0, 24) + ' wird ersetzt', r.projekt.id);
+  });
+  const bleibt = Store.importParsen(JSON.stringify({ typ: 'schliessanlagen-aufmass', projekt: Object.assign(k(baueTestprojekt()), { id: 'prj-Abc_1-2' }) }));
+  pruefe(bleibt.projekt.id === 'prj-Abc_1-2', 'eine ordentliche Kennung bleibt');
+  const sich = Store.importParsen(JSON.stringify({ typ: 'schliessanlagen-aufmass-sicherung', projekte: [Object.assign(k(baueTestprojekt()), { id: 'a/b' }), Object.assign(k(baueTestprojekt()), { id: 'prj-gut' })] }));
+  pruefe(sich.projekte.length === 2 && /^prj-/.test(sich.projekte[0].id) && sich.projekte[0].id !== 'a/b' && sich.projekte[1].id === 'prj-gut', 'ebenso in einer Sicherung mit mehreren Aufmaßen');
+}
+
+console.log('\n== Zeichen, die kein Text sind ==');
+{
+  const tp = JSON.parse(JSON.stringify(baueTestprojekt()));
+  tp.tueren[0].bezeichnung = 'Büro \uD83D mit \uFFFE halbem \uDE00 Paar 🔑';
+  tp.kunde = 'A\uFFFFB\u0000C\u0007D';
+  tp.bemerkung = 'Zeile 1\nZeile 2\tmit Tab';
+  tp.tueren[0].zylinderAusfuehrung = ['Not\uD800fall'];
+  tp.standorte[0].name = 'Werk\uFFFE 1';
+  tp.gruppen[0].name = 'EDV\uDFFF';
+  const tm = M.migriere(tp);
+  pruefe(tm.tueren[0].bezeichnung === 'Büro  mit  halbem  Paar 🔑', 'halbe Zeichenpaare und U+FFFE fallen weg, ein ganzes Emoji bleibt', JSON.stringify(tm.tueren[0].bezeichnung));
+  pruefe(tm.kunde === 'ABCD' && tm.bemerkung === 'Zeile 1\nZeile 2\tmit Tab', 'Steuerzeichen fallen weg, Umbruch und Tab bleiben', JSON.stringify(tm.kunde));
+  pruefe(tm.tueren[0].zylinderAusfuehrung[0] === 'Notfall' && tm.standorte[0].name === 'Werk 1' && tm.gruppen[0].name === 'EDV', 'auch in Listen, Gliederung und Gruppen');
+  const rest = JSON.stringify(tm).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '');
+  pruefe(!/[\uD800-\uDFFF\uFFFE\uFFFF]/.test(rest), 'im ganzen Aufmaß steht danach kein solches Zeichen mehr');
+  /* ein Schnitt mitten im Zeichenpaar hinterlässt kein halbes */
+  const lang = M.migriere(Object.assign(M.neuesProjekt('x'), { bemerkung: 'x'.repeat(19999) + '🔑' }));
+  pruefe(lang.bemerkung.length === 19999 && !/[\uD800-\uDFFF]$/.test(lang.bemerkung), 'wird an der Längengrenze ein Emoji durchgeschnitten, bleibt kein halbes zurück', String(lang.bemerkung.length));
+}
+
+console.log('\n== Gleichschließende Türen: Haupttür entfernen ==');
+{
+  const gp = M.migriere(JSON.parse(JSON.stringify(baueTestprojekt())));
+  gp.tueren.forEach(t => { t.gleichschliessendMit = ''; });
+  const [h, m1, m2, einzel] = gp.tueren, s0 = gp.schliessungen[0], s1 = gp.schliessungen[1];
+  gp.matrix = {};
+  M.gleichschliessendSetzen(gp, m1.id, h.id); M.gleichschliessendSetzen(gp, m2.id, h.id);
+  M.berechtigungSetzenVerbund(gp, h.id, s0.id, 'ja'); M.berechtigungSetzenVerbund(gp, h.id, s1.id, 'zeit');
+  const zahl = gp.tueren.length;
+  const erbe = M.tuerEntfernen(gp, h.id);
+  pruefe(gp.tueren.length === zahl - 1 && !M.tuerVon(gp, h.id), 'die Tür ist weg');
+  pruefe(erbe === m1 && m1.gleichschliessendMit === '' && m2.gleichschliessendMit === m1.id, 'die erste gleichschließende Tür wird Haupttür, die andere hängt an ihr', JSON.stringify([m1.gleichschliessendMit, m2.gleichschliessendMit]));
+  pruefe(M.schliessungsTueren(gp, m2).length === 2 && M.zylinderNummer(gp, m2) === String(m1.nummer), 'beide tragen weiter eine gemeinsame Zylindernummer', M.zylinderNummer(gp, m2));
+  pruefe(M.getBerechtigung(gp, m1.id, s0.id) === 'ja' && M.getBerechtigung(gp, m2.id, s0.id) === 'ja' && M.getBerechtigung(gp, m2.id, s1.id) === 'zeit', 'und ihre Berechtigungen');
+  pruefe(!Object.keys(gp.matrix).some(key => key.indexOf(h.id + '|') === 0), 'zur entfernten Tür steht kein Kreuz mehr im Plan');
+  pruefe(M.tuerEntfernen(gp, m2.id) === null && m1.gleichschliessendMit === '' && M.schliessungsTueren(gp, m1).length === 1, 'wird eine Mitläuferin entfernt, rückt niemand nach');
+  /* Kette: C hängt an B, B an A - B geht */
+  const [a, b, c] = gp.tueren.filter(t => t.id !== m1.id);
+  b.gleichschliessendMit = a.id; c.gleichschliessendMit = b.id;
+  M.tuerEntfernen(gp, b.id);
+  pruefe(c.gleichschliessendMit === a.id, 'hing jemand an der entfernten Mitläuferin, hängt er danach an der Haupttür', c.gleichschliessendMit);
+  const vorher = JSON.stringify(gp);
+  pruefe(M.tuerEntfernen(gp, 'gibt-es-nicht') === null && JSON.stringify(gp) === vorher, 'eine unbekannte Tür ändert nichts');
+  gp.tueren.forEach(t => { t.gleichschliessendMit = ''; });
+  pruefe(einzel && M.tuerEntfernen(gp, einzel.id) === null && !M.tuerVon(gp, einzel.id), 'eine einzelne Tür geht ohne Nachrücken');
+}
+
+console.log('\n== Sehr lange Texte im PDF ==');
+{
+  const lp = M.migriere(JSON.parse(JSON.stringify(baueTestprojekt())));
+  const wurm = 'W'.repeat(20000);
+  lp.kunde = wurm; lp.objekt = wurm;
+  lp.tueren.slice(0, 6).forEach(t => { t.bezeichnung = wurm; t.notiz = wurm; t.nummer = wurm.slice(0, 500); });
+  lp.schliessungen[0].bezeichnung = wurm; lp.schliessungen[0].kuerzel = wurm.slice(0, 300);
+  const t0 = Date.now();
+  let grund = '';
+  try {
+    [Reports.tuerliste(lp, einstellungen, { modus: 'detail' }), Reports.tuerliste(lp, einstellungen, {}), Reports.schliessplan(lp, einstellungen), Reports.materialliste(lp, einstellungen), Reports.pruefprotokoll(lp, einstellungen)].forEach(x => x.build());
+  } catch (e) { grund = e.message; }
+  const dauer = Date.now() - t0;
+  pruefe(grund === '' && dauer < 20000, 'fünf Berichte mit Texten von 20.000 Zeichen ohne Leerzeichen entstehen zügig (' + dauer + ' ms)', grund || dauer + ' ms');
+}
+
 /* =======================================================================
  * Teil 2: Oberfläche und Kundenseite
  * ==================================================================== */
@@ -189,6 +338,35 @@ pruefe(({}).polluted === undefined && e.ergebnis.tueren.length === 1 && !Object.
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
 
+  console.log('\n== Übersicht mit einem beschädigten Aufmaß ==');
+  {
+    /* So legt ein Abgleich oder ein abgebrochener Schreibvorgang einen Stand ab */
+    const FAELLE = {
+      'ohne Listen': { id: 'p-ohne', name: 'Ohne Listen' },
+      'tueren ist Text': { id: 'p-text', name: 'T', tueren: 'abc', standorte: [], schliessungen: [], matrix: {} },
+      'tueren enthält null': { id: 'p-null', name: 'N', tueren: [null, 5], standorte: [], schliessungen: [], matrix: {} },
+      'matrix null, schliessungen Zahl': { id: 'p-mx', name: 'M', tueren: [], standorte: [], schliessungen: 7, matrix: null },
+      'kunde ist ein Objekt': { id: 'p-obj', name: { a: 1 }, kunde: { toString: 1 }, tueren: [], standorte: [], schliessungen: [], matrix: {} }
+    };
+    for (const name of Object.keys(FAELLE)) {
+      const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const s2 = await c2.newPage();
+      const fehler2 = [];
+      s2.on('pageerror', e => { if (!istUmgebungsGeraeusch(e.message, e.stack)) fehler2.push(e.message); });
+      await s2.goto(SEITE, { waitUntil: 'load' }); await s2.waitForSelector('header.kopf');
+      const r = await s2.evaluate(async roh => {
+        const gut = window.Model.neuesProjekt('Gesundes Aufmaß'); gut.kunde = 'Gesund GmbH';
+        await window.Store.projektSpeichern(gut, { vomAbgleich: true });
+        await window.Store.projektSpeichern(roh, { vomAbgleich: true });
+        window.AppKern.Zustand.ansicht = 'projekte'; window.App.zeichnen();
+        await new Promise(f => setTimeout(f, 900));
+        const text = document.querySelector('main').textContent;
+        return { karten: document.querySelectorAll('.projekt-karte').length, gesund: /Gesund GmbH/.test(text), laedt: /werden geladen/.test(text) };
+      }, FAELLE[name]);
+      pruefe(r.karten === 2 && r.gesund && !r.laedt && fehler2.length === 0, name + ': die Übersicht zeigt weiter alle Aufmaße', JSON.stringify(r) + ' ' + fehler2.join(' | '));
+      await c2.close();
+    }
+  }
+
   console.log('\n== Kundenseite mit bösen Plandaten ==');
   await ersteProjektOeffnen(page, 8000);
   await page.evaluate(() => window.App.wechseln('plan'));
@@ -208,6 +386,7 @@ pruefe(({}).polluted === undefined && e.ergebnis.tueren.length === 1 && !Object.
   await kunde.goto(KUNDE + link.slice(link.indexOf('#')), { waitUntil: 'load' });
   await kunde.waitForTimeout(800);
   const kundeText = await kunde.textContent('#fr-app');
+  pruefe(/stehen im Link selbst/.test(await kunde.textContent('#fr-linkherkunft').catch(() => '')), 'beim langen Link sagt die Seite, woher ihre Angaben stammen');
   pruefe(kundeText.indexOf(BOESE) !== -1 || kundeText.indexOf(SKRIPT) !== -1, 'die Kundenseite zeigt die bösen Namen als Text', kundeText.slice(0, 80));
   pruefe((await kunde.$$('#fr-app img, #fr-app script, #fr-app iframe')).length === 0, 'und erzeugt daraus weder Bild noch Skript noch Rahmen');
   pruefe((await kunde.evaluate(() => window.polluted)) === undefined && kFehler.length === 0, 'kein Skript lief, keine Fehler', kFehler.join(' | '));
@@ -224,6 +403,11 @@ pruefe(({}).polluted === undefined && e.ergebnis.tueren.length === 1 && !Object.
   const ht = fs.readFileSync(path.join(W, 'src', '.htaccess'), 'utf8');
   ['X-Frame-Options "SAMEORIGIN"', 'X-Content-Type-Options "nosniff"', 'Referrer-Policy "no-referrer"', 'Permissions-Policy', 'Cache-Control "no-cache"'].forEach(k => {
     pruefe(ht.indexOf(k) !== -1, 'src/.htaccess setzt ' + k.split(' ')[0]);
+  });
+  pruefe(/Content-Security-Policy "frame-ancestors 'self'"/.test(ht), 'src/.htaccess verbietet die Einbettung auch über die Inhaltsrichtlinie');
+  const kopfzeile = d => (/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(fs.readFileSync(path.join(W, 'src', d), 'utf8')) || [])[1] || '';
+  ['index.html', 'freigabe.html'].forEach(d => {
+    pruefe(/form-action 'none'/.test(kopfzeile(d)) && /base-uri 'none'/.test(kopfzeile(d)) && /object-src 'none'/.test(kopfzeile(d)), d + ': keine Formularziele, keine fremde Basisadresse, keine Einbettungen', kopfzeile(d).slice(-90));
   });
   pruefe(!/^\s*Options\b/m.test(ht) && (ht.match(/<IfModule/g) || []).length >= 2, 'nur Anweisungen in IfModule-Blöcken - ein fehlendes Modul legt den Ordner nicht lahm');
   const dist = path.join(W, 'dist', 'aufmasstool', '.htaccess');

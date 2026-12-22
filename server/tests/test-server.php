@@ -220,13 +220,29 @@ pruefe(Aufmass_Fotos::typ_erkennen($png) === 'image/png', 'PNG wird am Dateianfa
 pruefe(Aufmass_Fotos::typ_erkennen('RIFF' . str_repeat('x', 4) . 'WEBP') === 'image/webp', 'WebP wird erkannt');
 pruefe(Aufmass_Fotos::typ_erkennen('GIF89a') === '', 'GIF gilt nicht als erlaubtes Format');
 
-echo "\n== Verwaiste Fotos aufräumen ==\n";
+echo "\n== Verwaiste Fotos: vormerken statt löschen ==\n";
 $vorher = count(Aufmass_Fotos::vorhandene('prj-1'));
 pruefe($vorher === 2, 'zwei Fotos liegen zu prj-1', $vorher);
 $pfadPng = Aufmass_Fotos::holen('f-png')['pfad'];
 $weg = Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitFoto);   /* enthält nur f1 */
-pruefe($weg === 1, 'ein nicht mehr verwendetes Foto wird weggeräumt', $weg);
-pruefe(!file_exists($pfadPng), 'die Datei ist auch von der Platte verschwunden');
+pruefe($weg === 1, 'ein nicht mehr verwendetes Foto wird vorgemerkt', $weg);
+pruefe(file_exists($pfadPng) && Aufmass_Fotos::holen('f-png') !== null,
+    'es bleibt vorerst liegen - ein fehlerhaftes Speichern kostet kein Foto');
+pruefe(Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitFoto) === 0, 'ein zweites Speichern merkt es nicht noch einmal vor');
+pruefe(Aufmass_Fotos::verwaiste_loeschen() === 0 && file_exists($pfadPng), 'innerhalb der Schonfrist räumt auch die tägliche Aufgabe nichts weg');
+$mitBeiden = $mitFoto;
+$mitBeiden['tueren'][0]['fotos'][] = array('id' => 'f-png');
+Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitBeiden);
+pruefe($GLOBALS['wpdb']->get_var("SELECT verwaist_am FROM wp_aufmass_fotos WHERE id = 'f-png'") === null,
+    'kommt das Foto im nächsten Stand wieder vor, fällt der Vermerk weg');
+$GLOBALS['wpdb']->query("UPDATE wp_aufmass_fotos SET verwaist_am = '2000-01-01 00:00:00.000000' WHERE id = 'f1'");
+Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitBeiden);
+pruefe(Aufmass_Fotos::verwaiste_loeschen() === 0 && Aufmass_Fotos::holen('f1') !== null,
+    'auch ein lange vorgemerktes Foto ist gerettet, sobald es wieder vorkommt');
+Aufmass_Fotos::verwaiste_aufraeumen('prj-1', $mitFoto);
+$GLOBALS['wpdb']->query("UPDATE wp_aufmass_fotos SET verwaist_am = '2000-01-01 00:00:00.000000' WHERE id = 'f-png'");
+pruefe(Aufmass_Fotos::verwaiste_loeschen() === 1, 'nach der Schonfrist wird es entfernt');
+pruefe(!file_exists($pfadPng) && Aufmass_Fotos::holen('f-png') === null, 'die Datei ist dann auch von der Platte verschwunden');
 pruefe(Aufmass_Fotos::holen('f1') !== null, 'das noch verwendete Foto bleibt');
 
 echo "\n== Sitzungen ==\n";
@@ -529,6 +545,63 @@ pruefe($nachher['daten']['kunde'] === 'Erstes Gerät' && (int) $nachher['version
 $zust = Aufmass_Projekte::zustaendige_von('prj-race');
 pruefe(count($zust) === 1 && $zust[0]['id'] === 'u-ga', 'zuständig ist nur, wer wirklich angelegt hat', json_encode($zust));
 $GLOBALS['wpdb'] = $wpdbAlt;
+
+echo "\n== Die Kennung gilt nur in genauer Schreibweise ==\n";
+/* Der echte Server (MySQL/MariaDB) vergleicht Text ohne Rücksicht auf Groß-
+   und Kleinschreibung; die Attrappe tut es ihm gleich. Wer nicht zuständig
+   ist, darf sich über eine andere Schreibweise kein Recht erschleichen. */
+$fremd = test_benutzer('u-fremd', 'F. Fremd');
+$e = Aufmass_Projekte::speichern('prj-genau', mappe(array('id' => 'prj-genau', 'kunde' => 'Original')), 0, $weber);
+pruefe(!is_wp_error($e) && $e['version'] === 1, 'ein Aufmaß mit kleingeschriebener Kennung entsteht', fehlertext($e));
+$e = Aufmass_Projekte::speichern('PRJ-genau', mappe(array('id' => 'PRJ-genau', 'kunde' => 'Überschrieben')), 1, $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'kennung_ungueltig', 'Speichern unter „PRJ-…“ wird abgewiesen', fehlertext($e));
+$e = Aufmass_Projekte::speichern('PRJ-genau', mappe(array('id' => 'PRJ-genau', 'kunde' => 'Überschrieben')), 0, $fremd);
+pruefe(is_wp_error($e), 'auch als vermeintlich neues Aufmaß', fehlertext($e));
+$da = Aufmass_Projekte::laden('prj-genau');
+pruefe($da['daten']['kunde'] === 'Original' && $da['version'] === 1, 'der Stand ist unverändert');
+pruefe(Aufmass_Projekte::laden('PRJ-genau') === null, 'unter der anderen Schreibweise gibt es das Aufmaß nicht');
+$e = Aufmass_Projekte::loeschen('PRJ-genau', $fremd, null);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'unbekannt', 'Löschen unter „PRJ-…“ wird abgewiesen', fehlertext($e));
+pruefe(Aufmass_Projekte::laden('prj-genau')['geloescht'] === false, 'das Aufmaß liegt nicht im Papierkorb');
+$e = Aufmass_Projekte::zustaendige_setzen('PRJ-genau', array('u-fremd'), $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'unbekannt', 'die Zuständigkeit lässt sich so nicht an sich ziehen', fehlertext($e));
+$e = Aufmass_Projekte::darf_aendern('prj-genau ', $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'unbekannt', 'auch nicht mit einem Leerzeichen am Ende', fehlertext($e));
+pruefe(Aufmass_Projekte::darf_pruefen('PRJ-genau', $fremd) === false, 'Kundenrückmeldungen sieht der Unzuständige auch unter „PRJ-…“ nicht');
+$z = Aufmass_Projekte::zustaendige_von('prj-genau');
+pruefe(count($z) === 1 && $z[0]['id'] === 'u-weber', 'zuständig ist weiter nur, wer angelegt hat', json_encode($z));
+pruefe(count(Aufmass_Projekte::zustaendige_von('PRJ-genau')) === 1, 'ein Aufmaß mit Zuständigen gilt unter keiner Schreibweise als herrenlos');
+$e = Aufmass_Projekte::speichern('prj-genau', mappe(array('id' => 'prj-genau', 'kunde' => 'Fremd')), 1, $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'nicht_zustaendig', 'unter der richtigen Kennung gilt die gewohnte Ablehnung', fehlertext($e));
+
+echo "\n== Die Kennung im Inhalt ist die Kennung im Weg ==\n";
+/* Ein Gerät legt ein abgeholtes Aufmaß unter der Kennung in seinem Inhalt ab.
+   Stünde dort die eines fremden Aufmaßes, überschriebe es dieses bei sich. */
+$e = Aufmass_Projekte::speichern('prj-flagge', mappe(array('id' => 'prj-1', 'kunde' => 'Unter falscher Flagge')), 0, $fremd);
+pruefe(!is_wp_error($e) && $e['daten']['id'] === 'prj-flagge', 'eine fremde Kennung im Inhalt wird durch die Kennung im Weg ersetzt', fehlertext($e));
+pruefe(Aufmass_Projekte::laden('prj-flagge')['daten']['id'] === 'prj-flagge', 'so steht es auch in der Ablage');
+$ohne = mappe(array('kunde' => 'ohne Kennung')); unset($ohne['id']);
+$e = Aufmass_Projekte::speichern('prj-ohne-id', $ohne, 0, $fremd);
+pruefe(!is_wp_error($e) && $e['daten']['id'] === 'prj-ohne-id', 'fehlt die Kennung im Inhalt, wird sie ergänzt', fehlertext($e));
+$e = Aufmass_Projekte::speichern('prj-teil', array('id' => 'prj-teil', 'kunde' => 'nur ein Ausschnitt'), 0, $fremd);
+pruefe(is_wp_error($e) && $e->get_error_code() === 'daten_unvollstaendig', 'ein Ausschnitt ohne Türliste wird nicht als Aufmaß angenommen', fehlertext($e));
+$v = Aufmass_Projekte::laden('prj-flagge')['version'];
+$e = Aufmass_Projekte::speichern('prj-flagge', array('kunde' => 'nur der Kunde'), $v, $fremd);
+pruefe(is_wp_error($e) && Aufmass_Projekte::laden('prj-flagge')['daten']['kunde'] === 'Unter falscher Flagge',
+    'auch ein vorhandenes Aufmaß lässt sich nicht durch einen Ausschnitt ersetzen', fehlertext($e));
+
+echo "\n== Der Code eines Freigabe-Links steht nicht in den Projektdaten ==\n";
+$e = Aufmass_Projekte::speichern('prj-code', mappe(array('id' => 'prj-code',
+    'freigabe' => array('am' => '2026-12-01T10:00:00.000Z', 'name' => 'Frau Kundin', 'art' => 'mit_antwort', 'code' => 'geheim1234'))), 0, $weber);
+pruefe(!is_wp_error($e) && !isset($e['daten']['freigabe']['code']) && $e['daten']['freigabe']['name'] === 'Frau Kundin',
+    'der Vermerk der Freigabe bleibt, der Code nicht', fehlertext($e));
+pruefe(strpos((string) $GLOBALS['wpdb']->get_var("SELECT daten FROM wp_aufmass_projekte WHERE id = 'prj-code'"), 'geheim1234') === false,
+    'er wird gar nicht erst abgelegt');
+$GLOBALS['wpdb']->update('wp_aufmass_projekte', array('daten' => json_encode(mappe(array('id' => 'prj-code',
+    'freigabe' => array('name' => 'Frau Kundin', 'code' => 'altbestand99'))))), array('id' => 'prj-code'));
+$alt = Aufmass_Projekte::laden('prj-code');
+pruefe(!isset($alt['daten']['freigabe']['code']) && $alt['daten']['freigabe']['name'] === 'Frau Kundin',
+    'aus älteren Ständen wird er beim Ausliefern entfernt');
 
 echo "\nErgebnis Server: $ok ok, $fehler Fehler\n";
 exit($fehler ? 1 : 0);

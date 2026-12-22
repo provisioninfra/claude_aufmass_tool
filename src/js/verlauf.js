@@ -14,7 +14,7 @@
   var MAX_SCHRITTE = 60;
 
   var schritte = [];        // [{ stand: '<json>', beschreibung, zeit }]
-  var bilder = {};          // fotoId -> dataUrl
+  var bilder = Object.create(null);   // fotoId -> dataUrl
   var projektId = null;
   var beiAenderung = null;  // Rückmeldung an die Oberfläche
 
@@ -44,7 +44,7 @@
 
   /* Bilder freigeben, die in keinem Stand mehr vorkommen. */
   function bilderAufraeumen(aktuellesProjekt) {
-    var gebraucht = {};
+    var gebraucht = Object.create(null);
     function sammeln(p) {
       (p.tueren || []).forEach(function (t) {
         (t.fotos || []).forEach(function (f) { if (f && f.id) gebraucht[f.id] = true; });
@@ -62,14 +62,14 @@
   /* Beim Öffnen eines Projekts beginnt ein neuer Verlauf. */
   function beginnen(projekt) {
     schritte = [];
-    bilder = {};
+    bilder = Object.create(null);
     projektId = projekt ? projekt.id : null;
     melden();
   }
 
   function beenden() {
     schritte = [];
-    bilder = {};
+    bilder = Object.create(null);
     projektId = null;
     melden();
   }
@@ -93,9 +93,17 @@
   }
 
   /* Letzten Stand wiederherstellen. Gibt das wiederhergestellte Projekt
-   * zurück oder null, wenn es nichts zurückzunehmen gibt. */
-  function zurueck() {
+   * zurück oder null, wenn es nichts zurückzunehmen gibt.
+   * aktuell: der Stand von jetzt. Bilddaten, die erst nach dem gemerkten
+   * Schritt eingetroffen sind (nachgeladen vom Server), kommen von dort -
+   * sonst stünde das Foto nach dem Zurücknehmen leer da. */
+  function zurueck(aktuell) {
     if (!schritte.length) return null;
+    ((aktuell && aktuell.id === projektId && aktuell.tueren) || []).forEach(function (t) {
+      ((t && t.fotos) || []).forEach(function (f) {
+        if (f && f.id && f.dataUrl && !bilder[f.id]) bilder[f.id] = f.dataUrl;
+      });
+    });
     var schritt = schritte.pop();
     var projekt;
     try { projekt = einlagern(schritt.stand); }

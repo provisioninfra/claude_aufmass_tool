@@ -91,20 +91,44 @@ function pruefe(bedingung, text, info) {
   await page.click('button:has-text("+ Neue Tür")');
   await page.waitForSelector('.dialog');
 
-  // Eine neue Tür startet im geführten Ablauf: ein Schritt je Bildschirm
-  const schrittKopf = await page.textContent('.dialog .schritt-fortschritt');
-  pruefe(/Schritt 1 von \d+/.test(schrittKopf), 'neue Tür beginnt im geführten Ablauf',
-    schrittKopf.trim().slice(0, 60));
-  const stufen = await page.$$eval('.dialog .schritt-fortschritt .stufe', n => n.length);
-  pruefe(stufen >= 5, 'der Fortschritt zeigt alle Schritte (' + stufen + ')');
+  // Eine neue Tür ist EINE Seite: oben das Nötigste, darunter zugeklappte Zeilen „Mehr …“
+  const titelNeu = (await page.textContent('.dialog .kopf h2')).trim();
+  pruefe(/^Neue Tür \d{3}$/.test(titelNeu), 'die neue Tür trägt ihre laufende Nummer im Titel', titelNeu);
+  const fussKnoepfe = await page.$$eval('.dialog .fuss button', n => n.map(x => x.textContent.trim()));
+  pruefe(await page.$('.dialog .schritt-fortschritt') === null && fussKnoepfe.join('|') === 'Abbrechen|Speichern & nächste|Tür speichern',
+    'kein Schritt-Ablauf: unten stehen nur Abbrechen, Speichern & nächste und Tür speichern', fussKnoepfe.join('|'));
+  const erste = await page.evaluate(() => {
+    const d = document.querySelector('.dialog');
+    /* In einer zugeklappten Zeile ist nichts zu sehen */
+    const zuSehen = e => e.offsetParent !== null && !e.closest('details:not([open])');
+    return {
+      felder: [...d.querySelectorAll('.feld[data-feld]')].filter(zuSehen).map(e => e.getAttribute('data-feld')),
+      schalter: [...d.querySelectorAll('.schalter[data-feld]')].filter(zuSehen).map(e => e.getAttribute('data-feld')),
+      mehr: [...d.querySelectorAll('details.mehr')].map(e => ({ titel: e.querySelector('summary span').textContent, offen: e.open })),
+      offenePflicht: [...d.querySelectorAll('.pflicht-offen')].map(e => ({ feld: e.getAttribute('data-feld'), zuSehen: zuSehen(e) }))
+    };
+  });
+  pruefe(erste.felder.length <= 7 && erste.felder.indexOf('bezeichnung') === 0 && erste.felder.indexOf('notiz') !== -1,
+    'auf der Seite stehen nur die nötigsten Felder (' + erste.felder.length + ')', erste.felder.join(', '));
+  pruefe(['brauchtZylinder', 'brauchtBeschlag', 'brauchtSchloss', 'brauchtWandleser', 'nacharbeit'].every(k => erste.schalter.indexOf(k) !== -1),
+    'die Bauteile und „Nacharbeit erforderlich“ sind als Schalter sichtbar', erste.schalter.join(', '));
+  pruefe(erste.mehr.length >= 4 && erste.mehr.every(m => !m.offen),
+    'alles Weitere steckt in zugeklappten Zeilen (' + erste.mehr.length + ')', erste.mehr.map(m => m.titel + (m.offen ? ' [offen]' : '')).join(' | '));
+  pruefe(erste.offenePflicht.length > 0 && erste.offenePflicht.every(f => f.zuSehen),
+    'jede fehlende Pflichtangabe ist ohne Aufklappen zu sehen', JSON.stringify(erste.offenePflicht));
   const pflichtLeiste = await page.textContent('.dialog .pflicht-leiste');
   pruefe(/Pflichtangaben? fehlt?en?/.test(pflichtLeiste) && /Speichern ist möglich/.test(pflichtLeiste),
     'fehlende Pflichtangaben werden genannt, ohne zu blockieren', pflichtLeiste.trim().slice(0, 80));
   const pflichtFelder = await page.$$eval('.dialog .feld.pflicht', n => n.length);
   pruefe(pflichtFelder > 0, 'Pflichtfelder sind im Formular gekennzeichnet (' + pflichtFelder + ')');
 
-  await page.fill('.dialog input[type=text] >> nth=0', 'A-EG-01');
-  await page.fill('.dialog input[type=text] >> nth=1', 'Haupteingang');
+  await page.fill('.dialog [data-feld="bezeichnung"] input', 'Haupteingang');
+  // Die Tür-Nr. ist vergeben; ändern lässt sie sich unter „Mehr zur Tür“
+  await page.click('.dialog details[data-abschnitt="mehrTuer"] > summary');
+  await page.fill('.dialog [data-feld="nummer"] input', 'A-EG-01');
+  await page.waitForTimeout(100);
+  const titelGeaendert = (await page.textContent('.dialog .kopf h2')).trim();
+  pruefe(titelGeaendert === 'Neue Tür A-EG-01', 'eine geänderte Tür-Nr. steht sofort im Titel', titelGeaendert);
 
   // Tür dem Erdgeschoss zuordnen – Grundlage für den Blanko-Schließplan
   const bereichWahl = page.locator('.dialog select').filter({
@@ -114,24 +138,24 @@ function pruefe(bedingung, text, info) {
   await bereichWahl.selectOption(bereichWerte[0]);
   await page.waitForTimeout(150);
 
-  // Nach dem Ausfüllen des ersten Schritts darf nichts mehr rot sein
-  const nochOffenImSchritt = await page.$$eval('.dialog .schritt .feld.pflicht-offen', n => n.length);
-  pruefe(nochOffenImSchritt === 0, 'erledigte Pflichtangaben sind nicht mehr hervorgehoben',
-    nochOffenImSchritt + ' noch offen');
+  // Nach dem Ausfüllen darf oben nichts mehr hervorgehoben sein
+  const nochOffenOben = await page.$$eval('.dialog [data-abschnitt="lage"] .feld.pflicht-offen', n => n.length);
+  pruefe(nochOffenOben === 0, 'erledigte Pflichtangaben sind nicht mehr hervorgehoben',
+    nochOffenOben + ' noch offen');
 
-  // Weiter zum zweiten Schritt
-  await page.click('.dialog .fuss button:has-text("Weiter")');
+  // „Alle Angaben“ klappt alles auf – die Vollansicht für das Büro
+  await page.click('.dialog .alles-zeigen');
   await page.waitForTimeout(250);
-  const schritt2 = await page.textContent('.dialog .schritt-fortschritt');
-  pruefe(/Schritt 2 von/.test(schritt2), 'der nächste Schritt wird geöffnet', schritt2.trim().slice(0, 40));
-
-  // Ab hier alle Felder auf einmal – die Vollansicht für das Büro
-  await page.click('.dialog .modus-leiste button:has-text("Alle Felder")');
-  await page.waitForTimeout(250);
-  const abschnitte = await page.$$eval('.dialog .abschnitt', n => n.length);
-  pruefe(abschnitte >= 7, 'die Vollansicht zeigt alle Abschnitte (' + abschnitte + ')');
-  const fortschrittWeg = await page.$$eval('.dialog .schritt-fortschritt .stufe', n => n.length);
-  pruefe(fortschrittWeg === 0, 'in der Vollansicht gibt es keinen Schrittbalken');
+  const klappen = await page.$$eval('.dialog details.mehr', n => n.map(d => d.open));
+  pruefe(klappen.length >= 4 && klappen.every(Boolean), '„Alle Angaben“ klappt jede Zeile auf (' + klappen.length + ')');
+  const eingaben = await page.evaluate(() => ({
+    bez: document.querySelector('.dialog [data-feld="bezeichnung"] input').value,
+    nr: document.querySelector('.dialog [data-feld="nummer"] input').value,
+    knopf: document.querySelector('.dialog .alles-zeigen').textContent,
+    felder: [...document.querySelectorAll('.dialog .feld[data-feld]')].filter(e => e.offsetParent !== null && !e.closest('details:not([open])')).length
+  }));
+  pruefe(eingaben.bez === 'Haupteingang' && eingaben.nr === 'A-EG-01', 'dabei geht keine Eingabe verloren', JSON.stringify(eingaben));
+  pruefe(eingaben.knopf === 'Weniger zeigen' && eingaben.felder >= 25, 'jetzt sind alle Angaben erreichbar (' + eingaben.felder + ' Felder)', eingaben.knopf);
 
   // Das System steht im Projekt und darf hier nicht erneut wählbar sein
   const systemImDialog = await page.locator('.dialog select')
@@ -181,8 +205,9 @@ function pruefe(bedingung, text, info) {
   // Zweite Tür über "Speichern & nächste"
   await page.click('button:has-text("+ Neue Tür")');
   await page.waitForSelector('.dialog');
-  const nrFeld = await page.inputValue('.dialog input[type=text] >> nth=0');
+  const nrFeld = (await page.textContent('.dialog .kopf h2')).replace('Neue Tür', '').trim();
   pruefe(/^\d{3}$/.test(nrFeld), 'neue Tür bekommt eine laufende Nummer', 'gefunden: ' + nrFeld);
+  pruefe(await page.inputValue('.dialog [data-feld="nummer"] input') === nrFeld, 'dieselbe Nummer steht im Feld unter „Mehr zur Tür“');
 
   // Eine neue Tür beginnt leer: nichts wird von der vorherigen übernommen
   const leer = await page.evaluate(() => {
@@ -190,7 +215,7 @@ function pruefe(bedingung, text, info) {
     const felder = [...d.querySelectorAll('select')].filter(e => e.offsetParent !== null);
     return {
       gesetzteAuswahlen: felder.filter(e => e.value && !/aufgemessen/i.test(e.value)).length,
-      bezeichnung: d.querySelectorAll('input[type=text]')[1].value,
+      bezeichnung: d.querySelector('[data-feld="bezeichnung"] input').value,
       aktiveChips: d.querySelectorAll('.chip[aria-pressed=true]').length
     };
   });
@@ -205,18 +230,18 @@ function pruefe(bedingung, text, info) {
   });
   pruefe(status === 'aufgemessen', 'Status steht automatisch auf „Aufgemessen“', status);
 
-  await page.fill('.dialog input[type=text] >> nth=1', 'Nebeneingang');
+  await page.fill('.dialog [data-feld="bezeichnung"] input', 'Nebeneingang');
   await page.click('.dialog button:has-text("Speichern & nächste")');
   await page.waitForTimeout(500);
   // Auch die nächste Tür beginnt leer: laufende Nummer, nichts von der vorherigen
   const folge = await page.evaluate(() => {
     const d = document.querySelector('.dialog');
-    const texte = d.querySelectorAll('input[type=text]');
     const auswahlen = [...d.querySelectorAll('select')].filter(e => e.offsetParent !== null);
-    return { nr: texte[0].value, bez: texte[1].value,
+    return { nr: d.querySelector('[data-feld="nummer"] input').value, bez: d.querySelector('[data-feld="bezeichnung"] input').value,
+             titel: d.querySelector('.kopf h2').textContent.trim(),
              gesetzt: auswahlen.filter(e => e.value && !/aufgemessen/i.test(e.value)).length };
   });
-  pruefe(/^\d{3}$/.test(folge.nr) && folge.nr !== nrFeld, '„Speichern & nächste“ vergibt eine neue laufende Nummer',
+  pruefe(/^\d{3}$/.test(folge.nr) && folge.nr !== nrFeld && folge.titel === 'Neue Tür ' + folge.nr, '„Speichern & nächste“ vergibt eine neue laufende Nummer',
     nrFeld + ' → ' + folge.nr);
   pruefe(folge.bez === '' && folge.gesetzt === 0, 'die nächste Tür beginnt leer', JSON.stringify(folge));
   await page.click('.dialog button:has-text("Abbrechen")');

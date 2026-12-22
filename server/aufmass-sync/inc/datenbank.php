@@ -92,6 +92,7 @@ class Aufmass_Datenbank {
   groesse int(10) unsigned NOT NULL DEFAULT 0,
   erstellt_am datetime(6) DEFAULT NULL,
   hochgeladen_von varchar(64) NOT NULL DEFAULT '',
+  verwaist_am datetime(6) DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY projekt_id (projekt_id)
 ) $sortierung;");

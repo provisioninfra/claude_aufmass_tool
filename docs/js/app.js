@@ -10,7 +10,7 @@
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.8.0';
+  var FASSUNG = '1.9.0';
 
   /* =========================================================================
    * DOM-Hilfsmittel
@@ -669,7 +669,7 @@
   /* Letzten Arbeitsschritt zurücknehmen. */
   function schrittZurueck() {
     if (!Zustand.projekt || !global.Verlauf) return null;
-    var ergebnis = global.Verlauf.zurueck();
+    var ergebnis = global.Verlauf.zurueck(Zustand.projekt);
     if (!ergebnis) return null;
     ergebnis.projekt.id = Zustand.projekt.id;
     Zustand.projekt = ergebnis.projekt;
@@ -682,6 +682,12 @@
     el: el, leeren: leeren, $: $, toast: toast,
     toastBereich: toastBereich,
     dialogOeffnen: dialogOeffnen, bestaetigen: bestaetigen, textAbfragen: textAbfragen,
+    /* Alle offenen Dialoge schließen, den obersten zuerst - wenn das Aufmaß
+       darunter nicht mehr da ist (auf einem anderen Gerät oder in einem
+       anderen Fenster gelöscht). */
+    alleDialogeSchliessen: function () {
+      offeneDialoge.slice().reverse().forEach(function (zu) { try { zu(); } catch (e) {} });
+    },
     tastenNavigation: tastenNavigation, scrollHinweis: scrollHinweis,
     Zustand: Zustand, alsGeaendertMarkieren: alsGeaendertMarkieren, speichern: speichern,
     projektOeffnenIntern: projektOeffnenIntern,

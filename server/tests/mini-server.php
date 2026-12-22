@@ -108,7 +108,7 @@ if ($rest === '/start' && $art === 'GET') {
         $aus['pipedriveHost'] = $aus['pipedrive'] ? Aufmass_Pipedrive::host_anzeige() : '';
         $aus['diktat'] = Aufmass_Diktat::eingerichtet();
         $aus['drive'] = Aufmass_Drive::eingerichtet();
-        $aus['version'] = '1.8.0-test';
+        $aus['version'] = '1.9.0-test';
     }
     raus($aus);
 }
@@ -131,7 +131,7 @@ if ($rest === '/ich' && $art === 'GET') {
     $b = benutzerOderRaus();
     raus(array('benutzer' => $b, 'marke' => Aufmass_Datenbank::marke(),
         'zugang' => Aufmass_Anmeldung::ueber_schluessel() ? 'schluessel' : 'sitzung',
-        'schluessel' => Aufmass_Anmeldung::schluessel_beschreibung(), 'version' => '1.8.0-test'));
+        'schluessel' => Aufmass_Anmeldung::schluessel_beschreibung(), 'version' => '1.9.0-test'));
 }
 /* --- Zugangsschlüssel --- */
 if ($rest === '/schluessel' && $art === 'GET') {
@@ -171,9 +171,11 @@ if ($rest === '/projekte' && $art === 'GET') {
 }
 /* --- Aufmaß-Dateien in Google Drive --- */
 if ($rest === '/drive' && $art === 'GET') {
-    benutzerOderRaus();
+    $b = benutzerOderRaus();
     $aus = array('eingerichtet' => Aufmass_Drive::eingerichtet(), 'konto' => Aufmass_Drive::konto(), 'ablage' => '', 'fehler' => '');
     if ($aus['eingerichtet']) {
+        /* wie in rest.php: die Prüfung fragt bei Google nach - je Person begrenzt */
+        if (!Aufmass_Drossel::zaehlen_fuer('drive-pruefung-' . $b['id'], 20, 60)) { fehler(Aufmass_Drossel::zu_viele()); }
         $e = Aufmass_Drive::verbindung_pruefen();
         if (is_wp_error($e)) { $aus['fehler'] = $e->get_error_message(); } else { $aus['ablage'] = $e['name']; }
     }

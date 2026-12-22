@@ -2,10 +2,78 @@
 
 Diese Anleitung gilt, wenn das Werkzeug **schon läuft**: Plugin
 „Aufmaß-Abgleich“ in WordPress, Ordner `aufmasstool` auf dem Webspace,
-Geräte angemeldet. Sie bringt beides auf den Stand **1.8.0** – Plugin
+Geräte angemeldet. Sie bringt beides auf den Stand **1.9.0** – Plugin
 und Werkzeug tragen dieselbe Fassungsnummer.
 
-**Was 1.8.0 bringt** (gegenüber 1.7.2) – Aufmaß-Dateien in Google Drive
+**Was 1.9.0 bringt** (gegenüber 1.8.0) – schlankes Türformular und Sicherheit
+
+**Plugin und Werkzeug bitte beide erneuern**, zuerst das Plugin. Das
+Plugin ergänzt beim ersten Aufruf eine Spalte in der Foto-Tabelle. Danach
+unter *Einstellungen* das Paket *Anbindung* neu laden.
+
+*Türformular*
+
+- **Eine Seite statt vieler Schritte.** Sichtbar sind Lage, Bauteile und
+  je gewähltem Bauteil Bauform, Ausführung bzw. Bestückung und Maße. Dazu
+  Foto, Bemerkung und Nacharbeit.
+- **Alle übrigen Angaben** liegen darunter in zugeklappten Zeilen. Der
+  Knopf **Alle Angaben** öffnet sie auf einmal. Kein Feld ist weggefallen.
+- **Beim Bearbeiten** sind Zeilen mit Inhalt schon offen.
+- Die Liste der fehlenden Pflichtangaben zeigt alle, nicht nur acht.
+
+*Entfernt*
+
+- Die **EVVA-Bestellliste als Excel**. Bestellübersicht unter dem Plan,
+  Europlan-PDF und Materialliste bleiben.
+
+*Behobene Fehler*
+
+- **Kreuze gingen beim Zusammenführen verloren:** Wurde eine Tür oder
+  Spalte auf einem Gerät gelöscht, während auf dem anderen ein Kreuz daran
+  gesetzt wurde, verschwand das Kreuz ohne Hinweis. Jetzt fragt das
+  Werkzeug. Wer die Tür behält, behält auch ihre Berechtigungen.
+- **Fotos nach „Zurück“** konnten leer sein, wenn das Bild erst später
+  vom Server gekommen war.
+- **Haupttür einer Gleichschließung gelöscht:** Die übrigen Türen bleiben
+  untereinander gleichschließend.
+- **Gestörter Gerätespeicher:** Ein Stand aus dem Notspeicher wird beim
+  nächsten Start übernommen. Ein beschädigtes Aufmaß blockiert die
+  Projektliste nicht mehr.
+- **Abgleich ohne Antwort** hängt nicht mehr fest. Er bricht nach 60
+  Sekunden (Senden: 180) ab und versucht es erneut.
+- **Zurück zur Anmeldung:** Wer „Ohne Abgleich weiterarbeiten“ gewählt
+  hat, findet im Abgleich-Dialog jetzt den Knopf **Anmelden**. Bisher half
+  nur Neuladen.
+
+*Sicherheit*
+
+- **Der Code des Kundenlinks** steht nicht mehr im Aufmaß und damit auch
+  nicht mehr in der Kopie in Google Drive.
+- **Kundenseite:** In neuen Spalten nimmt der Server nur Kreuze an, keine
+  Zeitprofile und Sperren.
+- **Unvollständige Stände** von Programmen weist der Server ab. Vorher
+  konnte ein Ausschnitt ohne Türliste alle Türen löschen.
+- **Fotos** bleiben 30 Tage liegen, nachdem sie aus einem Aufmaß entfernt
+  wurden. Ein fehlerhaftes Speichern kostet kein Bild mehr.
+- **Kennungen** gelten nur in genauer Schreibweise. Google-Ausweise werden
+  strenger geprüft und gelten genau einmal.
+- **Grenzen** für neue Grunddateien und für die Verbindungsprüfung.
+- **Abmelden** bietet **Abmelden und Gerät leeren** an. Es entfernt nur
+  Aufmaße, die vollständig auf dem Server liegen.
+
+*Anbindung für Claude und Programme*
+
+- Berichte werden nur im Arbeitsordner oder in `AUFMASS_AUSGABE`
+  geschrieben. Mit `AUFMASS_NUR_LESEN=1` gibt es keine ändernden
+  Werkzeuge.
+- Falsch geschriebene Angaben werden abgewiesen statt übergangen.
+
+*Zu beachten*
+
+- Eigene Programme, die Aufmaße speichern, müssen das ganze Aufmaß senden.
+  Sonst antwortet der Server mit `daten_unvollstaendig`.
+
+**Was 1.8.0 brachte** (gegenüber 1.7.2) – Aufmaß-Dateien in Google Drive
 
 Für jedes neue Kundenprojekt liegt im Projektordner in Google Drive eine
 Datei `….aufmass` mit den Kundendaten. Wer sie öffnet, wird im Werkzeug
@@ -668,7 +736,7 @@ Vorlage, Freigabe) – das erledigt WordPress beim ersten Aufruf von selbst
 4. Das Plugin bleibt dabei aktiv. Beim ersten Aufruf danach ergänzt es die
    Tabelle und übernimmt die Umschreibregel für den Kurzlink.
 
-**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.8.0**
+**Prüfen:** *Plugins* öffnen – bei „Aufmaß-Abgleich“ muss **1.9.0**
 stehen. In der Zugangsliste gibt es jetzt die Spalte **„Schlüssel“**. Unter *Einstellungen → Aufmaß-Abgleich* muss neben der
 Organisationsdomäne die neuen Zeilen **„Neue Zugänge“** und **„Herkunft
 der Aufrufe“** erscheinen, weiter unten die Abschnitte **„Google Drive“**
@@ -740,7 +808,7 @@ vorbei – und meldet sich dann:
   starten**. Der speichert und schließt zuerst; es geht nichts verloren.
 
 Unter *Einstellungen → Über dieses Werkzeug* steht, welche Fassung auf
-dem Gerät läuft (jetzt **1.8.0**), und ein Knopf **Auf neue Fassung
+dem Gerät läuft (jetzt **1.9.0**), und ein Knopf **Auf neue Fassung
 prüfen** stößt die Prüfung sofort an. Ein Gerät, das gerade ohne Netz
 ist, arbeitet mit der alten Fassung weiter, bis es wieder online war –
 auch das ist in Ordnung, die Aufmaße gleichen sich wie gewohnt ab.
@@ -803,10 +871,10 @@ zu ändern: Das übernimmt die Umschreibregel des Plugins auf jeden Fall.
 
 1. `https://www.provision-infra.de/aufmasstool/` öffnen. Die Anmeldeseite
    mit dem Google-Knopf muss erscheinen; ganz unten steht die
-   Werkzeug-Fassung 1.8.0. Anmelden. Oben rechts steht danach
+   Werkzeug-Fassung 1.9.0. Anmelden. Oben rechts steht danach
    **„Abgeglichen“**, und unter *Einstellungen → Über dieses Werkzeug*
    stehen die Fassung des Werkzeugs und die des Server-Plugins (beide
-   1.8.0). Unter *Schließplan* steht oben rechts der Umschalter
+   1.9.0). Unter *Schließplan* steht oben rechts der Umschalter
    **Kreuzschließplan | Europlan**. Darüber steht die neue Karte **„Zugang für Programme und
    Claude Code“**; ein Probeschlüssel lässt sich dort erzeugen und gleich
    wieder widerrufen.

@@ -386,6 +386,10 @@
     var s = String(text == null ? '' : text);
     if (this.textBreite(s, groesse, fett) <= maxBreite) return s;
     if (this.textBreite(ELLIPSE, groesse, fett) > maxBreite) return '';
+    /* Ein sehr langer Text (eine Import-Datei kann ihn mitbringen) wird erst
+       grob gekürzt: Zeichen für Zeichen von hinten dauerte er Minuten. Die
+       Länge halbiert sich, solange auch die Hälfte noch zu breit ist. */
+    while (s.length > 64 && this.textBreite(s.slice(0, s.length >> 1), groesse, fett) > maxBreite) { s = s.slice(0, s.length >> 1); }
     while (s.length > 0 && this.textBreite(s + ELLIPSE, groesse, fett) > maxBreite) {
       s = s.slice(0, -1);
     }

@@ -540,8 +540,19 @@ class Aufmass_Drive {
         $name = trim(preg_replace('/[\x00-\x1f\x7f\/\\\\:*?"<>|]+/', '_', (string) $name), " .\t");
         if ($name === '') { $name = 'Aufmass'; }
         if (!preg_match('/\.aufmass$/i', $name)) { $name = preg_replace('/\.(json|txt)$/i', '', $name) . '.aufmass'; }
-        if (strlen($name) > 180) { $name = substr($name, 0, 172) . '.aufmass'; }
+        if (strlen($name) > 180) { $name = self::bytes_kuerzen($name, 172) . '.aufmass'; }
         return $name;
+    }
+
+    /** Kürzt auf höchstens $bytes Byte, ohne ein Zeichen in der Mitte zu
+     *  zerschneiden - ein halbes „ä“ wäre kein gültiger Text mehr, und die
+     *  Datenbank wie auch Google Drive wiesen den Namen ab. */
+    private static function bytes_kuerzen($text, $bytes) {
+        $text = (string) $text;
+        if (function_exists('mb_strcut')) { return mb_strcut($text, 0, $bytes, 'UTF-8'); }
+        $k = substr($text, 0, $bytes);
+        if (preg_match('/^(?:[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3})*/', $k, $m)) { return $m[0]; }
+        return '';
     }
 
     /** Legt eine neue Datei im Ordner an. Antwort: array(id, name) oder WP_Error. */

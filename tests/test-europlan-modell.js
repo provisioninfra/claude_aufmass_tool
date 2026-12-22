@@ -1,13 +1,12 @@
 /* Europlan im Modell: Faltung Kreuzschließplan → Europlan und zurück gegen die
  * vier EVVA-Trainingspläne (HS-Anlage und Z-Anlage, je als Euro- und als
- * Kreuzplan), Bearbeitungsschritte (I/Z/M/X/O, ESL, Gleichschließung), die
- * Zylindernummern und das EVVA-Formular als Arbeitsmappe. */
-const path = require('path'), fs = require('fs'), os = require('os');
+ * Kreuzplan), Bearbeitungsschritte (I/Z/M/X/O, ESL, Gleichschließung) und die
+ * Zylindernummern. */
+const path = require('path'), fs = require('fs');
 global.window = undefined;
 const K = require('../src/js/catalog.js');
 const M = require('../src/js/model.js');
 const E = require('../src/js/europlan.js');
-const X = require('../src/js/xlsx.js');
 const F = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'europlan-training.json'), 'utf8'));
 let ok = 0, fehler = 0;
 function p(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler++; console.log('  FEHL ' + t + (i ? '\n         -> ' + String(i).slice(0, 500) : '')); } }
@@ -96,53 +95,9 @@ for (const art of ['HS', 'Z']) {
   p(abwK.length === 0, 'alle Kreuze und ESL stimmen mit dem Kreuz-Trainingsplan überein', abwK.join(' | '));
   const mieter3 = kp.spalten.filter(s => s.funktion === 'Mieter Whg. 3')[0];
   p(mieter3 && mieter3.schlNr === pr.tueren.filter(t => t.bezeichnung === 'Wohnung 3')[0].nummer, 'die Schlüsselnummer eines Mieters ist die Zylindernummer seiner Wohnung', mieter3 && mieter3.schlNr);
-
-  console.log('\n== ' + art + '-Anlage: EVVA-Formular als Arbeitsmappe ==');
-  const mappe = E.evvaMappe(pr, { firma: 'Prüffirma GmbH', firmaZusatz: 'Max Prüfer', strasse: 'Weg 1', plz: '12345', ort: 'Ort' }, 'euro');
-  const z = mappe.blaetter[0].zellen;
-  p(z.G1.v === 'Funktion' && z.G2.v === 'Menge' && z.G3.v === 'Schl.Nr' && z.A4.v === 'ZP' && z.G4.v === 'Zyl.Nr.', 'Kopfzeilen wie im Formular');
-  p(z.H3.v === fxE.spalten[0].schlNr && z.I3.v === 'Z', 'Schl.Nr-Zeile: ' + z.H3.v + ', ' + z.I3.v);
-  p(z.C5.v === 'Haustür' && z.H5 && z.H5.v === 'X' && z.I5 && z.I5.v === 'Z', 'Zeile 5 Haustür: X und Z');
-  p(z.C6.v === 'Wohnung 1' && z.E6.v === 3 && z.I6.v === 'I', 'Zeile 6 Wohnung 1: ESL 3 und I');
-  p(z.A504.v === 500 && !z.H504, 'die Zeilenpositionen laufen bis 500');
-  p(/Prüffirma GmbH/.test(z.C2.v) && /Weg 1/.test(z.C2.v), 'Besteller aus dem Firmenkopf');
-  p(mappe.blaetter[1].versteckt === true && mappe.namen.Sperrmgl === 'Vorlagen!$D$7', 'verstecktes Blatt „Vorlagen“ mit Namen');
-  const bytes = X.erzeugen(mappe);
-  p(bytes.length > 2000 && bytes[0] === 0x50 && bytes[1] === 0x4B, 'die Arbeitsmappe ist ein ZIP (' + bytes.length + ' Bytes)');
-  const datei = path.join(os.tmpdir(), 'europlan-' + art + '-' + process.pid + '.xlsx');
-  fs.writeFileSync(datei, bytes);
-  /* Entpacken ohne Bibliothek: Methode „store“, lokale Köpfe lesen */
-  const teile = {}; let pos = 0;
-  while (pos + 30 <= bytes.length && bytes[pos] === 0x50 && bytes[pos + 1] === 0x4B && bytes[pos + 2] === 3) {
-    const nameLen = bytes[pos + 26] | (bytes[pos + 27] << 8), extraLen = bytes[pos + 28] | (bytes[pos + 29] << 8);
-    const groesse = bytes[pos + 18] | (bytes[pos + 19] << 8) | (bytes[pos + 20] << 16) | (bytes[pos + 21] << 24);
-    const name = Buffer.from(bytes.slice(pos + 30, pos + 30 + nameLen)).toString('utf8');
-    teile[name] = Buffer.from(bytes.slice(pos + 30 + nameLen + extraLen, pos + 30 + nameLen + extraLen + groesse)).toString('utf8');
-    pos += 30 + nameLen + extraLen + groesse;
-  }
-  p(teile['xl/workbook.xml'] && /state="hidden"/.test(teile['xl/workbook.xml']) && /definedName name="maxRaum"/.test(teile['xl/workbook.xml']), 'workbook.xml: verstecktes Blatt und Namen');
-  const blatt = teile['xl/worksheets/sheet1.xml'] || '';
-  p(/<c r="C6" t="inlineStr"><is><t xml:space="preserve">Wohnung 1<\/t><\/is><\/c>/.test(blatt) && /<c r="E6"><v>3<\/v><\/c>/.test(blatt), 'sheet1.xml: Zeichenketten und Zahlen an der richtigen Stelle');
-  p(/<pane xSplit="7" ySplit="4" topLeftCell="H5"/.test(blatt) && /<mergeCell ref="D2:E2"\/>/.test(blatt), 'fixierte Zeilen und Spalten, Verbundzellen');
-  p(/<col min="8" max="8" width="2.1"/.test(blatt) && /<row r="1" ht="84"/.test(blatt), 'Spaltenbreiten und Zeilenhöhen wie in der Vorlage');
-  /* Lesbarkeit und Druck (H6, M12, M13, N10, N11) */
-  const stile = teile['xl/styles.xml'] || '';
-  p(/textRotation="90"/.test(stile) && /shrinkToFit="1"/.test(stile) && /<sz val="8"\/>/.test(stile), 'styles.xml: senkrechte Ausrichtung, Verkleinern auf Zellbreite, Schrift 8');
-  p(/<c r="H1" s="7" t="inlineStr">/.test(blatt) && /<c r="H3" s="8" t="inlineStr">/.test(blatt) && /<c r="H2" s="9">/.test(blatt), 'Funktion und Schl.Nr stehen senkrecht, die Menge verkleinert (Stile 7, 8, 9)');
-  p(/<sheetPr><pageSetUpPr fitToPage="1"\/><\/sheetPr>/.test(blatt) && /<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"\/>/.test(blatt), 'Druck: Querformat auf eine Seitenbreite');
-  const wbx = teile['xl/workbook.xml'] || '';
-  p(/<definedName name="_xlnm.Print_Titles" localSheetId="0">'Plan'!\$A:\$G,'Plan'!\$1:\$4<\/definedName>/.test(wbx), 'Wiederholungszeilen 1 bis 4 und -spalten A bis G');
-  const bereich = /<definedName name="_xlnm.Print_Area" localSheetId="0">'Plan'!\$A\$1:\$([A-Z]+)\$(\d+)<\/definedName>/.exec(wbx);
-  p(bereich && bereich[1] === E.spaltenName(7 + mappe.anzahlSpalten) && parseInt(bereich[2], 10) === 4 + Math.max(10, mappe.anzahlZeilen), 'Druckbereich endet an der letzten belegten Spalte und Zeile', bereich && bereich[0]);
-  p(/type="list"[^>]*sqref="H5:CX504"><formula1>&quot;X,O,Z,I,M&quot;<\/formula1>/.test(blatt), 'Gültigkeit: Sperrkombination nur X, O, Z, I, M');
-  p(/type="textLength" operator="lessThanOrEqual"[^>]*sqref="H3:CX3"><formula1>maxSlNr<\/formula1>/.test(blatt), 'Gültigkeit: Schl.Nr höchstens maxSlNr Zeichen');
-  const mitFassung = E.evvaMappe(pr, { firma: 'Prüffirma GmbH' }, 'euro'); mitFassung.fassung = '1.5.1';
-  const bytes2 = X.erzeugen(mitFassung); const text2 = Buffer.from(bytes2).toString('utf8');
-  p(/<AppVersion>1\.5\.1<\/AppVersion>/.test(text2), 'app.xml trägt die Fassung');
-  fs.unlinkSync(datei);
 }
 
-console.log('\n== EVVA-Formular: Zeilenhöhen, Warnungen, Anzahl ==');
+console.log('\n== Anzahl und fehlende Türnummer ==');
 {
   const pr = M.neuesProjekt('Formular');
   const t1 = E.tuerAnlegen(pr, { nummer: '1', bezeichnung: 'Haustür', anzahl: 2.5 });
@@ -157,14 +112,6 @@ console.log('\n== EVVA-Formular: Zeilenhöhen, Warnungen, Anzahl ==');
   const zeileVon = t => e.zeilen.filter(z => z.tuer.id === t.id)[0];
   p(zeileVon(t1).stk === 2 && zeileVon(t2).stk === 1 && M.neueTuer({ anzahl: 2.5 }).anzahl === 2 && M.neueTuer({ anzahl: 0 }).anzahl === 1, 'Anzahl 2,5 wird 2, leer oder negativ wird 1 (N6)', e.zeilen.map(z => z.stk).join(','));
   p(zeileVon(t2).zylNr === '' && M.zylinderNummer(pr, t2) === '' && zeileVon(t1).zylNr === '1', 'eine Tür ohne Nummer hat keine Zyl.Nr., kein „?“ (N10)', JSON.stringify(zeileVon(t2).zylNr));
-  const mappe = E.evvaMappe(pr, {}, 'euro');
-  const z = mappe.blaetter[0].zellen;
-  p(z.G5.v === '' && z.G6.v === '1' && z.H3.v === 'GHS-LANGES', 'im Formular: Zyl.Nr leer, Schl.Nr auf 10 Zeichen', z.G5.v + ' / ' + z.G6.v + ' / ' + z.H3.v);
-  p(mappe.warnungen.some(w => /ohne Türnummer.*Zeile 5/.test(w)) && mappe.warnungen.some(w => /Schl\.Nr\. auf 10 Zeichen gekürzt: „GHS-LANGES-KÜRZEL-0001“/.test(w)), 'Warnungen zu fehlender Zyl.Nr und gekürzter Schl.Nr', mappe.warnungen.join(' | '));
-  const h = mappe.blaetter[0].hoehen;
-  p(h[1] === 130 && h[2] === 49.5 && h[3] === 60 && h[4] === 10.8, 'Zeile 1 wächst mit dem Funktionsnamen (begrenzt auf 130 pt), die anderen behalten die Vorlage', JSON.stringify(h));
-  const lange = E.evvaMappe(pr, { firma: 'Firma', firmaZusatz: 'Zusatz mit einem sehr langen Namen, der mehrfach umbricht', strasse: 'Straße 1', plz: '12345', ort: 'Ort' }, 'euro');
-  p(lange.blaetter[0].hoehen[2] > 49.5 && lange.blaetter[0].hoehen[2] <= 90, 'Zeile 2 wächst mit dem Besteller (höchstens 90 pt)', lange.blaetter[0].hoehen[2]);
   const mitMitlaeufer = M.neuesProjekt('Gleich');
   const a = E.tuerAnlegen(mitMitlaeufer, { nummer: '', bezeichnung: 'A' }), b = E.tuerAnlegen(mitMitlaeufer, { nummer: '', bezeichnung: 'B' });
   a.nummer = ''; b.nummer = '';

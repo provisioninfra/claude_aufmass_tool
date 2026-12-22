@@ -439,8 +439,8 @@ function mails() {
       geaendert: window.Model.seitFreigabeGeaendert(window.AppKern.Zustand.projekt),
       banner: document.querySelector('.freigabe-vermerk') ? document.querySelector('.freigabe-vermerk').textContent : ''
     }));
-    p(vermerk.freigabe && vermerk.freigabe.name === 'Frau Chefin' && vermerk.freigabe.art === 'nachtraeglich' && vermerk.freigabe.code === code2,
-      'die Freigabe ist im Aufmaß vermerkt', JSON.stringify(vermerk.freigabe));
+    p(vermerk.freigabe && vermerk.freigabe.name === 'Frau Chefin' && vermerk.freigabe.art === 'nachtraeglich' && vermerk.freigabe.code === undefined,
+      'die Freigabe ist im Aufmaß vermerkt - ohne den Code des Links, der ein Zugang ist', JSON.stringify(vermerk.freigabe));
     p(vermerk.geaendert === false && /verbindlich freigegeben/.test(vermerk.banner), 'der Schließplan zeigt den Vermerk', vermerk.banner.slice(0, 80));
     const liste3 = await (await fetch(BASIS + '/wp-json/aufmass/v1/freigaben?projekt=' + projekt.id,
       { headers: { 'X-Aufmass-Abgleich': '1', Cookie: kekse } })).json();

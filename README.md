@@ -23,10 +23,11 @@ Es gibt es in zwei Fassungen:
   bestimmt die Gruppierung in allen PDF-Ausgaben. Ein Antippen öffnet den
   Bereich: dort stehen nur dessen Türen, und eine neue Tür ist ihm bereits
   zugeordnet
-* **Geführtes Türformular** – ein Schritt je Bildschirm für das Aufmaß vor
-  Ort, umschaltbar auf alle Felder für das Büro; Pflichtangaben sind
-  gekennzeichnet, blockieren aber nichts. Jede neue Tür beginnt leer, auch
-  nach *Speichern & nächste* – nichts wird von der vorherigen übernommen
+* **Schlankes Türformular** – eine Seite mit dem Nötigsten: Lage, Bauteile
+  und zu jedem gewählten Bauteil Bauform, Ausführung und Maße. Alles Weitere
+  liegt in zugeklappten Zeilen darunter, *Alle Angaben* öffnet sie auf einmal.
+  Pflichtangaben sind gekennzeichnet, blockieren aber nichts. Jede neue Tür
+  beginnt leer, auch nach *Speichern & nächste*
 * **Vollständig mit dem Apple Pencil bedienbar** – feste Maße als Auswahl,
   Stückzahlen über – und +, und jedes Schreibfeld nimmt Handschrift an
 * **Kreuzschließplan** – Zutrittsmatrix Türen × Spalten, direkt auf dem
@@ -40,9 +41,7 @@ Es gibt es in zwei Fassungen:
   X, I, Z, M und O. Der Europlan verdichtet: Personen mit eigener Tür
   werden Eigenschlüssel, gemeinsame Türen stehen in automatischen
   Gruppenspalten, gleichschließende Türen werden vorgeschlagen. Beide Ansichten sind bearbeitbar und immer synchron;
-  gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür. Dazu
-  das **EVVA-Bestellformular als Excel**, wahlweise als Europlan oder als
-  Kreuzschließplan, mit Blatt „Bestellung“
+  gleichschließende Türen tragen dieselbe Zyl.Nr. wie ihre Haupttür
 * **Zylinderangaben als Bestellgrundlage** – Bauform, Längen und
   Ausführung als Spalten in beiden Plänen, per Klick bearbeitbar, fehlende
   Angaben rot markiert, verschiedene Längen bei baugleichen Türen, darunter
@@ -155,7 +154,7 @@ der Verlauf verworfen.
 
 ## Tür einsprechen
 
-Im Türformular steht rechts neben „Schritt für Schritt / Alle Felder“ der
+Im Türformular steht oben rechts neben „Alle Angaben“ der
 Knopf **Einsprechen** (auf dem Telefon nur das Mikrofon). Er erscheint,
 sobald der Server einen OpenAI-Schlüssel hat, das Gerät angemeldet ist und
 der Browser aufnehmen kann – sonst fehlt er, und das Formular bleibt, wie
@@ -507,6 +506,22 @@ nicht (mehr) in der Liste – etwa aus einem alten Aufmaß –, wird er mit
 aufgenommen und als *(aus dem Bestand)* gekennzeichnet, statt beim nächsten
 Speichern zu verschwinden.
 
+## Türformular
+
+Beim Anlegen zeigt das Formular nur, was die Tür wirklich braucht:
+
+1. **Lage:** Bezeichnung / Raum, Standort / Gebäude / Bereich, Etage.
+2. **Bauteile:** Zylinder, Beschlag, Schloss, Wandleser und weitere.
+3. **Je gewähltem Bauteil** eine Zeile mit Bauform, Ausführung bzw.
+   Bestückung und den Maßen. Nicht gewählte Bauteile erscheinen nicht.
+4. **Foto, Bemerkung und Nacharbeit.**
+
+Alles andere liegt darunter in zugeklappten Zeilen: *Mehr zur Tür*, *Mehr
+zum Zylinder*, *Mehr zum Beschlag*, *Mehr zum Schloss*, *Elektronik und
+Vernetzung*, *Türdaten*, *Bestand / Altanlage*. Steht dort schon etwas, nennt
+die Zeile die Anzahl, und beim Bearbeiten ist sie bereits offen. **Alle
+Angaben** klappt alles auf einmal auf. Es ist kein Feld weggefallen.
+
 ## Pflichtangaben an der Tür
 
 Pflicht ist, was für die Bestellung zwingend gebraucht wird. Welche Angaben
@@ -699,8 +714,7 @@ src/
   css/app.css             Gestaltung (Touch-tauglich, heller und dunkler Modus)
   js/catalog.js           Fachlicher Stammdaten-Katalog (Systeme, Zylinder, …)
   js/model.js             Datenmodell, Migration, Plausibilitätsprüfung
-  js/europlan.js          Europlan: Faltung des Kreuzplans (X/I/Z/M/O), Bearbeitung, EVVA-Formular
-  js/xlsx.js              Eigener Schreiber für Excel-Arbeitsmappen (.xlsx, ohne Fremdbibliothek)
+  js/europlan.js          Europlan: Faltung des Kreuzplans (X/I/Z/M/O), Bearbeitung, Bestellübersicht
   js/pdf.js               Eigener PDF-Writer (ohne Fremdbibliothek)
   js/reports.js           Die vier PDF-Ausgaben
   js/store.js             Speicherung (IndexedDB), Export/Import, Fotos
@@ -784,8 +798,9 @@ Die Testreihen prüfen:
 | `test-diktat.js` | Tür einsprechen gegen einen echten PHP-Server mit OpenAI-Attrappe: Vorschlag, Berichtigung, Übernahme, Serie mit „neue Tür“, Fehlerpfade |
 | `test-abgleich.js` / `test-abgleich-offen.js` | zwei Geräte, ein Aufmaß, echter Serverteil: Zusammenführen, Konflikte, ohne Netz, Fotos - und der Fall, dass eine fremde Änderung eintrifft, während hier getippt wird |
 | `test-angriffe.js` | Angriffsproben gegen die Schnittstelle: gefälschte Ausweise, Cookies, Kurzlink-Raten, Drosseln, Fotos mit falschem Inhalt, fehlendes Kopffeld, Riesen- und Tief-JSON, Bauplan-Schlüssel, gleichzeitiges Speichern |
-| `test-europlan-modell.js` | Europlan im Modell gegen die vier EVVA-Trainingspläne (HS- und Z-Anlage, je Euro- und Kreuzplan): Faltung in beide Richtungen zellgenau, Bearbeitungsschritte, Gleichschließung, ESL, Produktcode, Arbeitsmappe |
-| `test-europlan.js` | Europlan im Browser: Umschalten, Bearbeiten mit Wirkung im Kreuzplan und zurück, Inhaber anlegen, Gleichschließung, EVVA-Excel entpackt und zellgenau geprüft, Europlan-PDF |
+| `test-europlan-modell.js` | Europlan im Modell gegen die vier EVVA-Trainingspläne (HS- und Z-Anlage, je Euro- und Kreuzplan): Faltung in beide Richtungen zellgenau, Bearbeitungsschritte, Gleichschließung, ESL, Produktcode, Bestellübersicht |
+| `test-europlan.js` | Europlan im Browser: Umschalten, Bearbeiten mit Wirkung im Kreuzplan und zurück, Inhaber anlegen, Gleichschließung, Bestellübersicht, Europlan-PDF |
+| `test-tuerformular.js` | Türformular auf einer Seite: welche Felder je Bauteil sichtbar sind, dass jede Angabe erreichbar bleibt, Zähler an den zugeklappten Zeilen, fehlende Pflichtangaben anspringen, Bearbeiten, Telefonbreite |
 | `test-api.js` | Schnittstelle für Programme gegen den echten PHP-Code: Zugangsschlüssel erzeugen, Rechte lesen/schreiben, Widerrufen, Bibliothek mit Zusammenführung bei 409, MCP-Server als Kindprozess (alle Werkzeuge, Fehlerpfade, Leseschlüssel), Kommandozeile, Drossel |
 | `test-haertung.js` | fremde Daten im Werkzeug: Import mit Skript-Namen, Kreisen in der Gliederung, falschen Bilddaten und Bauplan-Schlüsseln; PDF mit bösen Texten; Kundenseite; Riesendatei; Meldungen über Dialogen; Schutzdatei des Ordners |
 

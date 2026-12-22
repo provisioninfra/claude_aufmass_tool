@@ -327,6 +327,13 @@ class Aufmass_Rest {
     public static function drive_einrichtung() {
         $aus = array('eingerichtet' => Aufmass_Drive::eingerichtet(), 'konto' => Aufmass_Drive::konto(), 'ablage' => '', 'fehler' => '');
         if ($aus['eingerichtet']) {
+            /* Die Prüfung fragt bei Google nach. Wer sie in einer Schleife
+               aufruft, hielte den Server mit Warten auf und verbrauchte das
+               Kontingent der Ablage - darum eine Grenze je Person. */
+            $b = Aufmass_Anmeldung::aktueller_benutzer();
+            if (!Aufmass_Drossel::zaehlen_fuer('drive-pruefung-' . ($b ? $b['id'] : ''), 20, 60)) {
+                return Aufmass_Drossel::zu_viele();
+            }
             $e = Aufmass_Drive::verbindung_pruefen();
             if (is_wp_error($e)) { $aus['fehler'] = $e->get_error_message(); }
             else { $aus['ablage'] = $e['name']; }

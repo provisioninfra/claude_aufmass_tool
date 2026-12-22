@@ -129,7 +129,7 @@
     return false;
   }
   function nachId(liste) {
-    var aus = {};
+    var aus = Object.create(null);
     (liste || []).forEach(function (x) { if (x && x.id) { aus[x.id] = x; } });
     return aus;
   }
@@ -185,6 +185,30 @@
     return ergebnis;
   }
 
+  /* Türen und Spalten tragen ihre Kreuze nicht selbst, sie stehen im Plan.
+     Wer an einer Tür nur ein Kreuz gesetzt hat, hat sie trotzdem bearbeitet:
+     Löscht die andere Seite sie, ist das eine Frage an den Benutzer - sonst
+     verschwände die Arbeit ohne ein Wort. */
+  var MIT_KREUZEN = { tueren: true, schliessungen: true };
+  function kreuzeAnders(zusammenhang, schluessel, seite, id) {
+    return !!(MIT_KREUZEN[schluessel] && zusammenhang.kreuze && zusammenhang.kreuze[seite][id]);
+  }
+  /* Welche Türen und Spalten haben auf dieser Seite andere Kreuze als in der
+     Basis? Kreuze, die nur mit einer dort gelöschten Tür oder Spalte
+     verschwunden sind, zählen nicht. */
+  function geaenderteKreuze(basis, seite) {
+    var aus = Object.create(null);
+    var b = (basis && basis.matrix) || {}, x = (seite && seite.matrix) || {};
+    var tueren = nachId(seite && seite.tueren), spalten = nachId(seite && seite.schliessungen);
+    schluesselVon([b, x]).forEach(function (k) {
+      if (norm(b[k]) === norm(x[k])) { return; }
+      var teile = k.split('|');
+      if (!tueren[teile[0]] || !spalten[teile[1]]) { return; }
+      aus[teile[0]] = true; aus[teile[1]] = true;
+    });
+    return aus;
+  }
+
   /* Eine Liste von Datensätzen mit id zusammenführen. */
   function liste(basis, meins, server, zusammenhang, schluessel, konflikte, bericht) {
     var b = nachId(basis), m = nachId(meins), s = nachId(server);
@@ -218,13 +242,19 @@
 
       /* Auf einer Seite entfernt */
       if (inB && !inM && inS) {
-        if (gleich(ohneBild(b[id]), ohneBild(s[id]))) { bericht.entfernt++; return; }   /* drüben unverändert -> weg (Bilddaten zählen nicht: die Basis hat keine) */
+        if (gleich(ohneBild(b[id]), ohneBild(s[id])) && !kreuzeAnders(zusammenhang, schluessel, 'server', id)) {
+          bericht.entfernt++; return;   /* drüben unverändert -> weg (Bilddaten zählen nicht: die Basis hat keine) */
+        }
+        if (zusammenhang.bleibt && MIT_KREUZEN[schluessel]) { zusammenhang.bleibt[id] = 'server'; }
         konflikte.push(geloeschtKonflikt(zusammenhang, schluessel, id, null, s[id]));
         aus.push(kopie(s[id]));
         return;
       }
       if (inB && inM && !inS) {
-        if (gleich(ohneBild(b[id]), ohneBild(m[id]))) { bericht.entfernt++; return; }    /* hier unverändert -> weg */
+        if (gleich(ohneBild(b[id]), ohneBild(m[id])) && !kreuzeAnders(zusammenhang, schluessel, 'meins', id)) {
+          bericht.entfernt++; return;   /* hier unverändert -> weg */
+        }
+        if (zusammenhang.bleibt && MIT_KREUZEN[schluessel]) { zusammenhang.bleibt[id] = 'meins'; }
         konflikte.push(geloeschtKonflikt(zusammenhang, schluessel, id, m[id], null));
         aus.push(kopie(m[id]));
         return;
@@ -278,7 +308,12 @@
 
     var schluessel = schluesselVon([b, m, s]);
 
-    var oben = { bereich: 'Aufmaß', bezeichnung: m.kunde || s.kunde || 'Aufmaß', pfad: 'projekt' };
+    var oben = { bereich: 'Aufmaß', bezeichnung: m.kunde || s.kunde || 'Aufmaß', pfad: 'projekt',
+      kreuze: { meins: geaenderteKreuze(b, m), server: geaenderteKreuze(b, s) },
+      bleibt: Object.create(null) };   /* einseitig gelöscht, aber strittig: id -> Seite, die sie noch hat */
+    /* Der Plan kommt zuletzt: Er richtet sich danach, welche Türen und Spalten bleiben. */
+    schluessel = schluessel.filter(function (k) { return k !== 'matrix'; })
+      .concat(schluessel.indexOf('matrix') === -1 ? [] : ['matrix']);
 
     schluessel.forEach(function (k) {
       if (EGAL[k]) { ergebnis[k] = norm(m[k] !== undefined ? m[k] : s[k]); return; }
@@ -288,7 +323,7 @@
         return;
       }
       if (k === 'matrix') {
-        ergebnis[k] = matrix(b[k], m[k], s[k], konflikte, bericht, ergebnis);
+        ergebnis[k] = matrix(b[k], m[k], s[k], konflikte, bericht, oben.bleibt);
         return;
       }
       /* Zuordnungen der Kundenkennungen: beide Seiten vereinigen - ein Streit
@@ -346,12 +381,23 @@
   }
 
   /* Der Kreuzschließplan ist eine Zuordnung Schlüssel -> Wert. */
-  function matrix(basis, meins, server, konflikte, bericht) {
+  function matrix(basis, meins, server, konflikte, bericht, bleibt) {
+    var streitig = bleibt || {};
     var b = basis || {}, m = meins || {}, s = server || {};
     var aus = {};
     var schluessel = schluesselVon([b, m, s]);
 
     schluessel.forEach(function (k) {
+      /* Tür oder Spalte ist auf einer Seite gelöscht, bleibt aber vorerst:
+         Dann gelten die Kreuze der Seite, die sie noch hat. Der Drei-Wege-
+         Vergleich hielte ihr Fehlen sonst für „Kreuz entfernt“, und die
+         behaltene Tür stünde ohne ihre Berechtigungen da. */
+      var teile = k.split('|'), seite = streitig[teile[0]] || streitig[teile[1]];
+      if (seite) {
+        var wert = seite === 'server' ? s[k] : m[k];
+        if (norm(wert) !== '') { aus[k] = wert; }
+        return;
+      }
       var e = dreiWege(b[k], m[k], s[k]);
       if (e.herkunft === 'streit') {
         konflikte.push({

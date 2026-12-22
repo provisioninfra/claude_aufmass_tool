@@ -77,7 +77,7 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
   await page.waitForSelector('.tuer-zeile');
   await page.click('.tuer-zeile >> nth=0');
   await page.waitForSelector('.dialog');
-  await page.click('.dialog .modus-leiste button:has-text("Alle Felder")');
+  await page.click('.dialog .alles-zeigen');
   await page.waitForTimeout(400);
   /* Die freiwilligen Abschnitte aufklappen, damit wirklich alles geprüft wird */
   await page.evaluate(() => {
@@ -225,7 +225,7 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
    * Dafür eine frische Tür, bei der noch nichts eingetragen ist. */
   await page.click('button:has-text("+ Neue Tür")');
   await page.waitForSelector('.dialog');
-  await page.click('.dialog .modus-leiste button:has-text("Alle Felder")');
+  await page.click('.dialog .alles-zeigen');
   await page.waitForTimeout(350);
   await page.evaluate(() => {
     document.querySelectorAll('.dialog details').forEach(d => { d.open = true; });
@@ -345,7 +345,7 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
   await page.waitForSelector('.tuer-zeile');
   await page.click('.tuer-zeile >> nth=0');
   await page.waitForSelector('.dialog');
-  await page.click('.dialog .modus-leiste button:has-text("Alle Felder")');
+  await page.click('.dialog .alles-zeigen');
   await page.waitForTimeout(400);
   await page.evaluate(() => {
     document.querySelectorAll('.dialog details').forEach(d => { d.open = true; });
@@ -363,29 +363,25 @@ const MIT_ZAEHLER = ['anzahl', 'bestandAnzahlSchluessel'];
   await verwerfen(page);
   await page.waitForTimeout(300);
 
-  /* Geführter Ablauf, Schritt für Schritt */
-  await page.click('.tuer-zeile >> nth=0');
-  await page.waitForSelector('.dialog');
-  await page.click('.dialog .modus-leiste button:has-text("Schritt für Schritt")');
-  await page.waitForTimeout(350);
-  const schritte = await page.$$eval('.dialog .schritt-fortschritt .stufe', n => n.length);
-  const kaputteSchritte = [];
-  let gepruefteSchritte = 0;
-  for (let i = 0; i < schritte; i++) {
-    await page.click('.dialog .schritt-fortschritt .stufe >> nth=' + i);
-    await page.waitForTimeout(220);
-    await page.evaluate(() => {
-      document.querySelectorAll('.dialog details').forEach(d => { d.open = true; });
-      document.querySelectorAll('.dialog .feld input.versteckt')
-        .forEach(e => e.classList.remove('versteckt'));
-    });
-    const r = await schreibprobe('.dialog');
-    gepruefteSchritte += r.geprueft;
-    r.kaputt.forEach(x => kaputteSchritte.push('Schritt ' + (i + 1) + ': ' + x));
+  /* Neue Tür, so wie sie aufgeht: nur das Nötigste, dazu alle Bauteile eingeschaltet */
+  await page.click('button:has-text("+ Neue Tür")');
+  await page.waitForSelector('.dialog .tuer-formular');
+  for (const k of ['brauchtBeschlag', 'brauchtSchloss', 'brauchtWandleser']) {
+    await page.click('.dialog .schalter[data-feld="' + k + '"]');
+    await page.waitForTimeout(150);
   }
-  pruefe(kaputteSchritte.length === 0,
-    'auch im geführten Ablauf übersteht jedes Feld die Eingabe (' +
-    schritte + ' Schritte, ' + gepruefteSchritte + ' Felder)', kaputteSchritte.join(', '));
+  await page.click('.dialog .schalter[data-feld="nacharbeit"]');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    document.querySelectorAll('.dialog .kern .feld input.versteckt').forEach(e => e.classList.remove('versteckt'));
+  });
+  const kernBloecke = await page.$$eval('.dialog .kern-block', n => n.map(x => x.getAttribute('data-abschnitt')));
+  const kernProbe = await schreibprobe('.dialog .kern');
+  pruefe(kernProbe.kaputt.length === 0,
+    'auch auf der ersten Seite einer neuen Tür übersteht jedes Feld die Eingabe (' +
+    kernBloecke.length + ' Blöcke, ' + kernProbe.geprueft + ' Felder)', kernProbe.kaputt.join(', '));
+  pruefe(kernBloecke.join(',') === 'lage,bauteile,zylinder,beschlag,schloss,masse,abschluss' && kernProbe.geprueft >= 8,
+    'die Probe hat alle Blöcke der ersten Seite erreicht', kernBloecke.join(',') + ' / ' + kernProbe.geprueft);
   await verwerfen(page);
   await page.waitForTimeout(300);
 

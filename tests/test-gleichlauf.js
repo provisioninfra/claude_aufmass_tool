@@ -122,7 +122,7 @@ for (let n = 0; n < ANZAHL; n++) {
     const kandidatenM = mitarbeiter.filter(m => String(m[1]).trim() && !spalteVorhanden('mitarbeiter', m[0]));
     if (kandidatenG.length && zufall() < 0.7) {
       const g = wahl(kandidatenG);
-      neueSpalten.push(['gruppe', g[0], rund.t.map(() => F.wertZuZeichen(wahl(['nein', 'nein', 'ja', 'zeit']))).join('')]);
+      neueSpalten.push(['gruppe', g[0], rund.t.map(() => F.wertZuZeichen(wahl(['nein', 'nein', 'ja']))).join('')]);
     }
     if (kandidatenM.length && zufall() < 0.5) {
       const m = wahl(kandidatenM);
@@ -168,6 +168,11 @@ for (let n = 0; n < ANZAHL; n++) {
   } else if (!rechte.m) {
     faelle.push({ daten, antwort: Object.assign({}, antwort, { max: rund.ma.length ? [rund.ma[0][0]] : ['x'] }) });
     erwartungen.push({ art: 'manipuliert', grund: rund.ma.length ? 'nicht_freigegeben' : 'nicht_freigegeben' });
+  }
+  /* In einer neuen Spalte etwas anderes als Kreuze: Zeitprofile vergibt der Kunde nicht */
+  if (n2.length && rund.t.length) {
+    faelle.push({ daten, antwort: Object.assign({}, antwort, { n: n2.map(x => [x[0], x[1], F.wertZuZeichen('zeit').repeat(rund.t.length)]) }) });
+    erwartungen.push({ art: 'manipuliert', grund: 'unlesbar' });
   }
   /* Eine erfundene Kennung: weist die ganze Antwort ab */
   if (rechte.m) {

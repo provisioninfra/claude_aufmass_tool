@@ -659,9 +659,13 @@ table.matrix td.tuername.entfernbar { background: rgba(179,38,30,.06); }
 
 /* --- Dialog -------------------------------------------------------------- */
 .dialog-hinter {
+  /* Der Abstand zum Fensterrand. Kopf und Fuß des Dialogs kleben beim
+     Rollen um genau diesen Betrag weiter außen - sonst bliebe zwischen
+     ihnen und dem Fensterrand ein Streifen, durch den der Inhalt scheint. */
+  --dialog-rand: 20px;
   position: fixed; inset: 0; background: var(--schleier); z-index: 50;
   display: flex; align-items: flex-start; justify-content: center;
-  padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: var(--dialog-rand); overflow-y: auto; -webkit-overflow-scrolling: touch;
   backdrop-filter: blur(2px);
 }
 .dialog {
@@ -671,14 +675,14 @@ table.matrix td.tuername.entfernbar { background: rgba(179,38,30,.06); }
 .dialog.klein { max-width: 480px; }
 .dialog > .kopf {
   display: flex; align-items: center; gap: 12px; padding: 14px 18px;
-  border-bottom: 1px solid var(--rand); position: sticky; top: 0;
+  border-bottom: 1px solid var(--rand); position: sticky; top: calc(-1 * var(--dialog-rand));
   background: var(--flaeche); border-radius: 14px 14px 0 0; z-index: 2;
 }
 .dialog > .kopf h2 { margin: 0; border: 0; padding: 0; font-size: 17px; flex: 1; }
 .dialog > .koerper { padding: 18px; }
 .dialog > .fuss {
   display: flex; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--rand);
-  position: sticky; bottom: 0; background: var(--flaeche); border-radius: 0 0 14px 14px;
+  position: sticky; bottom: calc(-1 * var(--dialog-rand)); background: var(--flaeche); border-radius: 0 0 14px 14px;
   padding-bottom: max(14px, env(safe-area-inset-bottom));
   /* Auf dem Telefon passen nicht alle Knöpfe nebeneinander. Sie brechen um,
      statt die Fußzeile seitlich scrollen zu lassen. */
@@ -836,7 +840,7 @@ html:has(.dialog-hinter) #toast-bereich {
   .tuer-zeile .nummer { min-width: 0; }
   .tuer-zeile .marken { width: 100%; justify-content: flex-start; }
   table.matrix th.ecke, table.matrix td.tuername { min-width: 160px; max-width: 160px; }
-  .dialog-hinter { padding: 0; }
+  .dialog-hinter { --dialog-rand: 0px; }
   .dialog { border-radius: 0; min-height: 100%; max-width: none; }
   .dialog > .kopf, .dialog > .fuss { border-radius: 0; }
 }
@@ -849,40 +853,24 @@ html:has(.dialog-hinter) #toast-bereich {
 }
 
 /* =============================================================================
-   Türformular: geführter Ablauf und Pflichtangaben
+   Türformular: eine Seite mit den Pflichtangaben, darunter Klappzeilen
    ========================================================================== */
-.modus-leiste { display: flex; margin-bottom: 14px; }
-.modus-leiste .umschalter {
-  display: flex; gap: 0; border: 1px solid var(--rand); border-radius: var(--radius-klein);
-  overflow: hidden; width: 100%;
-}
-.modus-leiste .umschalter button {
-  flex: 1; border: 0; border-radius: 0; background: var(--flaeche-2);
-  min-height: var(--tap); font-size: 14.5px; font-weight: 600; color: var(--text-schwach);
-}
-.modus-leiste .umschalter button + button { border-left: 1px solid var(--rand); }
-/* Der gewählte Abschnitt wird hervorgehoben, aber nicht in der Hausfarbe
-   gefüllt: Gold steht für die Hauptaktion, und die liegt unten im Fuß.
-   Zweimal Gold auf einem Bildschirm nimmt beiden die Wirkung. */
-.modus-leiste .umschalter button.aktiv {
-  background: var(--flaeche-3); color: var(--akzent);
-  box-shadow: inset 0 -3px 0 var(--hausfarbe);
-}
+.modus-leiste { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.modus-leiste .alles-zeigen { flex: none; min-height: var(--tap); }
 
-/* Kopfzeile mit dem Stand der Pflichtangaben */
+/* Stand der Pflichtangaben: eine ruhige Zeile neben den Knöpfen, kein Kasten */
 .pflicht-leiste {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 9px;
-  padding: 10px 13px; border-radius: var(--radius-klein); margin-bottom: 12px;
-  font-size: 14px; border: 1px solid var(--rand);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  flex: 1 1 220px; min-width: 0; min-height: var(--tap); font-size: 13.5px;
 }
 .pflicht-leiste .fuellen { flex: 1 1 auto; }
 .pflicht-leiste .zeichen {
-  width: 24px; height: 24px; border-radius: 50%; display: inline-flex;
+  width: 20px; height: 20px; border-radius: 50%; display: inline-flex; font-size: 12px;
   align-items: center; justify-content: center; font-weight: 700; flex: none;
 }
-.pflicht-leiste.fertig { background: rgba(31,122,61,.10); border-color: rgba(31,122,61,.35); color: var(--gruen); }
+.pflicht-leiste.fertig { color: var(--gruen); }
 .pflicht-leiste.fertig .zeichen { background: var(--gruen); color: var(--auf-farbe); }
-.pflicht-leiste.offen { background: rgba(179,114,30,.12); border-color: rgba(179,114,30,.40); color: var(--gelb); }
+.pflicht-leiste.offen { color: var(--gelb); }
 .pflicht-leiste.offen .zeichen { background: var(--gelb); color: var(--auf-farbe); }
 .pflicht-leiste .chips { flex-basis: 100%; }
 .pflicht-leiste .pflicht-umschalter {
@@ -890,33 +878,52 @@ html:has(.dialog-hinter) #toast-bereich {
   background: none; border: 0; padding: 0; color: inherit; font: inherit;
   min-height: var(--tap); cursor: pointer;
   /* Bleibt neben dem Ausrufezeichen, auch wenn der Text umbricht */
-  flex: 1 1 0; min-width: 0;
+  flex: 1 1 0; min-width: 0; justify-content: flex-start;
 }
-.pflicht-leiste .pflicht-umschalter > span:first-child { flex: 1 1 auto; white-space: normal; }
+.pflicht-leiste .pflicht-umschalter > span:first-child { flex: 0 1 auto; white-space: normal; }
 .pflicht-leiste .pflicht-umschalter .pfeil { flex: none; font-size: 12px; opacity: .8; }
 .pflicht-leiste .chip {
   min-height: var(--tap); padding: 8px 12px; font-size: 14px;
   background: var(--flaeche); border-color: var(--gelb); color: var(--gelb);
 }
 
-/* Fortschritt im geführten Ablauf */
-.schritt-fortschritt { margin-bottom: 14px; }
-.schritt-fortschritt .balken { display: flex; gap: 4px; }
-/* Die Stufen sind auch Sprungziele. Der sichtbare Balken bleibt schmal, die
-   Fingerfläche ist die ganze Zeilenhöhe - sonst wäre er nicht treffbar. */
-.schritt-fortschritt .stufe {
-  flex: 1; min-height: var(--tap); padding: 0; border: 0; background: none;
-  display: flex; align-items: center; cursor: pointer; border-radius: 0;
+/* Die erste Seite: Blöcke mit kleiner Überschrift, ohne Rahmen */
+.kern { display: flex; flex-direction: column; gap: 16px; margin-bottom: 18px; }
+.kern-block { min-width: 0; }
+.tuer-formular h3.kern-titel {
+  margin: 0 0 8px; padding: 0; border: 0; font-size: 13px; font-weight: 700;
+  color: var(--text-schwach);
 }
-.schritt-fortschritt .stufe::after {
-  content: ''; display: block; width: 100%; height: 8px;
-  border-radius: 4px; background: var(--rand);
+.kern .gesamtlaenge { margin: 6px 0 0; }
+.kern .gesamtlaenge:empty { display: none; }
+/* Die fünf Maße stehen in einer Zeile; auf schmalen Geräten in zwei */
+.raster.masszeile { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .raster.masszeile { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .raster.masszeile { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kern .feld textarea { min-height: 68px; }
+.abschluss-zeile { margin-top: 10px; align-items: center; }
+.abschluss-zeile .schalter { margin-left: auto; }
+@media (max-width: 560px) { .abschluss-zeile .schalter { margin-left: 0; flex-basis: 100%; } }
+
+/* Klappzeilen „Mehr …“: flach und leise, bis sie gebraucht werden */
+.mehr-liste { border-top: 1px solid var(--rand-zart); }
+.abschnitt.mehr {
+  border: 0; border-bottom: 1px solid var(--rand-zart); border-radius: 0;
+  margin: 0; background: none; overflow: visible;
 }
-.schritt-fortschritt .stufe.erledigt::after { background: var(--hausfarbe); opacity: .55; }
-.schritt-fortschritt .stufe.aktiv::after { background: var(--hausfarbe); height: 12px; }
-.schritt-fortschritt .stufe.offen::after { background: var(--gelb); }
-.schritt { padding-bottom: 4px; }
-.schritt > h2 { border: 0; padding: 0; margin-bottom: 14px; font-size: 18px; }
+.abschnitt.mehr > summary { background: none; padding: 10px 2px; font-weight: 600; }
+.abschnitt.mehr > summary .zusatz {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+}
+.abschnitt.mehr > summary .zusatz.gefuellt { color: var(--akzent); font-weight: 700; }
+.abschnitt.mehr > .koerper { padding: 6px 2px 18px; }
+
+/* Auf der ersten Seite ist jede Angabe Pflicht - gekennzeichnet wird
+   deshalb nur, was noch fehlt: ein Punkt am Namen, ein Rand am Feld. */
+.tuer-formular .feld.pflicht > label::after { content: none; }
+.tuer-formular .feld.pflicht-offen > label::after {
+  content: ' ●'; font-size: 9px; color: var(--gelb); vertical-align: 1px;
+}
 
 /* Pflichtfelder kennzeichnen. Die Kennzeichnung sperrt nichts - sie zeigt
    nur, was für die Bestellung gebraucht wird. */
@@ -1159,8 +1166,8 @@ body.stift .zahl-knopf { min-width: 56px; }
 @media (max-width: 600px) {
   .diktat table.diktat-tabelle td.alt { display: none; }
   .diktat table.diktat-tabelle th:nth-child(3) { display: none; }
-  /* Auf dem Telefon nur das Mikrofon - sonst drängt der Knopf die
-     Umschalter „Schritt für Schritt / Alle Felder“ zusammen. */
+  /* Auf dem Telefon nur das Mikrofon - sonst drängt der Knopf den
+     Stand der Pflichtangaben zusammen. */
   .modus-leiste .diktat-start { padding: 0 12px; font-size: 20px; }
   .modus-leiste .diktat-start .wort { display: none; }
 }
@@ -1287,10 +1294,6 @@ table.matrix td.tuername .gleich { font-size: 11.5px; color: var(--akzent); }
 .raster.zwei > .karte, .raster > .karte { display: flex; flex-direction: column; }
 .raster.zwei > .karte > button.haupt:last-child, .raster > .karte > button.haupt:last-child { margin-top: auto; align-self: flex-start; }
 .raster.zwei > .karte > :not(:last-child) { margin-bottom: 8px; }
-
-/* Hinweislisten in kleinen Dialogen (etwa zum EVVA-Formular) */
-.hinweisliste { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
-.hinweisliste li { margin: 5px 0; }
 
 
 /* --- Technik 1.5.2: Druck, Tastatur, Touch, Kontrast, Eigenheiten -------- */
@@ -2689,7 +2692,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   function identmedienAuswahl(projekt, extraSysteme) {
     var K2 = kat();
     if (!K2) return [];
-    var aus = [], gesehen = {};
+    var aus = [], gesehen = Object.create(null);
     [projekt && projekt.systemMechanik, projekt && projekt.systemElektronik]
       .filter(Boolean).forEach(function (sid) {
         var sys = K2.systemById(sid, extraSysteme);
@@ -2733,7 +2736,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * Ihre Berechtigungen sind immer identisch - das Werkzeug hält sie gleich. */
   function basisTuer(projekt, tuer) {
     var t = typeof tuer === 'string' ? tuerVon(projekt, tuer) : tuer;
-    var gesehen = {};
+    var gesehen = Object.create(null);
     while (t && t.gleichschliessendMit) {
       if (gesehen[t.id]) break;        /* Kreis: hier abbrechen */
       gesehen[t.id] = true;
@@ -2808,7 +2811,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   /* Ein Kürzel, das es im Plan noch nicht gibt: sonst mit a, b, c … */
   function kuerzelEindeutig(projekt, wunsch, ausnahmeId) {
     var basis = String(wunsch || 'S').trim().slice(0, 12) || 'S';
-    var vergeben = {};
+    var vergeben = Object.create(null);
     (projekt.schliessungen || []).forEach(function (s) { if (s && s.id !== ausnahmeId && s.kuerzel) vergeben[String(s.kuerzel).toLowerCase()] = true; });
     if (!vergeben[basis.toLowerCase()]) return basis;
     var zusatz = 'abcdefghijklmnopqrstuvwxyz';
@@ -2826,7 +2829,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     /* Kreise: Wer über seine Kette nicht bei einer Tür ohne Verweis landet, wird gelöst */
     tueren.forEach(function (t) {
       if (!t || !t.gleichschliessendMit) return;
-      var gesehen = {}, x = t;
+      var gesehen = Object.create(null), x = t;
       while (x && x.gleichschliessendMit) {
         if (gesehen[x.id]) { t.gleichschliessendMit = ''; return; }
         gesehen[x.id] = true;
@@ -2842,6 +2845,32 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       });
     });
     return projekt;
+  }
+  /* Eine Tür aus dem Aufmaß nehmen. Hängen gleichschließende Türen an ihr,
+   * rückt die erste davon zur Haupttür auf und die übrigen hängen sich an sie:
+   * Sonst zerfiele die Schließung still, und aus drei gleichen Zylindern
+   * würden drei verschiedene. Zurück kommt die nachgerückte Tür oder null. */
+  function tuerEntfernen(projekt, tuerId) {
+    var weg = tuerVon(projekt, tuerId);
+    if (!weg) return null;
+    var erbe = null;
+    if (basisTuer(projekt, weg) === weg) {
+      var mit = schliessungsTueren(projekt, weg).slice(1);
+      if (mit.length) {
+        erbe = mit[0];
+        erbe.gleichschliessendMit = '';
+        mit.slice(1).forEach(function (t) { t.gleichschliessendMit = erbe.id; });
+      }
+    } else {
+      /* Hing noch jemand an diesem Mitläufer statt an der Haupttür, zieht er um */
+      (projekt.tueren || []).forEach(function (t) {
+        if (t && t.gleichschliessendMit === weg.id) t.gleichschliessendMit = weg.gleichschliessendMit;
+      });
+    }
+    projekt.tueren = projekt.tueren.filter(function (t) { return t !== weg; });
+    matrixAufraeumen(projekt);
+    gleichschliessungAngleichen(projekt);
+    return erbe;
   }
   /* Berechtigung für eine ganze Schließung setzen - Haupttür und Mitläufer. */
   function berechtigungSetzenVerbund(projekt, tuerId, schliessungId, wert) {
@@ -3117,7 +3146,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * verschwunden ist - etwa durch einen Abgleich, der sie als gelöscht
    * ansah. Die Türen sind dann vollständig, nur ihr Bereich fehlt. */
   function verwaisteBereiche(projekt) {
-    var gruppen = [], index = {};
+    var gruppen = [], index = Object.create(null);
     (projekt.tueren || []).forEach(function (t) {
       if (!t || !t.strukturId || findeStruktur(projekt, t.strukturId)) return;
       if (!index[t.strukturId]) {
@@ -3178,7 +3207,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * übernommenen Einträge zurück. */
   function gliederungUebernehmen(ziel, quelle) {
     if (!Array.isArray(ziel.standorte)) ziel.standorte = [];
-    var hier = {};
+    var hier = Object.create(null);
     ziel.standorte.forEach(function (k) { if (k && k.id) hier[k.id] = k; });
     var anzahl = 0;
     ((quelle && quelle.standorte) || []).forEach(function (k) {
@@ -3324,14 +3353,15 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * -------------------------------------------------------------------- */
   function materialliste(projekt, extraSysteme) {
     var K = kat();
-    var proSystem = {};
+    /* Ohne Vorfahren: Ein Systemname „__proto__“ träfe sonst den Bauplan aller Objekte */
+    var proSystem = Object.create(null);
 
     function bucket(systemId) {
       if (!proSystem[systemId]) {
         proSystem[systemId] = {
           systemId: systemId,
           label: K ? K.systemLabel(systemId, extraSysteme) : systemId,
-          positionen: {},
+          positionen: Object.create(null),
           tueren: 0
         };
       }
@@ -3536,7 +3566,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      * Je Mitarbeiter genau einmal - auch wenn er einzeln UND über seine
      * Gruppe im Plan steht. Dazu die Schließungen ohne benannte Träger
      * (etwa zwei Generalhauptschlüssel im Tresor) mit ihrer eigenen Liste. */
-    var medien = [], nachTyp = {};
+    var medien = [], nachTyp = Object.create(null);
     function typZaehlen(liste) {
       liste.forEach(function (x) { nachTyp[x.typ] = (nachTyp[x.typ] || 0) + x.anzahl; });
     }
@@ -3581,7 +3611,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      * ohne Zusatz ausdrücklich als Standardausführung gekennzeichnet. */
     Object.keys(proSystem).forEach(function (sid) {
       var b = proSystem[sid];
-      var nachBasis = {};
+      var nachBasis = Object.create(null);
       Object.keys(b.positionen).forEach(function (pk) {
         var pos = b.positionen[pk];
         var basis = pos.bezeichnung + '||' + pos.mass;
@@ -3627,7 +3657,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         return e.pos.bereich === bereich && e.pos.technik === technik;
       });
       /* Nach System gruppieren, damit die Bestellung je Hersteller entsteht */
-      var proSys = {};
+      var proSys = Object.create(null);
       treffer.forEach(function (e) {
         if (!proSys[e.system]) proSys[e.system] = { label: e.system, systemId: e.systemId, positionen: [] };
         proSys[e.system].positionen.push(e.pos);
@@ -3637,7 +3667,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         g.summe = g.positionen.reduce(function (sum, x) { return sum + x.menge; }, 0);
         /* Innerhalb einer Systemgruppe nach Bauteilart trennen: jede Art
          * hat andere bestellrelevante Maße und damit andere Spalten. */
-        var proArt = {};
+        var proArt = Object.create(null);
         g.positionen.forEach(function (pos) {
           var a2 = pos.gruppe || 'Sonstiges';
           if (!proArt[a2]) proArt[a2] = { art: a2, positionen: [], summe: 0 };
@@ -3690,7 +3720,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
 
   /* --- Kennzahlen ---------------------------------------------------------- */
   function statistik(projekt) {
-    var s = { tueren: 0, tuerenGesamtAnzahl: 0, fotos: 0, nacharbeit: 0, proStatus: {}, proTechnologie: {} };
+    var s = { tueren: 0, tuerenGesamtAnzahl: 0, fotos: 0, nacharbeit: 0, proStatus: Object.create(null), proTechnologie: Object.create(null) };
     projekt.tueren.forEach(function (t) {
       var a = parseInt(t.anzahl, 10); if (!a || a < 1) a = 1;
       s.tueren++;
@@ -3863,7 +3893,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   /* --- Validierung / Plausibilitätsprüfung -------------------------------- */
   function pruefeProjekt(projekt) {
     var probleme = [];
-    var nummern = {};
+    var nummern = Object.create(null);
 
     /* Die Anlage gilt für das gesamte Projekt und wird zuerst geprüft. */
     if (!projekt.anlagenart) {
@@ -3898,7 +3928,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       }
     });
 
-    var kuerzel = {};
+    var kuerzel = Object.create(null);
     spaltenAngleichen(projekt);
     projekt.schliessungen.forEach(function (s) {
       var sbez = s.kuerzel || s.bezeichnung || 'Spalte';
@@ -3926,7 +3956,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         /* Gruppe ohne Mitglieder, aber mit Anzahl: in Ordnung, nur ein Hinweis */
       }
     });
-    var namen = {};
+    var namen = Object.create(null);
     (projekt.mitarbeiter || []).forEach(function (m) {
       var n = String(m.name || '').trim();
       if (!n) { probleme.push({ schwere: 'warn', text: 'Mitarbeiter ohne Namen' }); return; }
@@ -4288,7 +4318,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     if (!projekt || !Array.isArray(projekt.schliessungen)) return projekt;
     if (!Array.isArray(projekt.mitarbeiter)) projekt.mitarbeiter = [];
     if (!Array.isArray(projekt.gruppen)) projekt.gruppen = [];
-    var nachName = {};
+    var nachName = Object.create(null);
     projekt.mitarbeiter.forEach(function (m) { if (m && m.name) nachName[String(m.name).trim().toLowerCase()] = m; });
 
     function mitarbeiterAus(person, medienTyp, anzahlVorgabe) {
@@ -4378,13 +4408,13 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      ein Standort. */
   function gliederungEntwirren(projekt) {
     var liste = projekt.standorte || [];
-    var nachId = {};
+    var nachId = Object.create(null);
     liste.forEach(function (k) { nachId[k.id] = k; });
     liste.forEach(function (k) {
       if (k.parentId && !nachId[k.parentId]) { k.parentId = null; k.ebene = 'standort'; }
     });
     liste.forEach(function (k) {
-      var gesehen = {}, lauf = k;
+      var gesehen = Object.create(null), lauf = k;
       while (lauf && lauf.parentId) {
         if (gesehen[lauf.id] || lauf.parentId === lauf.id) { lauf.parentId = null; lauf.ebene = 'standort'; break; }
         gesehen[lauf.id] = true;
@@ -4400,13 +4430,23 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * kein Abgleich Werte ins Aufmaß, mit denen Listen, Sortierungen oder PDFs
    * nicht rechnen. */
   var TEXT_MAX = 20000;
+  /* Zeichen, die kein Text sind: halbe Zeichenpaare (ein mittendurch
+   * geschnittenes Emoji), U+FFFE und U+FFFF, Steuerzeichen außer Tab und
+   * Umbruch. Der Server nimmt ein halbes Paar nicht an - das Aufmaß ließe
+   * sich nicht abgleichen -, und eine Tabelle damit gilt als beschädigt. */
+  var KEIN_TEXT = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]|[\uFFFE\uFFFF\x00-\x08\x0B\x0C\x0E-\x1F]/g;
+  function textSauber(wert, max) {
+    var t = wert;
+    if (max && t.length > max) t = t.slice(0, max);
+    return t.replace(KEIN_TEXT, function (z) { return z.length === 2 ? z : ''; });
+  }
   function typenAngleichen(ziel, vorlage, ausnahmen) {
     Object.keys(vorlage).forEach(function (k) {
       if (ausnahmen.indexOf(k) !== -1) return;
       var soll = vorlage[k], ist = ziel[k];
       if (typeof soll === 'string') {
         if (typeof ist !== 'string') ziel[k] = (ist === null || ist === undefined || typeof ist === 'object' || typeof ist === 'function' || (typeof ist === 'number' && !isFinite(ist))) ? '' : String(ist);
-        if (ziel[k].length > TEXT_MAX) ziel[k] = ziel[k].slice(0, TEXT_MAX);
+        ziel[k] = textSauber(ziel[k], TEXT_MAX);
       } else if (typeof soll === 'boolean') {
         ziel[k] = ist === true || ist === 'true' || ist === 1;
       } else if (typeof soll === 'number') {
@@ -4419,7 +4459,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   /* Nur bekannte Berechtigungswerte bleiben in der Matrix; „nein“ ist kein Eintrag. */
   function matrixWerteBereinigen(projekt) {
     var K2 = kat();
-    var erlaubt = {};
+    var erlaubt = Object.create(null);
     ((K2 && K2.BERECHTIGUNG) || []).forEach(function (b) { if (b.id !== 'nein') erlaubt[b.id] = true; });
     Object.keys(projekt.matrix).forEach(function (key) {
       if (!erlaubt[projekt.matrix[key]]) delete projekt.matrix[key];
@@ -4427,40 +4467,82 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     return projekt;
   }
 
-  /* Kennungen sind Nachschlageschlüssel in Objekten. Eine Kennung, die wie
-   * ein Name des Objekt-Bauplans lautet („constructor“, „__proto__“ …), träfe
-   * dort auf eine Funktion statt auf nichts - Listen und Pläne brächen ab.
-   * Das Werkzeug erzeugt nie solche Kennungen; eine Import-Datei könnte sie
-   * mitbringen. Sie werden ersetzt, mitsamt allen Verweisen. */
+  /* Kennungen sind Nachschlageschlüssel in Objekten und Teile von Adressen und
+   * Matrixschlüsseln („Tür|Schließung“). Eine Kennung, die wie ein Name des
+   * Objekt-Bauplans lautet („constructor“, „__proto__“ …), träfe dort auf
+   * eine Funktion statt auf nichts; eine mit „|“, „:“ oder „/“ zerrisse die
+   * Zuordnung. Das Werkzeug erzeugt nie solche Kennungen; eine Import-Datei
+   * könnte sie mitbringen. Sie werden ersetzt, mitsamt allen Verweisen - und
+   * zwar überall gleich: Zwei Geräte, die denselben Stand aufräumen, müssen
+   * bei derselben neuen Kennung landen, sonst gälte jede Tür als neu. */
   var VERBOTENE_KENNUNG = Object.create(null);
-  Object.getOwnPropertyNames(Object.prototype).concat(['__proto__']).forEach(function (n) { VERBOTENE_KENNUNG[n] = true; });
+  Object.getOwnPropertyNames(Object.prototype).concat(['__proto__', 'prototype']).forEach(function (n) { VERBOTENE_KENNUNG[n] = true; });
+  var KENNUNG = /^[A-Za-z0-9_-]{1,64}$/;
   function kennungSicher(id) {
-    return typeof id === 'string' && id.length > 0 && id.length <= 128 && !VERBOTENE_KENNUNG[id];
+    return typeof id === 'string' && KENNUNG.test(id) && !VERBOTENE_KENNUNG[id];
+  }
+  /* Kurze Prüfsumme eines Textes (zwei unabhängige 32-Bit-Werte) */
+  function kennungsSumme(text) {
+    var a = 0x811c9dc5, b = 0x1b873593;
+    for (var i = 0; i < text.length; i++) {
+      var z = text.charCodeAt(i);
+      a = Math.imul(a ^ z, 0x01000193) >>> 0;
+      b = Math.imul(b ^ z, 0x85ebca6b) >>> 0; b = (b ^ (b >>> 13)) >>> 0;
+    }
+    return a.toString(36) + b.toString(36);
   }
   function kennungenBereinigen(out) {
     var ersatz = Object.create(null), zahl = 0;
-    function pruefen(objekt, prefix) {
+    /* „vergeben“ je Liste: Tragen zwei Einträge dieselbe Kennung, bekommt der
+       zweite eine eigene - sonst träfe jede Änderung immer nur den ersten,
+       und der Abgleich ließe den zweiten verschwinden. */
+    function pruefen(objekt, prefix, vergeben) {
       if (!objekt || typeof objekt !== 'object') return;
-      if (kennungSicher(objekt.id)) return;
       var alt = typeof objekt.id === 'string' ? objekt.id : '';
-      objekt.id = uid(prefix);
-      if (alt) ersatz[alt] = objekt.id;
+      if (kennungSicher(alt) && !vergeben[alt]) { vergeben[alt] = true; return; }
+      var basis = alt ? prefix + '-' + kennungsSumme(alt) : uid(prefix), neueId = basis, n = 2;
+      while (vergeben[neueId]) { neueId = basis + '-' + (n++); }
+      if (alt && !kennungSicher(alt) && !ersatz[alt]) ersatz[alt] = neueId;
+      objekt.id = neueId;
+      vergeben[neueId] = true;
       zahl++;
     }
-    out.tueren.forEach(function (t) { pruefen(t, 'tur'); (t.fotos || []).forEach(function (f) { pruefen(f, 'foto'); }); });
-    out.schliessungen.forEach(function (s) { pruefen(s, 'sch'); });
-    out.mitarbeiter.forEach(function (m) { pruefen(m, 'ma'); });
-    out.gruppen.forEach(function (g) { pruefen(g, 'grp'); });
-    out.standorte.forEach(function (k) { pruefen(k, 'str'); });
+    function alle(liste, prefix) {
+      var vergeben = Object.create(null);
+      liste.forEach(function (x) { pruefen(x, prefix, vergeben); });
+    }
+    alle(out.tueren, 'tur');
+    /* Fotos: nur unzulässige Kennungen ersetzen, gleiche nicht trennen - das
+       Bild liegt auf dem Server unter seiner Kennung und käme unter einer
+       neuen nicht wieder. */
+    out.tueren.forEach(function (t) { (t.fotos || []).forEach(function (f) { pruefen(f, 'foto', Object.create(null)); }); });
+    alle(out.schliessungen, 'sch');
+    alle(out.mitarbeiter, 'ma');
+    alle(out.gruppen, 'grp');
+    alle(out.standorte, 'str');
     if (!zahl) return out;
     function neu(id) { return (typeof id === 'string' && ersatz[id]) ? ersatz[id] : id; }
     out.tueren.forEach(function (t) { t.gleichschliessendMit = neu(t.gleichschliessendMit); t.strukturId = neu(t.strukturId); });
     out.standorte.forEach(function (k) { k.parentId = neu(k.parentId); });
     out.mitarbeiter.forEach(function (m) { m.gruppen = (m.gruppen || []).map(neu); });
     out.schliessungen.forEach(function (s) { s.gruppeId = neu(s.gruppeId); s.mitarbeiterId = neu(s.mitarbeiterId); s.traeger = (s.traeger || []).map(neu); });
+    /* Matrixschlüssel „Tür|Schließung“: Enthielt eine alte Kennung selbst ein
+       „|“, wird sie am Anfang oder Ende des Schlüssels wiedererkannt. */
+    var alte = Object.keys(ersatz).sort(function (a, b) { return b.length - a.length; });
+    function teilen(key) {
+      for (var i = 0; i < alte.length; i++) {
+        if (key.indexOf(alte[i] + '|') === 0) return [alte[i], key.slice(alte[i].length + 1)];
+      }
+      for (var j = 0; j < alte.length; j++) {
+        var ende = '|' + alte[j];
+        if (key.length > ende.length && key.lastIndexOf(ende) === key.length - ende.length) return [key.slice(0, key.length - ende.length), alte[j]];
+      }
+      var teile = key.split('|');
+      return [teile[0], teile[1]];
+    }
     var matrix = {};
     Object.keys(out.matrix).forEach(function (key) {
-      var teile = key.split('|');
+      var teile = teilen(key);
       matrix[neu(teile[0]) + '|' + neu(teile[1])] = out.matrix[key];
     });
     out.matrix = matrix;
@@ -4475,6 +4557,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     });
     out.schemaVersion = SCHEMA_VERSION;
     typenAngleichen(out, vorlage, ['id', 'schemaVersion', 'pipedrive', 'freigabenLokal', 'kundenKennungen', 'europlanNamen', 'europlanVorschlaegeAus', 'freigabeAntworten', 'mitarbeiter', 'gruppen', 'freigabe', 'standorte', 'tueren', 'schliessungen', 'matrix']);
+    /* Der Name eines Schließsystems ist Nachschlageschlüssel (Katalog, Materialliste) */
+    ['systemMechanik', 'systemElektronik'].forEach(function (k) { if (VERBOTENE_KENNUNG[out[k]]) out[k] = ''; });
     out.kundenKennungen = (out.kundenKennungen && typeof out.kundenKennungen === 'object' && !Array.isArray(out.kundenKennungen)) ? out.kundenKennungen : {};
     /* Europlan: nur Einträge der Form auto-… → { name, nummer } als Text */
     var namenRoh = (out.europlanNamen && typeof out.europlanNamen === 'object' && !Array.isArray(out.europlanNamen)) ? out.europlanNamen : {};
@@ -4482,10 +4566,10 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     Object.keys(namenRoh).forEach(function (k) {
       var v = namenRoh[k];
       if (!/^auto-[a-z0-9]{1,16}$/.test(k) || !v || typeof v !== 'object') return;
-      out.europlanNamen[k] = { name: typeof v.name === 'string' ? v.name.slice(0, 80) : '', nummer: typeof v.nummer === 'string' ? v.nummer.slice(0, 10) : '' };
+      out.europlanNamen[k] = { name: typeof v.name === 'string' ? textSauber(v.name, 80) : '', nummer: typeof v.nummer === 'string' ? textSauber(v.nummer, 10) : '' };
     });
     out.europlanVorschlaegeAus = (Array.isArray(out.europlanVorschlaegeAus) ? out.europlanVorschlaegeAus : [])
-      .filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return x.slice(0, 400); }).slice(0, 500);
+      .filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return textSauber(x, 400); }).slice(0, 500);
     out.freigabeAntworten = Array.isArray(out.freigabeAntworten) ? out.freigabeAntworten : [];
     out.standorte = Array.isArray(out.standorte) ? out.standorte : [];
     out.tueren = Array.isArray(out.tueren) ? out.tueren : [];
@@ -4514,11 +4598,11 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         if (!Array.isArray(neu[k])) neu[k] = [];
       });
       ['zylinderAusfuehrung', 'beschlagOptionen'].forEach(function (k) {
-        neu[k] = neu[k].filter(function (x) { return typeof x === 'string'; }).map(function (x) { return x.slice(0, 200); });
+        neu[k] = neu[k].filter(function (x) { return typeof x === 'string'; }).map(function (x) { return textSauber(x, 200); });
       });
       neu.komponenten = neu.komponenten.filter(function (x) { return x && typeof x === 'object' && !Array.isArray(x); }).map(function (x) {
         var k2 = {};
-        Object.keys(x).forEach(function (key) { if (!VERBOTENE_KENNUNG[key]) k2[key] = (typeof x[key] === 'string') ? x[key].slice(0, 500) : ((typeof x[key] === 'number' && isFinite(x[key])) || typeof x[key] === 'boolean' ? x[key] : ''); });
+        Object.keys(x).forEach(function (key) { if (!VERBOTENE_KENNUNG[key]) k2[key] = (typeof x[key] === 'string') ? textSauber(x[key], 500) : ((typeof x[key] === 'number' && isFinite(x[key])) || typeof x[key] === 'boolean' ? x[key] : ''); });
         return k2;
       });
       if (typeof neu.gleichschliessendMit !== 'string') neu.gleichschliessendMit = '';
@@ -4563,9 +4647,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       return neu;
     });
     out.mitarbeiter = out.mitarbeiter.filter(function (m) { return m && typeof m === 'object'; })
-      .map(function (m) { var neu = neuerMitarbeiter(m); neu.id = (typeof m.id === 'string' && m.id) ? m.id : neu.id; return neu; });
+      .map(function (m) { var neu = neuerMitarbeiter(m); neu.id = (typeof m.id === 'string' && m.id) ? m.id : neu.id; return typenAngleichen(neu, neuerMitarbeiter(), ['id', 'gruppen', 'medien']); });
     out.gruppen = out.gruppen.filter(function (g) { return g && typeof g === 'object'; })
-      .map(function (g) { return neueGruppe({ id: (typeof g.id === 'string' && g.id) ? g.id : uid('grp'), name: String(g.name || '') }); });
+      .map(function (g) { return neueGruppe({ id: (typeof g.id === 'string' && g.id) ? g.id : uid('grp'), name: textSauber(String(g.name || ''), 500) }); });
     /* Verweise auf gelöschte Gruppen und Mitarbeiter aufräumen */
     var gruppenIds = Object.create(null), maIds = Object.create(null);
     out.gruppen.forEach(function (g) { gruppenIds[g.id] = true; });
@@ -4595,10 +4679,10 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     out.standorte = out.standorte.filter(function (k) { return k && k.id; }).map(function (k) {
       return {
         id: String(k.id),
-        ebene: k.ebene || 'standort',
-        name: String(k.name || ''),
+        ebene: (typeof k.ebene === 'string' && k.ebene) || 'standort',
+        name: textSauber(String(k.name || ''), 500),
         parentId: k.parentId || null,
-        bemerkung: String(k.bemerkung || ''),
+        bemerkung: textSauber(String(k.bemerkung || ''), TEXT_MAX),
         sort: typeof k.sort === 'number' ? k.sort : 0
       };
     });
@@ -4659,13 +4743,14 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     getBerechtigung: getBerechtigung,
     setBerechtigung: setBerechtigung,
     matrixAufraeumen: matrixAufraeumen,
+    tuerEntfernen: tuerEntfernen,
+    textSauber: textSauber,
     tuerVon: tuerVon,
     basisTuer: basisTuer,
     schliessungsTueren: schliessungsTueren,
     istMitlaeufer: istMitlaeufer,
     zylinderNummer: zylinderNummer,
     gleichschliessendSetzen: gleichschliessendSetzen,
-    schliessungsTueren: schliessungsTueren,
     zylinderNummerVorschau: zylinderNummerVorschau,
     kuerzelEindeutig: kuerzelEindeutig,
     gleichschliessungAngleichen: gleichschliessungAngleichen,
@@ -5559,193 +5644,6 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     return t;
   }
 
-  /* --- EVVA-Bestellformular: Zellen des Blattes „Plan“ ---------------------
-   * Zeile 1 Funktion, 2 Menge, 3 Schl.Nr (ab Spalte H); Zeile 4 Kopf der
-   * Zylindertabelle; ab Zeile 5 die Zylinder. Genau das Layout der Vorlage. */
-  var SPALTEN_MAX = 95;      /* H bis CX */
-  function spaltenName(n) { var s = ''; while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
-  function mehrzeilig() { return Array.prototype.slice.call(arguments).filter(function (x) { return x !== undefined && x !== null && String(x).trim() !== ''; }).join('\n'); }
-  /* Zeilenhöhe in Punkt für einen umbrechenden Text: je Zeile etwa so viele
-     Zeichen wie die Spalte breit ist (Excel-Einheit), 12,75 pt je Zeile. */
-  function hoeheFuer(text, spaltenBreite, mindest, hoechstens) {
-    var zeilen = 0;
-    String(text || '').split('\n').forEach(function (z) { zeilen += Math.max(1, Math.ceil(z.length / Math.max(1, spaltenBreite))); });
-    return Math.min(hoechstens, Math.max(mindest, Math.round(zeilen * 12.75 + 3)));
-  }
-
-  function evvaBlatt(p, einstellungen, art) {
-    einstellungen = einstellungen || {};
-    var plan = art === 'kreuz' ? kreuzplan(p) : europlan(p);
-    var spalten = plan.spalten.slice(0, SPALTEN_MAX);
-    var warnungen = plan.hinweise.slice();
-    if (plan.spalten.length > SPALTEN_MAX) warnungen.push('Das Formular fasst ' + SPALTEN_MAX + ' Schlüsselspalten; ' + (plan.spalten.length - SPALTEN_MAX) + ' weitere wurden nicht übernommen.');
-    var systemName = p.systemMechanik ? ((K && K.systemLabel && K.systemLabel(p.systemMechanik)) || p.systemMechanik) : '';
-    var besteller = mehrzeilig(einstellungen.firma, einstellungen.firmaZusatz, einstellungen.strasse, [einstellungen.plz, einstellungen.ort].filter(Boolean).join(' '));
-    var besitzer = mehrzeilig(p.kunde, p.ansprechpartner, p.strasse, [p.plz, p.ort].filter(Boolean).join(' '));
-    var datum = p.aufmassDatum ? String(p.aufmassDatum).split('-').reverse().join('.') : '';
-    var z = {};
-    z.G1 = { v: 'Funktion', s: 'fett' };
-    z.B2 = { v: 'Besteller', s: 'fett' }; z.C2 = { v: besteller, s: 'umbruch' };
-    z.D2 = { v: 'Anlage: ', s: 'fett' }; z.F2 = { v: String(p.anlagenNr || '') }; z.G2 = { v: 'Menge', s: 'fett' };
-    z.B3 = { v: 'Besitzer', s: 'fett' }; z.C3 = { v: besitzer, s: 'umbruch' };
-    z.D3 = { v: 'System:\nOberfläche:\nDatum:\nObjekt:', s: 'umbruch' };
-    z.F3 = { v: [systemName, p.oberflaeche, datum, p.objekt].map(function (x) { return x === null || x === undefined ? '' : String(x); }).join('\n'), s: 'umbruch' };
-    z.G3 = { v: 'Schl.Nr', s: 'fett' };
-    ['ZP', 'Tür.Nr.', 'Raumbezeichnung', 'Stk.', 'ESL', 'Type (Produktcode)', 'Zyl.Nr.'].forEach(function (k, i) {
-      z[spaltenName(i + 1) + '4'] = { v: k, s: 'kopf' };
-    });
-    /* Die Schlüsselspalten sind 2,1 Zeichen schmal: Funktion und Schl.Nr
-       stehen senkrecht (wie in der EVVA-Vorlage), die Menge in Schrift 8
-       auf Zellbreite verkleinert. */
-    var schlGekuerzt = [];
-    spalten.forEach(function (sp, i) {
-      var c = spaltenName(8 + i);
-      z[c + '1'] = { v: String(sp.funktion || ''), s: 'senkrecht' };
-      if (sp.menge > 0) z[c + '2'] = { v: sp.menge, s: 'zahlKlein' };
-      var schlNr = String(sp.schlNr || '');
-      if (schlNr.length > 10) schlGekuerzt.push('„' + schlNr + '“ → „' + schlNr.slice(0, 10) + '“ (' + (sp.funktion || c) + ')');
-      z[c + '3'] = { v: schlNr.slice(0, 10), s: 'senkrechtFett' };
-    });
-    if (schlGekuerzt.length) warnungen.push('Schl.Nr. auf 10 Zeichen gekürzt: ' + schlGekuerzt.slice(0, 6).join('; ') + (schlGekuerzt.length > 6 ? '; …' : '') + '.');
-    var ohneZylinder = plan.zeilen.filter(function (zeile) { return zeile.tuer.brauchtZylinder === false; });
-    if (ohneZylinder.length) warnungen.push(ohneZylinder.length + (ohneZylinder.length === 1 ? ' Tür ohne Zylinderbedarf wurde' : ' Türen ohne Zylinderbedarf wurden') + ' nicht als Bestellzeile übernommen (' + ohneZylinder.slice(0, 5).map(function (zeile) { return zeile.tuer.nummer || zeile.tuer.bezeichnung; }).join(', ') + (ohneZylinder.length > 5 ? ', …' : '') + ').');
-    var zeilen = plan.zeilen.filter(function (zeile) { return zeile.tuer.brauchtZylinder !== false; });
-    var gekuerzt = [];
-    function kuerzen(text, max, was, tuer) { text = String(text || ''); if (text.length <= max) return text; gekuerzt.push(was + ' „' + text + '“ (' + (tuer.nummer || tuer.bezeichnung) + ')'); return text.slice(0, max); }
-    function zylKuerzen(zylNr, tuer) {
-      zylNr = String(zylNr || ''); if (zylNr.length <= 10) return zylNr;
-      var m = /^(.*?)(\.\d+)$/.exec(zylNr);
-      var kurz = m ? m[1].slice(0, Math.max(1, 10 - m[2].length)) + m[2] : zylNr.slice(0, 10);
-      gekuerzt.push('Zyl.Nr. „' + zylNr + '“ → „' + kurz + '“ (' + (tuer.nummer || tuer.bezeichnung) + ')');
-      return kurz;
-    }
-    /* Ohne Türnummer gibt es keine Zylindernummer: Die Zelle bleibt leer,
-       die Warnung nennt die Zeilen, damit die Nummer nachgetragen wird. */
-    var ohneZylNr = [];
-    zeilen.slice(0, 500).forEach(function (zeile, i) {
-      var r = 5 + i;
-      if (!String(zeile.zylNr || '').trim()) ohneZylNr.push(r);
-      z['A' + r] = { v: i + 1 };
-      z['B' + r] = { v: kuerzen(zeile.tuer.nummer, 10, 'Tür.Nr.', zeile.tuer) };
-      z['C' + r] = { v: kuerzen(zeile.tuer.bezeichnung, 20, 'Raumbezeichnung', zeile.tuer) };
-      z['D' + r] = { v: zeile.stk };
-      if (zeile.esl !== null && zeile.esl !== undefined) z['E' + r] = { v: zeile.esl };
-      if (zeile.produktcode) z['F' + r] = { v: zeile.produktcode };
-      z['G' + r] = { v: zylKuerzen(zeile.zylNr, zeile.tuer) };
-      spalten.forEach(function (sp, j) {
-        var zeichen = zeile.zellen[sp.id];
-        if (zeichen) z[spaltenName(8 + j) + r] = { v: zeichen, s: 'mitte' };
-      });
-    });
-    for (var leer = zeilen.length; leer < 500; leer++) z['A' + (5 + leer)] = { v: leer + 1 };
-    if (zeilen.length > 500) warnungen.push('Das Formular fasst 500 Zylinderzeilen; ' + (zeilen.length - 500) + ' weitere wurden nicht übernommen.');
-    if (ohneZylNr.length) warnungen.push((ohneZylNr.length === 1 ? 'Eine Tür ohne Türnummer hat keine Zyl.Nr. (Zeile ' : ohneZylNr.length + ' Türen ohne Türnummer haben keine Zyl.Nr. (Zeilen ') + ohneZylNr.slice(0, 8).join(', ') + (ohneZylNr.length > 8 ? ', …' : '') + '); bitte die Türnummern nachtragen.');
-    if (gekuerzt.length) warnungen.push('Auf die Längen des Formulars gekürzt: ' + gekuerzt.slice(0, 6).join('; ') + (gekuerzt.length > 6 ? '; …' : '') + '.');
-    /* Zeilenhöhen: Zeile 1 nach dem längsten Funktionsnamen (senkrecht, Schrift 8,
-       etwa 4,6 pt je Zeichen), Zeilen 2 und 3 nach dem Umbruch von Besteller,
-       Besitzer und Anlagedaten. Die Vorlage gibt die Mindesthöhen vor. Nach
-       oben sind die Höhen begrenzt: Die Zeilen 1 bis 4 wiederholen sich auf
-       jeder Druckseite und müssen zusammen deutlich unter einer Seite bleiben. */
-    var laengsteFunktion = spalten.reduce(function (m, sp) { return Math.max(m, String(sp.funktion || '').length); }, 0);
-    var hoehen = {
-      1: Math.max(84, Math.min(130, Math.round(laengsteFunktion * 4.6 + 10))),
-      2: hoeheFuer(besteller, 18.7, 49.5, 90),
-      3: Math.max(hoeheFuer(besitzer, 18.7, 60, 100), hoeheFuer(z.F3.v, 16.7, 60, 100)),
-      4: 10.8
-    };
-    return { zellen: z, warnungen: warnungen, anzahlSpalten: spalten.length, anzahlZeilen: Math.min(zeilen.length, 500), hoehen: hoehen, plan: plan };
-  }
-
-  /* Vollständige Arbeitsmappe im EVVA-Layout (für xlsx.js) */
-  function evvaMappe(p, einstellungen, art) {
-    var blatt = evvaBlatt(p, einstellungen, art);
-    var breiten = { A: 3.5, B: 8.1, C: 18.7, D: 4.0, E: 6.7, F: 16.7, G: 8.9, CY: 11.6 };
-    for (var i = 8; i < 8 + SPALTEN_MAX; i++) breiten[spaltenName(i)] = 2.1;
-    var vorlagen = {
-      A1: { v: 'Mustereinträge', s: 'fett' }, B1: { v: 'System\nDatum\nObjekt', s: 'fettUmbruch' }, C1: { v: 'Anlage', s: 'fett' }, D1: { v: 'Besteller', s: 'fett' }, E1: { v: 'Besitzer', s: 'fett' },
-      B2: { v: '4KS\nNI\n1.2.2017\nHauptbahnhof', s: 'muster' }, C2: { v: '171MU', s: 'muster' }, D2: { v: 'Firma MusterMax\nMax Mustermann\n3100 St.Pölten', s: 'muster' }, E2: { v: 'Wohnhaus\nEVVA GmbH\n1120 Wien\nWienerbergstraße 59-65', s: 'muster' },
-      A6: { v: 'erlaubte Werte', s: 'fett' }, B6: { v: 'mögliche Zeichen Zylindernummer', s: 'fett' }, C6: { v: 'mögliche Zeichen Schlüsselnummer', s: 'fett' }, D6: { v: 'mögliche Zeichen Sperrkombination', s: 'fett' },
-      B7: { v: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.-', s: 'muster' }, C7: { v: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.-', s: 'muster' }, D7: { v: 'XOZIMxozim', s: 'muster' },
-      A10: { v: 'Längen', s: 'fett' }, B10: { v: 'Maximale Länge Türnummer', s: 'fett' }, C10: { v: 'Maximale Länge Schlüsselnummer', s: 'fett' }, D10: { v: 'Maximale Länge Zylindernummer', s: 'fett' }, E10: { v: 'Maximale Länge Raumbezeichnung', s: 'fett' },
-      B11: { v: 10, s: 'muster' }, C11: { v: 10, s: 'muster' }, D11: { v: 10, s: 'muster' }, E11: { v: 20, s: 'muster' }
-    };
-    /* Druck: Tür- und Schlüsselbezeichnung auf jeder Seite wiederholen, nur
-       den belegten Bereich drucken (mindestens 10 Zeilen für Nachträge von
-       Hand), Querformat auf eine Seitenbreite. */
-    var letzteSpalte = spaltenName(Math.max(8, 7 + blatt.anzahlSpalten));
-    var letzteZeile = 4 + Math.max(10, blatt.anzahlZeilen);
-    return {
-      blaetter: [
-        { name: 'Plan', zellen: blatt.zellen, breiten: breiten, hoehen: blatt.hoehen,
-          verbund: ['D2:E2', 'D3:E3'], fixierung: { spalten: 7, zeilen: 4 },
-          druck: { titel: '$A:$G,$1:$4', bereich: '$A$1:$' + letzteSpalte + '$' + letzteZeile, quer: true, einpassen: true },
-          validierungen: [
-            { bereich: 'H2:CX' + 2, typ: 'whole', op: 'greaterThanOrEqual', f1: '0', fehler: 'Hier die Anzahl der Schlüssel (als ganze Zahl) eintragen' },
-            { bereich: 'H3:CX3', typ: 'textLength', op: 'lessThanOrEqual', f1: 'maxSlNr', fehler: 'Maximal 10 Zeichen!' },
-            { bereich: 'H5:CX504', typ: 'list', f1: '"X,O,Z,I,M"', fehler: 'Erlaubt sind nur X, O, Z, I und M (Sperrkombination).' },
-            { bereich: 'D5:D504', typ: 'whole', op: 'greaterThanOrEqual', f1: '0', fehler: 'Bestellmenge für Zylinder angeben!' },
-            { bereich: 'E5:E504', typ: 'whole', op: 'greaterThanOrEqual', f1: '0', hinweis: 'Wenn "0" Stück ESL bestellt werden, wird die Sperrfunktion für den Eigenschlüssel im Zylinder vorgesehen.\n\nWenn dieses Feld leer gelassen wird gibt es für diesen Zylinder keinen Eigenschlüssel. Nur Zahlenwerte erlaubt!' },
-            { bereich: 'B5:B504', typ: 'textLength', op: 'lessThanOrEqual', f1: 'maxTNr', fehler: 'Hier sind nur 10 Zeichen möglich' },
-            { bereich: 'C5:C504', typ: 'textLength', op: 'lessThanOrEqual', f1: 'maxRaum', fehler: 'Hier sind nur 20 Zeichen möglich!' },
-            { bereich: 'G5:G504', typ: 'textLength', op: 'lessThanOrEqual', f1: 'maxZylNr', fehler: 'Maximal 10 Zeichen!' }
-          ] },
-        { name: 'Vorlagen', zellen: vorlagen, breiten: { A: 3.3, B: 69.3, D: 34.5, E: 34.4, F: 11.4 }, hoehen: { 1: 39.6, 2: 52.8, 6: 37.5, 7: 37.5, 10: 22.5 },
-          verbund: ['A1:A2', 'A6:A7', 'A10:A11'], versteckt: true },
-        bestellBlatt(p)
-      ],
-      namen: { maxRaum: 'Vorlagen!$E$11', maxSlNr: 'Vorlagen!$C$11', maxTNr: 'Vorlagen!$B$11', maxZylNr: 'Vorlagen!$D$11',
-               MusterAn: 'Vorlagen!$C$2', MusterBesitzer: 'Vorlagen!$E$2', MusterBesteller: 'Vorlagen!$D$2', MusterSDO: 'Vorlagen!$B$2',
-               SlNrmgl: 'Vorlagen!$C$7', Sperrmgl: 'Vorlagen!$D$7', ZylNrmgl: 'Vorlagen!$B$7' },
-      warnungen: blatt.warnungen, anzahlSpalten: blatt.anzahlSpalten, anzahlZeilen: blatt.anzahlZeilen
-    };
-  }
-
-  /* Blatt „Bestellung“: Zylinder nach Bauform und Länge, Schlüssel je
-     Spalte, Eigenschlüssel je Zyl.Nr. - die Summen zum Bestellformular */
-  function bestellBlatt(p) {
-    var b = bestellung(p);
-    var z = {}, r = 1;
-    function setze(spalte, wert, stil) { if (wert === '' || wert === null || wert === undefined) return; z[spalte + r] = stil ? { v: wert, s: stil } : { v: wert }; }
-    setze('A', 'Bestellübersicht ' + (p.kunde || p.name || ''), 'fett'); r++;
-    setze('A', b.summeZylinder + ' Zylinder, ' + b.summeSchluessel + ' Schlüssel'); r += 2;
-    if (b.luecken.length) {
-      setze('A', 'Unvollständig: ' + b.luecken.map(function (l) { return l.tuer.nummer || l.tuer.bezeichnung; }).join(', '), 'fett'); r += 2;
-    }
-    setze('A', 'Zylinder', 'fett'); r++;
-    ['Stk.', 'System', 'Bauform', 'Außen', 'Innen', 'Ausführung', 'Türen'].forEach(function (k, i) { setze(spaltenName(i + 1), k, 'kopf'); });
-    r++;
-    b.zylinder.forEach(function (g) {
-      setze('A', g.stk); setze('B', g.system); setze('C', g.bauformLang || g.bauform || '?');
-      var a = parseFloat(String(g.aussen).replace(',', '.')), i = parseFloat(String(g.innen).replace(',', '.'));
-      setze('D', g.aussen ? (isFinite(a) && /^[\d.,]+$/.test(g.aussen) ? a : g.aussen) : (g.brauchtAussen ? '?' : '–'));
-      setze('E', g.innen ? (isFinite(i) && /^[\d.,]+$/.test(g.innen) ? i : g.innen) : (g.brauchtInnen ? '?' : '–'));
-      setze('F', g.ausfuehrung); setze('G', g.tueren.join(', '));
-      r++;
-    });
-    r++;
-    var schl = b.schluessel.filter(function (s) { return s.menge > 0; });
-    if (schl.length) {
-      setze('A', 'Schlüssel', 'fett'); r++;
-      ['Menge', 'Schl.Nr', 'Funktion'].forEach(function (k, i) { setze(spaltenName(i + 1), k, 'kopf'); });
-      r++;
-      schl.forEach(function (s) { setze('A', s.menge); setze('B', s.schlNr); setze('C', s.funktion); r++; });
-      r++;
-    }
-    if (b.eigenschluessel.length) {
-      setze('A', 'Eigenschlüssel (ESL)', 'fett'); r++;
-      ['Menge', 'Zyl.Nr.', 'Tür', 'Inhaber'].forEach(function (k, i) { setze(spaltenName(i + 1), k, 'kopf'); });
-      r++;
-      b.eigenschluessel.forEach(function (x) { setze('A', x.menge); setze('B', x.zylNr); setze('C', x.raum || x.tuer); setze('D', x.inhaber); r++; });
-    }
-    return { name: 'Bestellung', zellen: z, breiten: { A: 8, B: 16, C: 24, D: 9, E: 9, F: 30, G: 50 } };
-  }
-
-  /* Dateiname: wie die PDFs, aber .xlsx */
-  function dateiName(p, art) {
-    var basis = global.Reports && global.Reports.dateiName ? global.Reports.dateiName(p, art === 'kreuz' ? 'Kreuzschliessplan-EVVA' : 'Europlan-EVVA') : 'Schliessplan.pdf';
-    return basis.replace(/\.pdf$/i, '.xlsx');
-  }
-
   /* Lesbare Tabelle (für MCP, Tests und Prüfungen) */
   function alsText(plan) {
     var kopf = ['Zyl.Nr', 'Tür', 'ESL'].concat(plan.spalten.map(function (s) { return s.schlNr || '?'; }));
@@ -5759,289 +5657,14 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   }
 
   global.Europlan = {
-    ZEICHEN: ZEICHEN, ZEICHEN_TEXT: ZEICHEN_TEXT, SPALTEN_MAX: SPALTEN_MAX,
+    ZEICHEN: ZEICHEN, ZEICHEN_TEXT: ZEICHEN_TEXT,
     analyse: analyse, europlan: europlan, kreuzplan: kreuzplan,
     moeglicheZeichen: moeglicheZeichen, zelleSetzen: zelleSetzen, inhaberAnlegen: inhaberAnlegen,
     eslSetzen: eslSetzen, tuerAnlegen: tuerAnlegen, gruppenMenge: gruppenMenge, eigeneSpalte: eigeneSpalte, bestellung: bestellung,
     zentralBenennen: zentralBenennen, vorschlagUebernehmen: vorschlagUebernehmen, vorschlagAusblenden: vorschlagAusblenden,
-    evvaBlatt: evvaBlatt, evvaMappe: evvaMappe, dateiName: dateiName, alsText: alsText, spaltenName: spaltenName
+    alsText: alsText
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Europlan; }
-})(typeof window !== 'undefined' ? window : globalThis);
-
-
-/* ==== js/xlsx.js ==== */
-/* =============================================================================
- * xlsx.js — Ein kleiner Schreiber für Excel-Arbeitsmappen (.xlsx)
- *
- * Ohne Fremdbibliothek, damit es auch in der Einzeldatei und ohne Netz
- * läuft. Eine .xlsx ist ein ZIP mit XML-Dateien; hier wird beides selbst
- * geschrieben: das ZIP ohne Kompression (Methode „store“, mit CRC-32), die
- * Blätter mit eingebetteten Zeichenketten (inlineStr), ein paar Formaten,
- * Spaltenbreiten, Zeilenhöhen, verbundenen Zellen, fixierten Zeilen und
- * Spalten, versteckten Blättern, Namen und Gültigkeitsregeln.
- *
- * Aufruf: XLSX.erzeugen({ blaetter: [{ name, zellen: { A1: { v, s } }, breiten,
- *         hoehen, verbund, fixierung, versteckt, validierungen, druck }], namen,
- *         fassung })
- * liefert ein Uint8Array. Formate (s): fett, kopf, umbruch, fettUmbruch,
- * mitte, muster, senkrecht, senkrechtFett (Text um 90 Grad gedreht, Schrift 8),
- * zahlKlein (Schrift 8, auf Zellbreite verkleinert).
- * druck: { titel: '$A:$G,$1:$4', bereich: '$A$1:$R$20', quer: true,
- *          einpassen: true } setzt Wiederholungszeilen, Druckbereich,
- * Querformat und die Anpassung auf eine Seitenbreite.
- * ========================================================================== */
-(function (global) {
-  'use strict';
-
-  /* --- ZIP (store) ------------------------------------------------------- */
-  var CRC_TABELLE = (function () {
-    var t = new Uint32Array(256);
-    for (var n = 0; n < 256; n++) {
-      var c = n;
-      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-      t[n] = c >>> 0;
-    }
-    return t;
-  })();
-  function crc32(bytes) {
-    var c = 0xFFFFFFFF;
-    for (var i = 0; i < bytes.length; i++) c = CRC_TABELLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-    return (c ^ 0xFFFFFFFF) >>> 0;
-  }
-  function utf8(text) {
-    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
-    var aus = [];
-    for (var i = 0; i < text.length; i++) {
-      var c = text.charCodeAt(i);
-      if (c < 0x80) aus.push(c);
-      else if (c < 0x800) aus.push(0xC0 | (c >> 6), 0x80 | (c & 63));
-      else if (c >= 0xD800 && c < 0xDC00 && i + 1 < text.length) {
-        var d = text.charCodeAt(++i), cp = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00);
-        aus.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
-      } else aus.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    }
-    return new Uint8Array(aus);
-  }
-  function le16(n) { return [n & 255, (n >> 8) & 255]; }
-  function le32(n) { return [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255]; }
-  function dosZeit() {
-    var d = new Date();
-    var zeit = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
-    var datum = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
-    return { zeit: zeit, datum: datum };
-  }
-  function zip(dateien) {
-    var teile = [], zentral = [], versatz = 0, dz = dosZeit();
-    dateien.forEach(function (f) {
-      var name = utf8(f.name), inhalt = typeof f.inhalt === 'string' ? utf8(f.inhalt) : f.inhalt;
-      var crc = crc32(inhalt);
-      var kopf = [].concat([0x50, 0x4B, 3, 4], le16(20), le16(0x0800), le16(0), le16(dz.zeit), le16(dz.datum),
-        le32(crc), le32(inhalt.length), le32(inhalt.length), le16(name.length), le16(0));
-      teile.push(new Uint8Array(kopf), name, inhalt);
-      zentral.push([[].concat([0x50, 0x4B, 1, 2], le16(20), le16(20), le16(0x0800), le16(0), le16(dz.zeit), le16(dz.datum),
-        le32(crc), le32(inhalt.length), le32(inhalt.length), le16(name.length), le16(0), le16(0), le16(0), le16(0),
-        le32(0), le32(versatz)), name]);
-      versatz += kopf.length + name.length + inhalt.length;
-    });
-    var zentralStart = versatz, zentralLaenge = 0;
-    zentral.forEach(function (e) { var k = new Uint8Array(e[0]); teile.push(k, e[1]); zentralLaenge += k.length + e[1].length; });
-    teile.push(new Uint8Array([].concat([0x50, 0x4B, 5, 6], le16(0), le16(0), le16(dateien.length), le16(dateien.length),
-      le32(zentralLaenge), le32(zentralStart), le16(0))));
-    var gesamt = teile.reduce(function (n, t) { return n + t.length; }, 0);
-    var aus = new Uint8Array(gesamt), pos = 0;
-    teile.forEach(function (t) { aus.set(t, pos); pos += t.length; });
-    return aus;
-  }
-
-  /* --- XML-Helfer ---------------------------------------------------------- */
-  function x(text) {
-    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-  }
-  /* In Attributen würde ein Zeilenumbruch zum Leerzeichen normalisiert */
-  function xa(text) { return x(text).replace(/\n/g, '&#10;').replace(/\r/g, ''); }
-  var FORMATE = ['standard', 'fett', 'kopf', 'umbruch', 'fettUmbruch', 'mitte', 'muster', 'senkrecht', 'senkrechtFett', 'zahlKlein'];
-  /* Blattname in einer Formel: in Hochkommas, ein Hochkomma im Namen verdoppelt */
-  function blattRef(name) { return "'" + String(name).replace(/'/g, "''") + "'!"; }
-  function formatIndex(name) { var i = FORMATE.indexOf(name || 'standard'); return i < 0 ? 0 : i; }
-  function spaltenIndex(ref) {
-    var m = /^([A-Z]+)(\d+)$/.exec(ref); if (!m) return null;
-    var n = 0; for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
-    return { spalte: n, zeile: parseInt(m[2], 10), buchstaben: m[1] };
-  }
-  function spaltenName(n) { var s = ''; while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
-
-  function blattXml(blatt) {
-    var zeilen = {};
-    var maxSpalte = 1, maxZeile = 1;
-    Object.keys(blatt.zellen || {}).forEach(function (ref) {
-      var si = spaltenIndex(ref); if (!si) return;
-      var z = blatt.zellen[ref]; if (z === null || z === undefined) return;
-      (zeilen[si.zeile] = zeilen[si.zeile] || []).push({ ref: ref, spalte: si.spalte, zelle: typeof z === 'object' ? z : { v: z } });
-      if (si.spalte > maxSpalte) maxSpalte = si.spalte;
-      if (si.zeile > maxZeile) maxZeile = si.zeile;
-    });
-    var druck = blatt.druck || null;
-    var aus = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'];
-    /* Die Seitenanpassung muss vor allem anderen stehen (Reihenfolge im Schema) */
-    if (druck && druck.einpassen) aus.push('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
-    aus.push('<dimension ref="A1:' + spaltenName(maxSpalte) + maxZeile + '"/>');
-    var fix = blatt.fixierung;
-    aus.push('<sheetViews><sheetView workbookViewId="0"' + (blatt.erste ? ' tabSelected="1"' : '') + '>');
-    if (fix && (fix.spalten || fix.zeilen)) {
-      var ziel = spaltenName((fix.spalten || 0) + 1) + ((fix.zeilen || 0) + 1);
-      aus.push('<pane' + (fix.spalten ? ' xSplit="' + fix.spalten + '"' : '') + (fix.zeilen ? ' ySplit="' + fix.zeilen + '"' : '') +
-        ' topLeftCell="' + ziel + '" activePane="bottomRight" state="frozen"/>');
-      aus.push('<selection pane="bottomRight" activeCell="' + ziel + '" sqref="' + ziel + '"/>');
-    }
-    aus.push('</sheetView></sheetViews>');
-    aus.push('<sheetFormatPr defaultRowHeight="12.75"/>');
-    var breiten = blatt.breiten || {};
-    var bKeys = Object.keys(breiten).map(function (k) { return { n: spaltenIndex(k + '1').spalte, w: breiten[k] }; }).sort(function (a, b) { return a.n - b.n; });
-    if (bKeys.length) {
-      aus.push('<cols>');
-      bKeys.forEach(function (b) { aus.push('<col min="' + b.n + '" max="' + b.n + '" width="' + (Math.round(b.w * 100) / 100) + '" customWidth="1"/>'); });
-      aus.push('</cols>');
-    }
-    aus.push('<sheetData>');
-    var hoehen = blatt.hoehen || {};
-    var zeilenNummern = Object.keys(zeilen).map(Number);
-    Object.keys(hoehen).forEach(function (h) { if (zeilenNummern.indexOf(Number(h)) === -1) zeilenNummern.push(Number(h)); });
-    zeilenNummern.sort(function (a, b) { return a - b; }).forEach(function (nr) {
-      var h = hoehen[nr];
-      aus.push('<row r="' + nr + '"' + (h ? ' ht="' + h + '" customHeight="1"' : '') + '>');
-      (zeilen[nr] || []).sort(function (a, b) { return a.spalte - b.spalte; }).forEach(function (e) {
-        var z = e.zelle, s = formatIndex(z.s);
-        var attr = ' r="' + e.ref + '"' + (s ? ' s="' + s + '"' : '');
-        if (typeof z.v === 'number' && isFinite(z.v)) aus.push('<c' + attr + '><v>' + z.v + '</v></c>');
-        else if (z.f) aus.push('<c' + attr + '><f>' + x(z.f) + '</f></c>');
-        else if (z.v === null || z.v === undefined || z.v === '') { if (s) aus.push('<c' + attr + '/>'); }
-        else aus.push('<c' + attr + ' t="inlineStr"><is><t xml:space="preserve">' + x(z.v) + '</t></is></c>');
-      });
-      aus.push('</row>');
-    });
-    aus.push('</sheetData>');
-    if (blatt.verbund && blatt.verbund.length) {
-      aus.push('<mergeCells count="' + blatt.verbund.length + '">');
-      blatt.verbund.forEach(function (v) { aus.push('<mergeCell ref="' + x(v) + '"/>'); });
-      aus.push('</mergeCells>');
-    }
-    if (blatt.validierungen && blatt.validierungen.length) {
-      aus.push('<dataValidations count="' + blatt.validierungen.length + '">');
-      blatt.validierungen.forEach(function (v) {
-        aus.push('<dataValidation type="' + x(v.typ) + '"' + (v.op ? ' operator="' + x(v.op) + '"' : '') + ' allowBlank="1" showInputMessage="1" showErrorMessage="1"' +
-          (v.hinweis ? ' prompt="' + xa(v.hinweis) + '"' : '') + (v.fehler ? ' error="' + xa(v.fehler) + '"' : '') + ' sqref="' + x(v.bereich) + '">' +
-          (v.f1 !== undefined ? '<formula1>' + x(v.f1) + '</formula1>' : '') + (v.f2 !== undefined ? '<formula2>' + x(v.f2) + '</formula2>' : '') + '</dataValidation>');
-      });
-      aus.push('</dataValidations>');
-    }
-    aus.push('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>');
-    /* Druck: A4 (paperSize 9), Querformat, auf eine Seitenbreite einpassen; die Höhe bleibt frei (0) */
-    if (druck) {
-      aus.push('<pageSetup paperSize="9"' + (druck.quer ? ' orientation="landscape"' : ' orientation="portrait"') +
-        (druck.einpassen ? ' fitToWidth="1" fitToHeight="0"' : '') + '/>');
-    }
-    aus.push('</worksheet>');
-    return aus.join('');
-  }
-
-  var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font>' +
-    '<font><sz val="8"/><name val="Arial"/></font><font><b/><sz val="8"/><name val="Arial"/></font></fonts>' +
-    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FFC0C0C0"/><bgColor indexed="64"/></patternFill></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFCC99"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="10">' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +                                                                        /* 0 standard */
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +                                                          /* 1 fett */
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' + /* 2 kopf */
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +         /* 3 umbruch */
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' + /* 4 fettUmbruch */
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +  /* 5 mitte */
-    '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' + /* 6 muster */
-    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="bottom" textRotation="90"/></xf>' + /* 7 senkrecht */
-    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="bottom" textRotation="90"/></xf>' + /* 8 senkrechtFett */
-    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' + /* 9 zahlKlein */
-    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
-
-  function erzeugen(mappe) {
-    var blaetter = (mappe.blaetter || []).map(function (b, i) { b.erste = i === 0; return b; });
-    var dateien = [];
-    dateien.push({ name: '[Content_Types].xml', inhalt: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-      '<Default Extension="xml" ContentType="application/xml"/>' +
-      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-      blaetter.map(function (b, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') +
-      '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
-      '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
-      '</Types>' });
-    dateien.push({ name: '_rels/.rels', inhalt: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
-      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
-      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
-      '</Relationships>' });
-    var jetzt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    dateien.push({ name: 'docProps/core.xml', inhalt: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-      '<dc:title>' + x(mappe.titel || 'Schließplan') + '</dc:title><dc:creator>' + x(mappe.ersteller || 'Aufmaß-Werkzeug') + '</dc:creator>' +
-      '<dcterms:created xsi:type="dcterms:W3CDTF">' + jetzt + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + jetzt + '</dcterms:modified>' +
-      '</cp:coreProperties>' });
-    /* Die Fassung des Werkzeugs steht in app.xml. In Node (Tests, Skripte)
-       gibt es AppKern nicht, dann kommt sie aus mappe.fassung oder fehlt. */
-    var fassung = mappe.fassung || (global.AppKern && global.AppKern.FASSUNG) || '';
-    dateien.push({ name: 'docProps/app.xml', inhalt: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>' + x(mappe.ersteller || 'Aufmaß-Werkzeug') + '</Application>' +
-      (fassung ? '<AppVersion>' + x(fassung) + '</AppVersion>' : '') + '</Properties>' });
-    var wb = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
-      '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="20000" windowHeight="10000" activeTab="0"/></bookViews><sheets>'];
-    blaetter.forEach(function (b, i) {
-      wb.push('<sheet name="' + x(b.name || ('Blatt' + (i + 1))) + '" sheetId="' + (i + 1) + '"' + (b.versteckt ? ' state="hidden"' : '') + ' r:id="rId' + (i + 1) + '"/>');
-    });
-    wb.push('</sheets>');
-    var namen = mappe.namen || {};
-    var namenKeys = Object.keys(namen);
-    /* Druckbereich und Wiederholungszeilen sind Namen je Blatt (localSheetId) */
-    var druckNamen = [];
-    blaetter.forEach(function (b, i) {
-      var d = b.druck; if (!d) return;
-      var ref = blattRef(b.name || ('Blatt' + (i + 1)));
-      if (d.titel) druckNamen.push('<definedName name="_xlnm.Print_Titles" localSheetId="' + i + '">' + x(String(d.titel).split(',').map(function (t) { return ref + t.trim(); }).join(',')) + '</definedName>');
-      if (d.bereich) druckNamen.push('<definedName name="_xlnm.Print_Area" localSheetId="' + i + '">' + x(ref + d.bereich) + '</definedName>');
-    });
-    if (namenKeys.length || druckNamen.length) {
-      wb.push('<definedNames>');
-      druckNamen.forEach(function (dn) { wb.push(dn); });
-      namenKeys.forEach(function (n) { wb.push('<definedName name="' + x(n) + '">' + x(namen[n]) + '</definedName>'); });
-      wb.push('</definedNames>');
-    }
-    wb.push('<calcPr calcId="0"/></workbook>');
-    dateien.push({ name: 'xl/workbook.xml', inhalt: wb.join('') });
-    dateien.push({ name: 'xl/_rels/workbook.xml.rels', inhalt: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      blaetter.map(function (b, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
-      '<Relationship Id="rId' + (blaetter.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
-      '</Relationships>' });
-    dateien.push({ name: 'xl/styles.xml', inhalt: STYLES });
-    blaetter.forEach(function (b, i) { dateien.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', inhalt: blattXml(b) }); });
-    return zip(dateien);
-  }
-
-  function alsBlob(mappe) {
-    var bytes = erzeugen(mappe);
-    return new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  }
-
-  global.XLSX = { erzeugen: erzeugen, alsBlob: alsBlob, crc32: crc32, spaltenName: spaltenName, MIME: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
-  if (typeof module !== 'undefined' && module.exports) { module.exports = global.XLSX; }
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
@@ -6434,6 +6057,10 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     var s = String(text == null ? '' : text);
     if (this.textBreite(s, groesse, fett) <= maxBreite) return s;
     if (this.textBreite(ELLIPSE, groesse, fett) > maxBreite) return '';
+    /* Ein sehr langer Text (eine Import-Datei kann ihn mitbringen) wird erst
+       grob gekürzt: Zeichen für Zeichen von hinten dauerte er Minuten. Die
+       Länge halbiert sich, solange auch die Hälfte noch zu breit ist. */
+    while (s.length > 64 && this.textBreite(s.slice(0, s.length >> 1), groesse, fett) > maxBreite) { s = s.slice(0, s.length >> 1); }
     while (s.length > 0 && this.textBreite(s + ELLIPSE, groesse, fett) > maxBreite) {
       s = s.slice(0, -1);
     }
@@ -7885,7 +7512,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * steht, nach Art zusammengefasst. */
   function medienArtenText(projekt, s) {
     var leute = M.spaltenMitglieder(projekt, s);
-    var nachTyp = {}, reihenfolge = [];
+    var nachTyp = Object.create(null), reihenfolge = [];
     function zaehlen(liste) {
       liste.forEach(function (m) {
         var typ = m.typ || '';
@@ -7995,7 +7622,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * 2b) EUROPLAN - der Plan in der Schreibweise der Hersteller
    * Zylinder als Zeilen mit Zyl.Nr., Stk., ESL und Type; Schlüssel als
    * Spalten mit drei Kopfzeilen (Funktion, Menge, Schl.Nr) und den Zeichen
-   * X, I, Z, M, O. Layout wie das EVVA-Bestellformular.
+   * X, I, Z, M, O - die Schreibweise, in der EVVA und Winkhaus lesen.
    * ====================================================================== */
   function europlan(projekt, einstellungen, optionen) {
     optionen = optionen || {};
@@ -8568,15 +8195,43 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     return new Promise(function (fertig) {
       var t;
       try { t = d.transaction([STORE_PROJEKTE, STORE_ABGLEICH], 'readwrite'); } catch (e) { return fertig(); }
+      /* Je Aufmaß gehören Stand und Abgleichsatz zusammen - sie werden
+         gemeinsam beurteilt, nicht jeder für sich. */
+      var nachId = {};
       schluessel.forEach(function (k) {
         var wert = lsLesen(k, null);
-        if (!wert || typeof wert !== 'object' || !wert.id) return;
-        var istProjekt = k.indexOf(LS_PRAEFIX + 'projekt.') === 0;
-        var ablage = t.objectStore(istProjekt ? STORE_PROJEKTE : STORE_ABGLEICH);
-        var da = ablage.get(wert.id);
-        da.onsuccess = function () {
-          var feld = istProjekt ? 'geaendert' : 'zuletzt';
-          if (!da.result || String(wert[feld] || '') > String(da.result[feld] || '')) ablage.put(wert);
+        if (!wert || typeof wert !== 'object' || typeof wert.id !== 'string' || !wert.id) return;
+        var art = k.indexOf(LS_PRAEFIX + 'projekt.') === 0 ? 'projekt' : 'satz';
+        if (!Object.prototype.hasOwnProperty.call(nachId, wert.id)) nachId[wert.id] = {};
+        nachId[wert.id][art] = wert;
+      });
+      var projekte = t.objectStore(STORE_PROJEKTE), saetze = t.objectStore(STORE_ABGLEICH);
+      Object.keys(nachId).forEach(function (id) {
+        var neu = nachId[id];
+        var a = projekte.get(id);
+        a.onsuccess = function () {
+          var b = saetze.get(id);
+          b.onsuccess = function () {
+            var altP = a.result, altS = b.result;
+            /* In der Datenbank liegt ungesendete Arbeit an diesem Aufmaß. Der
+               Notspeicher hat es in der gestörten Sitzung höchstens frisch vom
+               Server geholt - sein Stand ist jünger, kennt diese Arbeit aber
+               nicht. Die Datenbank bleibt deshalb, wie sie ist. Wurde auch im
+               Notspeicher daran gearbeitet, kommt dessen Stand als eigenes
+               Aufmaß daneben: Verloren geht keiner von beiden. */
+            if (altP && altS && altS.schmutzig && !altS.geloescht) {
+              if (neu.projekt && neu.satz && neu.satz.schmutzig && !neu.satz.geloescht) {
+                var daneben = neu.projekt;
+                daneben.id = 'prj-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+                daneben.name = String(daneben.name || daneben.kunde || 'Aufmaß') + ' (aus dem Notspeicher)';
+                projekte.put(daneben);
+                saetze.put({ id: daneben.id, version: 0, basis: null, schmutzig: true, fehler: '', zuletzt: new Date().toISOString() });
+              }
+              return;
+            }
+            if (neu.projekt && (!altP || String(neu.projekt.geaendert || '') > String(altP.geaendert || ''))) projekte.put(neu.projekt);
+            if (neu.satz && (!altS || String(neu.satz.zuletzt || '') > String(altS.zuletzt || ''))) saetze.put(neu.satz);
+          };
         };
       });
       t.oncomplete = function () {
@@ -8723,6 +8378,29 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * Speichert der Abgleich selbst etwas, das er gerade empfangen hat, wird
    * nicht gemeldet: Sonst schickte das Gerät sofort zurück, was es eben
    * bekommen hat. */
+  /* --- Mehrere Fenster desselben Browsers --------------------------------- */
+  /* Alle Fenster teilen sich die Datenbank, aber jedes hat das geöffnete
+     Aufmaß für sich im Arbeitsspeicher. Speichert eines, wissen die anderen
+     nichts davon - und schrieben beim nächsten eigenen Speichern ihren
+     alten Stand darüber. Deshalb sagt jedes Fenster den anderen Bescheid;
+     was die daraus machen, steht in abgleich.js (andereStelle). */
+  var FENSTER = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  var kanal = null, beiAndererStelle = null;
+  try {
+    if (typeof global.BroadcastChannel === 'function') {
+      kanal = new global.BroadcastChannel('aufmass-tool-speicher');
+      kanal.onmessage = function (e) {
+        var d = e && e.data;
+        if (!d || typeof d !== 'object' || d.von === FENSTER || typeof d.id !== 'string' || !beiAndererStelle) return;
+        try { beiAndererStelle({ art: String(d.art || ''), id: d.id }); } catch (x) { /* nie im Weg stehen */ }
+      };
+    }
+  } catch (e) { kanal = null; }
+  function anderenSagen(art, id) {
+    if (!kanal || !id) return;
+    try { kanal.postMessage({ art: art, id: String(id), von: FENSTER }); } catch (e) { /* dann ohne */ }
+  }
+
   function projektSpeichern(projekt, optionen) {
     projekt.geaendert = new Date().toISOString();
     return oeffnen().then(function (d) {
@@ -8736,6 +8414,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       }
       return schreiben(STORE_PROJEKTE, function (s) { return s.put(projekt); }).then(function () { return projekt; });
     }).then(function (gespeichert) {
+      anderenSagen('gespeichert', gespeichert && gespeichert.id);
       if (global.Abgleich && !(optionen && optionen.vomAbgleich)) {
         try { global.Abgleich.projektGeaendert(gespeichert); } catch (e) { /* nie im Weg stehen */ }
       }
@@ -8747,7 +8426,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     return oeffnen().then(function (d) {
       if (!d) { global.localStorage.removeItem(LS_PRAEFIX + 'projekt.' + id); return true; }
       return schreiben(STORE_PROJEKTE, function (s) { return s.delete(id); }).then(function () { return true; });
-    });
+    }).then(function (ok) { anderenSagen('geloescht', id); return ok; });
   }
 
   /* --- Abgleichstände ------------------------------------------------------ */
@@ -8900,6 +8579,15 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   /* Größte Datei, die der Import überhaupt liest (Fotos eingerechnet). */
   var IMPORT_MAX = 64 * 1024 * 1024;
 
+  /* Die Kennung des Aufmaßes ist Schlüssel im Speicher und Teil der Adresse
+     beim Abgleich. Eine, die der Server nicht annimmt, wird beim Einlesen
+     ersetzt - sonst ließe sich das Aufmaß nie abgleichen. */
+  function eingelesen(roh) {
+    var p = global.Model.migriere(roh);
+    if (!global.Model.kennungSicher(p.id)) p.id = global.Model.uid('prj');
+    return p;
+  }
+
   function importParsen(text) {
     var daten;
     try { daten = JSON.parse(text); }
@@ -8909,7 +8597,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
        die muss sich auch wieder einlesen lassen, gerade im Ernstfall. */
     if (daten && daten.typ === 'schliessanlagen-aufmass-sicherung' && Array.isArray(daten.projekte)) {
       var projekte = daten.projekte.filter(function (x) { return x && Array.isArray(x.tueren); })
-        .map(function (x) { return global.Model.migriere(x); });
+        .map(eingelesen);
       if (!projekte.length) throw new Error('Die Sicherung enthält kein Aufmaß-Projekt.');
       return { projekt: projekte[0], projekte: projekte, sicherung: true, einstellungen: null };
     }
@@ -8919,7 +8607,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     else if (daten && Array.isArray(daten.tueren)) projekt = daten;          /* blankes Projekt */
     else throw new Error('Die Datei enthält kein Aufmaß-Projekt.');
 
-    var migriert = global.Model.migriere(projekt);
+    var migriert = eingelesen(projekt);
     return { projekt: migriert, projekte: [migriert], sicherung: false, einstellungen: daten.einstellungen || null };
   }
 
@@ -8927,7 +8615,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   function projektKlonen(projekt, neuerName) {
     var kopie = JSON.parse(JSON.stringify(projekt));
     var M = global.Model;
-    var idMap = {};
+    var idMap = Object.create(null);
     kopie.id = M.uid('prj');
     kopie.name = neuerName || (kopie.name + ' (Kopie)');
     kopie.erstellt = new Date().toISOString();
@@ -8938,7 +8626,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       k.id = idMap[k.id];
       if (k.parentId) k.parentId = idMap[k.parentId] || null;
     });
-    var tuerMap = {}, schlMap = {};
+    var tuerMap = Object.create(null), schlMap = Object.create(null);
     kopie.tueren.forEach(function (t) {
       tuerMap[t.id] = M.uid('tur'); t.id = tuerMap[t.id];
       if (t.strukturId) t.strukturId = idMap[t.strukturId] || null;
@@ -9101,7 +8789,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     fotoVerarbeiten: fotoVerarbeiten,
     speicherInfo: speicherInfo,
     projektGroesse: projektGroesse,
-    nutztFallback: function () { return nutztFallback; }
+    nutztFallback: function () { return nutztFallback; },
+    /* Ein anderes Fenster hat ein Aufmaß gespeichert oder gelöscht */
+    beiAndererStelle: function (fn) { beiAndererStelle = (typeof fn === 'function') ? fn : null; }
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Store; }
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -9124,7 +8814,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   var MAX_SCHRITTE = 60;
 
   var schritte = [];        // [{ stand: '<json>', beschreibung, zeit }]
-  var bilder = {};          // fotoId -> dataUrl
+  var bilder = Object.create(null);   // fotoId -> dataUrl
   var projektId = null;
   var beiAenderung = null;  // Rückmeldung an die Oberfläche
 
@@ -9154,7 +8844,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
 
   /* Bilder freigeben, die in keinem Stand mehr vorkommen. */
   function bilderAufraeumen(aktuellesProjekt) {
-    var gebraucht = {};
+    var gebraucht = Object.create(null);
     function sammeln(p) {
       (p.tueren || []).forEach(function (t) {
         (t.fotos || []).forEach(function (f) { if (f && f.id) gebraucht[f.id] = true; });
@@ -9172,14 +8862,14 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   /* Beim Öffnen eines Projekts beginnt ein neuer Verlauf. */
   function beginnen(projekt) {
     schritte = [];
-    bilder = {};
+    bilder = Object.create(null);
     projektId = projekt ? projekt.id : null;
     melden();
   }
 
   function beenden() {
     schritte = [];
-    bilder = {};
+    bilder = Object.create(null);
     projektId = null;
     melden();
   }
@@ -9203,9 +8893,17 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   }
 
   /* Letzten Stand wiederherstellen. Gibt das wiederhergestellte Projekt
-   * zurück oder null, wenn es nichts zurückzunehmen gibt. */
-  function zurueck() {
+   * zurück oder null, wenn es nichts zurückzunehmen gibt.
+   * aktuell: der Stand von jetzt. Bilddaten, die erst nach dem gemerkten
+   * Schritt eingetroffen sind (nachgeladen vom Server), kommen von dort -
+   * sonst stünde das Foto nach dem Zurücknehmen leer da. */
+  function zurueck(aktuell) {
     if (!schritte.length) return null;
+    ((aktuell && aktuell.id === projektId && aktuell.tueren) || []).forEach(function (t) {
+      ((t && t.fotos) || []).forEach(function (f) {
+        if (f && f.id && f.dataUrl && !bilder[f.id]) bilder[f.id] = f.dataUrl;
+      });
+    });
     var schritt = schritte.pop();
     var projekt;
     try { projekt = einlagern(schritt.stand); }
@@ -9359,9 +9057,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   function text(wert, max) {
     if (wert === null || wert === undefined || (typeof wert !== 'string' && typeof wert !== 'number' && typeof wert !== 'boolean')) return '';
     var t = String(wert).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-    /* nie mitten in einem Zeichenpaar (Emoji) abschneiden - ein halbes Paar ist kein gültiger Text */
-    if (/[\uD800-\uDBFF]$/.test(t)) t = t.slice(0, -1);
-    return t;
+    /* Halbe Zeichenpaare (ein durchgeschnittenes Emoji) sowie U+FFFE und U+FFFF sind kein gültiger Text */
+    return t.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]|[\uFFFE\uFFFF]/g, function (z) { return z.length === 2 ? z : ''; });
   }
   function kennung(wert) {
     if (typeof wert !== 'string' && typeof wert !== 'number') return '';
@@ -10050,7 +9747,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           var sp = M.spalteFuer(projekt, art, id);
           var gesetzt = 0;
           for (var i = 0; i < tIds.length && i < zellen.length; i++) {
-            var wert = zeichenZuWert(zellen[i]);
+            /* Der Kunde setzt Kreuze, sonst nichts: Ein Zeitprofil oder ein
+               „geplant“ kann er auch in seiner neuen Spalte nicht vergeben. */
+            var wert = zeichenZuWert(zellen[i]) === 'ja' ? 'ja' : 'nein';
             if (wert === 'nein' || !tuerVon(tIds[i])) continue;
             /* Was schon so im Plan steht (eine frühere Rückmeldung), zählt nicht noch einmal */
             if (vorhanden && M.getBerechtigung(projekt, tIds[i], sp.id) === wert) continue;
@@ -10083,7 +9782,6 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         name: text(antwort.fr.name, 120),
         funktion: text(antwort.fr.funktion, 120),
         art: antwort.fr.art === 'nachtraeglich' ? 'nachtraeglich' : 'mit_antwort',
-        code: optionen.code || '',
         stand: M.freigabeStand(projekt)
       };
       e.freigabe = { name: projekt.freigabe.name, funktion: projekt.freigabe.funktion, art: projekt.freigabe.art };
@@ -11433,7 +11131,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      Anmeldeseite und in der Abgleich-Übersicht, damit man auf jedem Gerät
      in einer Sekunde sieht, welcher Stand dort läuft. Muss mit FASSUNG in
      sw.js übereinstimmen - der Prüflauf achtet darauf. */
-  var FASSUNG = '1.8.0';
+  var FASSUNG = '1.9.0';
 
   /* =========================================================================
    * DOM-Hilfsmittel
@@ -12092,7 +11790,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
   /* Letzten Arbeitsschritt zurücknehmen. */
   function schrittZurueck() {
     if (!Zustand.projekt || !global.Verlauf) return null;
-    var ergebnis = global.Verlauf.zurueck();
+    var ergebnis = global.Verlauf.zurueck(Zustand.projekt);
     if (!ergebnis) return null;
     ergebnis.projekt.id = Zustand.projekt.id;
     Zustand.projekt = ergebnis.projekt;
@@ -12105,6 +11803,12 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     el: el, leeren: leeren, $: $, toast: toast,
     toastBereich: toastBereich,
     dialogOeffnen: dialogOeffnen, bestaetigen: bestaetigen, textAbfragen: textAbfragen,
+    /* Alle offenen Dialoge schließen, den obersten zuerst - wenn das Aufmaß
+       darunter nicht mehr da ist (auf einem anderen Gerät oder in einem
+       anderen Fenster gelöscht). */
+    alleDialogeSchliessen: function () {
+      offeneDialoge.slice().reverse().forEach(function (zu) { try { zu(); } catch (e) {} });
+    },
     tastenNavigation: tastenNavigation, scrollHinweis: scrollHinweis,
     Zustand: Zustand, alsGeaendertMarkieren: alsGeaendertMarkieren, speichern: speichern,
     projektOeffnenIntern: projektOeffnenIntern,
@@ -12188,9 +11892,21 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         return;
       }
       var raster = el('div', { class: 'projekt-raster' });
+      /* Ein einzelnes beschädigtes Aufmaß darf nicht die ganze Übersicht leeren */
       projekte.forEach(function (p) {
-        var s = M.statistik(p);
-        raster.appendChild(el('div', {
+        var karte;
+        try { karte = projektKarte(p); } catch (e) { karte = beschaedigteKarte(p); }
+        raster.appendChild(karte);
+      });
+      function statistikZu(p) {
+        /* Die Übersicht liest den Speicher ungeprüft. Was ein Abgleich oder ein
+           Absturz unvollständig hinterlassen hat, wird für die Zahlen geordnet. */
+        try { return M.statistik(p); }
+        catch (e) { return M.statistik(M.migriere(JSON.parse(JSON.stringify(p)))); }
+      }
+      function projektKarte(p) {
+        var s = statistikZu(p);
+        return el('div', {
           class: 'projekt-karte',
           onclick: function (e) { if (!e.target.closest('button')) projektOeffnen(p.id, neuLaden); }
         }, [
@@ -12236,8 +11952,21 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
                   });
               } })
           ])
-        ]));
-      });
+        ]);
+      }
+      function beschaedigteKarte(p) {
+        var name = (p && typeof p.kunde === 'string' && p.kunde) || (p && typeof p.name === 'string' && p.name) || 'Aufmaß ohne Namen';
+        return el('div', { class: 'projekt-karte beschaedigt' }, [
+          el('div', { class: 'titel', text: name }),
+          el('div', { class: 'meldung warn', text: 'Dieses Aufmaß ist unvollständig gespeichert und lässt sich hier nicht anzeigen. ' +
+            'Bitte als Datei sichern und melden. Auf einem anderen Gerät oder in einer Sicherung kann ein vollständiger Stand liegen.' }),
+          el('div', { class: 'aktionen' }, [
+            el('button', { class: 'klein', text: 'Als Datei sichern', onclick: function () {
+              Store.dateiHerunterladen(JSON.stringify(p, null, 1), 'Aufmass_beschaedigt.json', 'application/json');
+            } })
+          ])
+        ]);
+      }
       listenBereich.appendChild(raster);
 
       Store.speicherInfo().then(function (info) {
@@ -12249,6 +11978,10 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
                 (Store.nutztFallback() ? '  ·  Hinweis: Es wird der einfache Browserspeicher genutzt (begrenzte Kapazität).' : '')
         }));
       });
+    }).catch(function (f) {
+      A.leeren(listenBereich);
+      listenBereich.appendChild(el('div', { class: 'meldung fehler', text: 'Die Projekte ließen sich nicht laden: ' +
+        ((f && f.message) || 'Speicher nicht erreichbar.') + ' Bitte die Seite neu laden.' }));
     });
   }
 
@@ -13303,7 +13036,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
    * Zahlenfeld schreibt Apples "Kritzeln" nicht hinein. Ein Komma wird
    * angenommen (27,5) und wie ein Punkt behandelt.
    */
-  function massFeld(objekt, schluessel, beschriftung, werte, platzhalter, beiAenderung) {
+  function massFeld(objekt, schluessel, beschriftung, werte, platzhalter, beiAenderung, leerText) {
     var behaelter = el('div', { class: 'feld', 'data-feld': schluessel });
     var reinText = String(beschriftung).replace(/<[^>]*>/g, '').trim();
     var einheit = /mm|cm/.test(String(beschriftung)) ? ' mm' : '';
@@ -13339,7 +13072,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         if (beiAenderung) beiAenderung();
       }
     });
-    auswahl.appendChild(el('option', { value: '', text: '– bitte wählen –' }));
+    auswahl.appendChild(el('option', { value: '', text: leerText || '– bitte wählen –' }));
     werte.forEach(function (w) {
       auswahl.appendChild(el('option', { value: w, text: w + einheit }));
     });
@@ -13607,20 +13340,23 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     /* Stand für die Frage beim Schließen ohne Speichern */
     var anfangsStand = JSON.stringify(t);
 
-    /* Die gewählte Ansicht überlebt den Dialog - getrennt für neue und
-     * vorhandene Türen, weil beide Fälle verschieden benutzt werden. */
-    var modusSchluessel = istNeu ? 'tuerModusNeu' : 'tuerModusAlt';
-    if (!Zustand[modusSchluessel]) Zustand[modusSchluessel] = istNeu ? 'gefuehrt' : 'alle';
+    /* Das Formular ist EINE Seite: oben die Angaben, die für die Bestellung
+     * gebraucht werden (jede davon Pflicht und sofort sichtbar), darunter
+     * zugeklappte Zeilen „Mehr …“ für alles Weitere. Nichts ist weggefallen -
+     * es steht nur nicht mehr im Weg.
+     *
+     * Was aufgeklappt ist, überlebt jeden Neuaufbau innerhalb des Dialogs.
+     * Beim Anlegen ist alles zu; beim Bearbeiten sind die Zeilen offen, in
+     * denen schon etwas eingetragen ist. */
+    var offen = {};
+    var allesOffen = false;
 
     var inhalt = el('div', { class: 'tuer-formular' });
-    var modusLeiste = el('div');
+    var kopfLeiste = el('div', { class: 'modus-leiste' });
     var statusLeiste = el('div', { class: 'pflicht-leiste' });
-    var chipsOffen = null;   /* null = Vorgabe je Ansicht, sonst die Wahl im Dialog */
-    var fortschritt = el('div', { class: 'schritt-fortschritt' });
+    var chipsOffen = false;   /* die Liste der fehlenden Angaben klappt erst auf Wunsch auf */
     var koerper = el('div');
-    inhalt.appendChild(modusLeiste);
-    inhalt.appendChild(statusLeiste);
-    inhalt.appendChild(fortschritt);
+    inhalt.appendChild(kopfLeiste);
     inhalt.appendChild(koerper);
 
     /* --- Die Dateiauswahl für Fotos wird nur einmal erzeugt ------------- */
@@ -13634,135 +13370,119 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     });
 
     /* =======================================================================
-     * Abschnitte
+     * Blöcke
      * =====================================================================
-     * Jeder Abschnitt ist im geführten Ablauf ein Schritt und in der
-     * Vollansicht ein aufklappbarer Block - dieselbe Baufunktion für beides.
+     * KERN steht immer offen auf der Seite, MEHR in Klappzeilen. Die Kennung
+     * eines Kern-Blocks ist dieselbe, die M.pflichtListe als „abschnitt“
+     * nennt - so findet der Sprung zu einer fehlenden Angabe sein Ziel.
      */
     function elektronikRelevant() {
       return M.istTuerElektronisch(p, t) || t.brauchtWandleser || K.beschlagIstElektronisch(t);
     }
+    function mitZylinder() { return !!t.brauchtZylinder; }
+    function mitBeschlag() { return !!t.brauchtBeschlag; }
+    function mitSchloss() { return !!t.brauchtSchloss; }
+    function mitMassen() { return !!(t.brauchtBeschlag || t.brauchtSchloss); }
 
-    var ABSCHNITTE = [
-      { id: 'lage',       titel: 'Türkennung und Lage',    schritt: 'Wo ist die Tür?',       immer: true,  bauen: lageBauen },
-      { id: 'bauteile',   titel: 'Anlage und Bauteile',    schritt: 'Was wird gebraucht?',   immer: true,  bauen: bauteileBauen },
-      { id: 'zylinder',   titel: 'Zylinder',               schritt: 'Zylinder',              wenn: function () { return t.brauchtZylinder; }, bauen: zylinderBauen },
-      { id: 'beschlag',   titel: 'Beschlag / Drücker',     schritt: 'Beschlag / Drücker',    wenn: function () { return t.brauchtBeschlag; }, bauen: beschlagBauen },
-      { id: 'schloss',    titel: 'Schloss',                schritt: 'Schloss',               wenn: function () { return t.brauchtSchloss; }, bauen: schlossBauen },
-      { id: 'elektronik', titel: 'Elektronik und Vernetzung', schritt: 'Elektronik',         wenn: elektronikRelevant, bauen: elektronikBauen },
-      { id: 'tuerdaten',  titel: 'Türdaten',               schritt: 'Türdaten',              immer: true,  freiwillig: true, bauen: tuerdatenBauen },
-      { id: 'bestand',    titel: 'Bestand / Altanlage',    schritt: 'Bestand',               immer: true,  freiwillig: true, bauen: bestandBauen },
-      { id: 'abschluss',  titel: 'Bemerkung, Nacharbeit, Fotos', schritt: 'Bemerkung und Fotos', immer: true, bauen: abschlussBauen }
+    var KERN = [
+      { id: 'lage',      bauen: lageBauen },
+      { id: 'bauteile',  titel: 'Bauteile', bauen: bauteileBauen },
+      { id: 'zylinder',  titel: 'Zylinder', wenn: mitZylinder, bauen: zylinderBauen },
+      { id: 'beschlag',  titel: 'Beschlag / Drücker', wenn: mitBeschlag, bauen: beschlagBauen },
+      { id: 'schloss',   titel: 'Schloss', wenn: mitSchloss, bauen: schlossBauen },
+      { id: 'masse',     titel: 'Maße für Beschlag und Schloss', wenn: mitMassen, bauen: masseBauen },
+      { id: 'abschluss', bauen: abschlussBauen }
     ];
 
-    function aktive() {
-      return ABSCHNITTE.filter(function (a) { return a.immer || (a.wenn && a.wenn()); });
+    var MEHR = [
+      { id: 'mehrTuer', titel: 'Mehr zur Tür', hinweis: 'Tür-Nr., Anzahl, Kategorie, Status', bauen: mehrTuerBauen,
+        felder: ['kategorie', 'systemNotiz'],
+        zusatz: function () { return ((parseInt(t.anzahl, 10) || 1) > 1 ? 1 : 0) + (t.statusVonHand ? 1 : 0); } },
+      { id: 'mehrZylinder', titel: 'Mehr zum Zylinder', hinweis: 'Ausführung, SKG', wenn: mitZylinder, bauen: mehrZylinderBauen,
+        felder: ['zylinderAusfuehrung', 'zylinderSkgStufe'] },
+      { id: 'mehrBeschlag', titel: 'Mehr zum Beschlag', hinweis: 'Optionen, Sicherheitsklasse, SKG', wenn: mitBeschlag, bauen: mehrBeschlagBauen,
+        felder: ['beschlagSicherheit', 'beschlagOptionen', 'beschlagSkgStufe'] },
+      { id: 'mehrSchloss', titel: 'Mehr zum Schloss', hinweis: 'Stulp, Falle, Riegel, Norm', wenn: mitSchloss, bauen: mehrSchlossBauen,
+        felder: ['schlossStulpform', 'schlossStulpbreite', 'schlossStulplaenge', 'schlossFallenart',
+                 'schlossRiegelausschluss', 'schlossVerriegelungspunkte', 'schlossNorm', 'stulpmass'] },
+      { id: 'elektronik', titel: 'Elektronik und Vernetzung', hinweis: 'Strom, Vernetzung, Leitungsweg', wenn: elektronikRelevant, bauen: elektronikBauen,
+        felder: ['elStromversorgung', 'elVernetzung', 'elFunkabdeckung', 'elKabeluebergang', 'elTuerueberwachung',
+                 'elTueroeffnerBestand', 'elLeitungsweg', 'elBemerkung'] },
+      { id: 'tuerdaten', titel: 'Türdaten', hinweis: 'Breite, Höhe, Material, Anschlag', bauen: tuerdatenBauen,
+        felder: ['tuerbreite', 'tuerhoehe', 'tuerAnschlag', 'tuermaterial', 'profilbreite', 'oeffnungsrichtung', 'bohrbild', 'masseBemerkung'],
+        /* Türblattstärke und DIN stehen hier nur, wenn die Maßzeile oben fehlt */
+        zusatz: function () { return mitMassen() ? 0 : (gefuellt(t.tuerblattstaerke) ? 1 : 0) + (gefuellt(t.dinRichtung) ? 1 : 0); } },
+      { id: 'bestand', titel: 'Bestand / Altanlage', hinweis: 'Fabrikat, vorhandene Längen, Schlüssel', bauen: bestandBauen,
+        felder: ['bestandFabrikat', 'bestandZylinderart', 'bestandLaengeAussen', 'bestandLaengeInnen', 'bestandLaenge', 'bestandBemerkung'],
+        zusatz: function () { return (parseInt(t.bestandAnzahlSchluessel, 10) || 0) > 0 ? 1 : 0; } }
+    ];
+
+    function gefuellt(wert) {
+      if (Array.isArray(wert)) return wert.length > 0;
+      if (wert === true) return true;
+      if (typeof wert === 'number') return wert > 0;
+      return typeof wert === 'string' && wert.trim() !== '';
     }
+    /* Wie viele Angaben stehen schon in einer Klappzeile? */
+    function anzahlAngaben(block) {
+      var n = 0;
+      (block.felder || []).forEach(function (k) { if (gefuellt(t[k])) n++; });
+      if (block.zusatz) n += block.zusatz();
+      return n;
+    }
+    function sichtbare(liste) {
+      return liste.filter(function (b) { return !b.wenn || b.wenn(); });
+    }
+    /* Beim Bearbeiten: aufklappen, was Inhalt hat. Zugeklappt wird dabei nie -
+     * eine Zeile, die jemand geöffnet hat, bleibt offen. */
+    function gefuellteOeffnen() {
+      MEHR.forEach(function (b) { if (anzahlAngaben(b) > 0) offen[b.id] = true; });
+    }
+    if (!istNeu) gefuellteOeffnen();
 
-    var schrittId = 'lage';
-
-    /* --- 1. Lage ------------------------------------------------------- */
+    /* --- Kern: Wo ist die Tür? ----------------------------------------- */
     function lageBauen(ziel) {
-      var optionen = strukturOptionen();
-      ziel.appendChild(el('div', { class: 'raster' }, [
-        A.textFeld(t, 'nummer', 'Tür-Nr. <span class="einheit">(lfd., änderbar)</span>',
-          { platzhalter: '001', inputmode: 'numeric' }),
-        A.textFeld(t, 'bezeichnung', 'Bezeichnung / Raum', { platzhalter: 'z. B. Büro Empfang' }),
-        A.auswahlFeld(t, 'kategorie', 'Türkategorie', K.TUERKATEGORIEN, { leerText: '– ohne Angabe –' }),
-        optionen.length
-          ? A.auswahlFeld(t, 'strukturId', 'Standort / Gebäude / Bereich', optionen,
-              { leerText: '– bitte wählen –', beiAenderung: markieren })
-          : A.textFeld(t, 'etage', 'Etage / Bereich <span class="einheit">(Freitext)</span>',
-              { beiAenderung: markieren }),
-        A.zahlFeld(t, 'anzahl', 'Anzahl baugleicher Türen', { min: 1, max: 999, vorgabe: 1 })
-      ]));
-      ziel.appendChild(statusFeldBauen());
-    }
-
-    /* Der Status wird aus der Vollständigkeit geführt, solange er nicht
-     * selbst gewählt wurde. Das steht ausdrücklich dort, wo er sichtbar
-     * ist - sonst wirkt eine Änderung von allein wie ein Fehler. */
-    function statusFeldBauen() {
-      var kasten = el('div', { style: { marginTop: '12px' } });
-      var auswahl = A.auswahlFeld(t, 'status', 'Status', K.STATUS, {
-        leerText: '– offen –',
-        beiAenderung: function () { t.statusVonHand = true; statusFeldNeu(); }
-      });
-      kasten.appendChild(el('div', { class: 'raster' }, [auswahl]));
-      if (t.statusVonHand) {
-        kasten.appendChild(el('div', { class: 'knopfleiste', style: { marginTop: '6px' } },
-          el('button', { class: 'klein', text: 'Status wieder automatisch führen',
-            title: 'Vollständig = Aufgemessen, unvollständig = Klärung nötig',
-            onclick: function () {
-              A.schrittMerken('Status wieder automatisch');
-              t.statusVonHand = false;
-              M.statusAusPruefung(p, t);
-              statusFeldNeu();
-            } })));
-      } else {
-        kasten.appendChild(el('p', { class: 'zart', style: { marginTop: '4px' },
-          text: 'Wird automatisch geführt: vollständig = Aufgemessen, unvollständig = Klärung nötig.' }));
-      }
-      return kasten;
-    }
-    function statusFeldNeu() { abschnittNeu('lage'); markieren(); }
-
-    /* --- 2. Anlage und Bauteile ---------------------------------------- */
-    function bauteileBauen(ziel) {
-      var eigene = eigeneListe('eigeneSysteme');
-      var sid = M.tuerSystemId(p, t);
-
       if (!p.anlagenart) {
-        ziel.appendChild(el('div', { class: 'meldung warn', style: { marginTop: '0' } },
+        ziel.appendChild(el('div', { class: 'meldung warn', style: { marginTop: '0', marginBottom: '12px' } },
           el('div', {}, [
             el('b', { text: 'Für dieses Projekt ist noch keine Schließanlage festgelegt. ' }),
             'Bitte unter „Stammdaten“ die Art der Anlage und das System wählen.'
           ])));
-      } else {
-        var marken = el('div', { class: 'zeile-verteilt' }, [
-          el('span', { class: 'marke-pille blau',
-            text: (K.ANLAGENART.filter(function (a) { return a.id === p.anlagenart; })[0] || {}).label || p.anlagenart }),
-          sid ? el('span', { class: 'marke-pille', text: K.systemLabel(sid, eigene) }) : null,
-          p.systemDetail ? el('span', { class: 'zart', text: p.systemDetail }) : null
-        ]);
-        ziel.appendChild(marken);
       }
-
+      var optionen = strukturOptionen();
+      var eigene = eigeneListe('eigeneSysteme');
+      var felder = [
+        A.textFeld(t, 'bezeichnung', 'Bezeichnung / Raum', { platzhalter: 'z. B. Büro Empfang', beiAenderung: markieren }),
+        optionen.length
+          ? A.auswahlFeld(t, 'strukturId', 'Standort / Gebäude / Bereich', optionen,
+              { leerText: '– bitte wählen –', beiAenderung: markieren })
+          : A.textFeld(t, 'etage', 'Etage / Bereich <span class="einheit">(Freitext)</span>',
+              { beiAenderung: markieren })
+      ];
       /* Nur bei einer Hybridanlage ist an der Tür noch etwas zu entscheiden */
       if (p.anlagenart === 'hybrid') {
-        ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '12px' } }, [
-          A.auswahlFeld(t, 'tuerTechnologie', 'Diese Tür wird ausgeführt als', [
-            { id: 'mechanik',   label: 'Mechanisch' + (p.systemMechanik ? '  –  ' + K.systemLabel(p.systemMechanik, eigene) : '') },
-            { id: 'elektronik', label: 'Elektronisch' + (p.systemElektronik ? '  –  ' + K.systemLabel(p.systemElektronik, eigene) : '') }
-          ], { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } })
-        ]));
+        felder.push(A.auswahlFeld(t, 'tuerTechnologie', 'Diese Tür wird ausgeführt als', [
+          { id: 'mechanik',   label: 'Mechanisch' + (p.systemMechanik ? '  –  ' + K.systemLabel(p.systemMechanik, eigene) : '') },
+          { id: 'elektronik', label: 'Elektronisch' + (p.systemElektronik ? '  –  ' + K.systemLabel(p.systemElektronik, eigene) : '') }
+        ], { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } }));
       } else if (t.tuerTechnologie) {
         t.tuerTechnologie = '';   /* bei reiner Anlage gegenstandslos */
       }
+      ziel.appendChild(el('div', { class: 'raster' }, felder));
+    }
 
-      var sys = K.systemById(sid, eigene);
-      if (sys && sys.hinweis) {
-        ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '8px' }, text: sys.hinweis }));
-      }
-
-      ziel.appendChild(el('hr', { class: 'trenner' }));
-      ziel.appendChild(el('h3', { text: 'Welche Bauteile hat diese Tür?', style: { marginTop: '0' } }));
-      var schalter = el('div', { class: 'raster eng', 'data-feld': 'bauteile' }, [
+    /* --- Kern: Welche Bauteile? ---------------------------------------- */
+    function bauteileBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster eng', 'data-feld': 'bauteile' }, [
         A.schalterFeld(t, 'brauchtZylinder', 'Zylinder', function () { ansichtNeu(); }),
         A.schalterFeld(t, 'brauchtBeschlag', 'Beschlag / Drücker', function () { ansichtNeu(); }),
         A.schalterFeld(t, 'brauchtSchloss', 'Schloss', function () { ansichtNeu(); }),
         A.schalterFeld(t, 'brauchtWandleser', 'Wandleser', function () { ansichtNeu(); })
-      ]);
-      ziel.appendChild(schalter);
-
-      ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '12px' } }, [
-        A.textFeld(t, 'systemNotiz', 'Besonderheit zu dieser Tür <span class="einheit">(nur bei Abweichung)</span>',
-          { platzhalter: 'z. B. Fremdfabrikat im Bestand, Sonderausführung' })
       ]));
     }
 
-    /* --- 3. Zylinder --------------------------------------------------- */
-    var gesamtAnzeige = el('p', { class: 'zart', style: { marginTop: '4px' } });
+    /* --- Kern: Zylinder ------------------------------------------------ */
+    var gesamtAnzeige = el('p', { class: 'zart gesamtlaenge' });
     function gesamtlaengeZeigen() {
       var gl = gesamtlaenge(t);
       gesamtAnzeige.textContent = gl ? ('Gesamtlänge ' + gl + ' mm') : '';
@@ -13793,7 +13513,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       }
       ziel.appendChild(raster);
       /* Gesamtlänge mitrechnen: danach wird bestellt. Sie wird an Ort und
-       * Stelle fortgeschrieben - ein Neuaufbau des Abschnitts würde eine
+       * Stelle fortgeschrieben - ein Neuaufbau des Blocks würde eine
        * laufende Eingabe zerreißen, und mit dem Stift wäre das fatal. */
       ziel.appendChild(gesamtAnzeige);
       gesamtlaengeZeigen();
@@ -13801,7 +13521,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
        * Position mit Stückzahl. Die Felder oben gelten für die erste. */
       var ZYL = global.ViewsEuroplan && global.ViewsEuroplan.zylinder;
       if (ZYL && (M.hatMehrerePositionen(t) || (parseInt(t.anzahl, 10) || 1) > 1)) {
-        ziel.appendChild(el('div', { class: 'zyl-positionen-hinweis', style: { margin: '6px 0 10px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } }, [
+        ziel.appendChild(el('div', { class: 'zyl-positionen-hinweis', style: { margin: '6px 0 0', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } }, [
           el('span', { class: 'zart', text: M.hatMehrerePositionen(t)
             ? 'Verschiedene Längen: ' + M.zylinderPositionen(t).map(function (x) { return x.stk + '× ' + M.laengenText(t, x); }).join(' + ')
             : 'Alle ' + t.anzahl + ' Zylinder haben dieselbe Länge.' }),
@@ -13811,11 +13531,151 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
             } })
         ]));
       }
+      ziel.appendChild(widerspruecheBauen());
+    }
+
+    /* --- Kern: Beschlag ------------------------------------------------ */
+    function beschlagBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.auswahlFeld(t, 'beschlagBauform', 'Bauform', liste('BESCHLAG_BAUFORM', 'eigeneBeschlagarten'),
+          /* Die Sicherheitsklasse unter „Mehr“ hängt an der Bauform */
+          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('mehrBeschlag'); markieren(); } }),
+        A.auswahlFeld(t, 'beschlagAusfuehrung', 'Ausführung', K.BESCHLAG_AUSFUEHRUNG,
+          /* elektronisch oder nicht entscheidet, ob es die Zeile „Elektronik“ gibt */
+          { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } }),
+        A.auswahlFeld(t, 'beschlagBestueckung', 'Bestückung', K.BESCHLAG_BESTUECKUNG,
+          { leerText: '– bitte wählen –', beiAenderung: markieren })
+      ]));
+    }
+
+    /* --- Kern: Schloss ------------------------------------------------- */
+    function schlossBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.auswahlFeld(t, 'schlossBauform', 'Bauform', liste('SCHLOSS_BAUFORM', 'eigeneSchlossarten'),
+          { leerText: '– bitte wählen –', beiAenderung: markieren }),
+        A.auswahlFeld(t, 'schlossFunktion', 'Funktion', K.SCHLOSS_FUNKTION,
+          { leerText: '– bitte wählen –', beiAenderung: markieren })
+      ]));
+    }
+
+    /* --- Kern: Maße ----------------------------------------------------
+     * Dornmaß, Entfernung, Vierkant, Türblattstärke und DIN gelten für
+     * Beschlag und Schloss gemeinsam. Sie stehen deshalb genau einmal da. */
+    function masseBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster masszeile' }, [
+        massFeld(t, 'dornmass', 'Dornmaß <span class="einheit">mm</span>', K.DORNMASS, 'z. B. 55', markieren, '–'),
+        massFeld(t, 'entfernung', 'Entfernung <span class="einheit">mm</span>', K.ENTFERNUNG, 'z. B. 72', markieren, '–'),
+        massFeld(t, 'vierkant', 'Vierkant <span class="einheit">mm</span>', K.VIERKANT, 'z. B. 8', markieren, '–'),
+        massFeld(t, 'tuerblattstaerke', 'Türblatt <span class="einheit">mm</span>',
+          K.TUERBLATTSTAERKE, 'z. B. 68', markieren, '–'),
+        A.auswahlFeld(t, 'dinRichtung', 'DIN-Richtung', K.DIN_RICHTUNG,
+          { leerText: '–', beiAenderung: markieren })
+      ]));
+    }
+
+    /* --- Kern: Bemerkung, Foto, Nacharbeit ----------------------------- */
+    function abschlussBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.bereichFeld(t, 'notiz', 'Bemerkung zur Tür', { zeilen: 2 })
+      ]));
+      var anzahlFotos = (t.fotos || []).length;
+      ziel.appendChild(el('div', { class: 'knopfleiste abschluss-zeile' }, [
+        el('button', { type: 'button', text: '📷 Foto aufnehmen',
+          onclick: function () { kameraEingabe.click(); } }),
+        el('button', { type: 'button', text: 'Aus Mediathek wählen', onclick: function () { fotoEingabe.click(); } }),
+        fotoEingabe, kameraEingabe,
+        A.schalterFeld(t, 'nacharbeit', 'Nacharbeit erforderlich',
+          function () { abschnittNeu('abschluss'); })
+      ]));
+      if (t.nacharbeit) {
+        ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
+          A.bereichFeld(t, 'nacharbeitText', 'Was ist nachzuarbeiten?', {
+            zeilen: 2, platzhalter: 'z. B. Maß fehlt, Rücksprache mit Kunde nötig, Tür war verschlossen …'
+          })
+        ]));
+      }
+      if (anzahlFotos) {
+        var raster = el('div', { class: 'foto-raster', style: { marginTop: '12px' } });
+        t.fotos.forEach(function (foto, index) {
+          raster.appendChild(el('div', { class: 'foto-karte' }, [
+            el('img', { src: foto.dataUrl, alt: foto.beschriftung || 'Türfoto', loading: 'lazy' }),
+            el('div', { class: 'unten' }, [
+              el('input', { type: 'text', value: foto.beschriftung || '', placeholder: 'Beschriftung',
+                oninput: function (e) { foto.beschriftung = e.target.value; } }),
+              el('button', { class: 'gefahr klein', text: 'Entfernen', onclick: function () {
+                t.fotos.splice(index, 1); abschnittNeu('abschluss');
+              } })
+            ])
+          ]));
+        });
+        ziel.appendChild(raster);
+      }
+    }
+
+    /* --- Mehr zur Tür -------------------------------------------------- */
+    function mehrTuerBauen(ziel) {
+      var eigene = eigeneListe('eigeneSysteme');
+      var sid = M.tuerSystemId(p, t);
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.textFeld(t, 'nummer', 'Tür-Nr. <span class="einheit">(lfd., änderbar)</span>',
+          { platzhalter: '001', inputmode: 'numeric', beiAenderung: titelSetzen }),
+        A.zahlFeld(t, 'anzahl', 'Anzahl baugleicher Türen', { min: 1, max: 999, vorgabe: 1 }),
+        A.auswahlFeld(t, 'kategorie', 'Türkategorie', K.TUERKATEGORIEN, { leerText: '– ohne Angabe –' })
+      ]));
+      ziel.appendChild(statusFeldBauen());
+      if (p.anlagenart) {
+        ziel.appendChild(el('div', { class: 'zeile-verteilt', style: { marginTop: '12px' } }, [
+          el('span', { class: 'marke-pille blau',
+            text: (K.ANLAGENART.filter(function (a) { return a.id === p.anlagenart; })[0] || {}).label || p.anlagenart }),
+          sid ? el('span', { class: 'marke-pille', text: K.systemLabel(sid, eigene) }) : null,
+          p.systemDetail ? el('span', { class: 'zart', text: p.systemDetail }) : null
+        ]));
+      }
+      var sys = K.systemById(sid, eigene);
+      if (sys && sys.hinweis) {
+        ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '8px' }, text: sys.hinweis }));
+      }
+      ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '12px' } }, [
+        A.textFeld(t, 'systemNotiz', 'Besonderheit zu dieser Tür <span class="einheit">(nur bei Abweichung)</span>',
+          { platzhalter: 'z. B. Fremdfabrikat im Bestand, Sonderausführung' })
+      ]));
+    }
+
+    /* Der Status wird aus der Vollständigkeit geführt, solange er nicht
+     * selbst gewählt wurde. Das steht ausdrücklich dort, wo er sichtbar
+     * ist - sonst wirkt eine Änderung von allein wie ein Fehler. */
+    function statusFeldBauen() {
+      var kasten = el('div', { style: { marginTop: '12px' } });
+      var auswahl = A.auswahlFeld(t, 'status', 'Status', K.STATUS, {
+        leerText: '– offen –',
+        beiAenderung: function () { t.statusVonHand = true; statusFeldNeu(); }
+      });
+      kasten.appendChild(el('div', { class: 'raster' }, [auswahl]));
+      if (t.statusVonHand) {
+        kasten.appendChild(el('div', { class: 'knopfleiste', style: { marginTop: '6px' } },
+          el('button', { class: 'klein', text: 'Status wieder automatisch führen',
+            title: 'Vollständig = Aufgemessen, unvollständig = Klärung nötig',
+            onclick: function () {
+              A.schrittMerken('Status wieder automatisch');
+              t.statusVonHand = false;
+              M.statusAusPruefung(p, t);
+              statusFeldNeu();
+            } })));
+      } else {
+        kasten.appendChild(el('p', { class: 'zart', style: { marginTop: '4px' },
+          text: 'Wird automatisch geführt: vollständig = Aufgemessen, unvollständig = Klärung nötig.' }));
+      }
+      return kasten;
+    }
+    function statusFeldNeu() { abschnittNeu('mehrTuer'); markieren(); }
+
+    /* --- Mehr zum Zylinder --------------------------------------------- */
+    function mehrZylinderBauen(ziel) {
       ziel.appendChild(A.chipFeld(t, 'zylinderAusfuehrung',
         'Ausführung <span class="einheit">(nur wenn zutreffend)</span>',
         liste('ZYLINDER_AUSFUEHRUNG'),
         /* „SKG“ verlangt eine Stufe: das Feld erscheint, sobald der Chip gesetzt ist */
-        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('zylinder'); } }));
+        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('mehrZylinder'); else mehrZusatzZeigen(); } }));
       if ((t.zylinderAusfuehrung || []).indexOf('SKG') !== -1) {
         ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
           A.auswahlFeld(t, 'zylinderSkgStufe', 'SKG-Stufe', K.SKG_STUFE,
@@ -13824,29 +13684,21 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       } else if (t.zylinderSkgStufe) {
         t.zylinderSkgStufe = '';
       }
-      ziel.appendChild(widerspruecheBauen());
     }
 
-    /* --- 4. Beschlag --------------------------------------------------- */
-    function beschlagBauen(ziel) {
-      var raster = el('div', { class: 'raster' }, [
-        A.auswahlFeld(t, 'beschlagBauform', 'Bauform', liste('BESCHLAG_BAUFORM', 'eigeneBeschlagarten'),
-          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('beschlag'); markieren(); } }),
-        A.auswahlFeld(t, 'beschlagAusfuehrung', 'Ausführung', K.BESCHLAG_AUSFUEHRUNG,
-          { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } }),
-        A.auswahlFeld(t, 'beschlagBestueckung', 'Bestückung', K.BESCHLAG_BESTUECKUNG,
-          { leerText: '– bitte wählen –', beiAenderung: markieren })
-      ]);
+    /* --- Mehr zum Beschlag --------------------------------------------- */
+    function mehrBeschlagBauen(ziel) {
       /* Sicherheitsklasse nur beim Schutzbeschlag */
       if (t.beschlagBauform === 'Schutzbeschlag') {
-        raster.appendChild(A.auswahlFeld(t, 'beschlagSicherheit', 'Sicherheitsklasse', K.BESCHLAG_SICHERHEIT));
+        ziel.appendChild(el('div', { class: 'raster', style: { marginBottom: '10px' } }, [
+          A.auswahlFeld(t, 'beschlagSicherheit', 'Sicherheitsklasse', K.BESCHLAG_SICHERHEIT)
+        ]));
       } else if (t.beschlagSicherheit) {
         t.beschlagSicherheit = '';
       }
-      ziel.appendChild(raster);
       ziel.appendChild(A.chipFeld(t, 'beschlagOptionen',
         'Optionen <span class="einheit">(nur wenn zutreffend)</span>', K.BESCHLAG_OPTIONEN,
-        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('beschlag'); } }));
+        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('mehrBeschlag'); else mehrZusatzZeigen(); } }));
       if ((t.beschlagOptionen || []).indexOf('SKG') !== -1) {
         ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
           A.auswahlFeld(t, 'beschlagSkgStufe', 'SKG-Stufe', K.SKG_STUFE,
@@ -13855,69 +13707,27 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       } else if (t.beschlagSkgStufe) {
         t.beschlagSkgStufe = '';
       }
-      ziel.appendChild(el('h3', { text: 'Maße für den Beschlag' }));
-      ziel.appendChild(masseRasterBauen());
-      ziel.appendChild(widerspruecheBauen());
     }
 
-    /* Dornmaß, Entfernung, Vierkant, Türblattstärke und DIN gelten für
-     * Beschlag und Schloss gemeinsam. Sie werden deshalb an genau einer
-     * Stelle erfasst und in beiden Abschnitten dasselbe Raster gezeigt. */
-    function masseRasterBauen() {
-      return el('div', { class: 'raster' }, [
-        massFeld(t, 'dornmass', 'Dornmaß <span class="einheit">mm</span>', K.DORNMASS, 'z. B. 55', markieren),
-        massFeld(t, 'entfernung', 'Entfernung <span class="einheit">mm</span>', K.ENTFERNUNG, 'z. B. 72', markieren),
-        massFeld(t, 'vierkant', 'Vierkant / Nuss <span class="einheit">mm</span>', K.VIERKANT, 'z. B. 8', markieren),
-        massFeld(t, 'tuerblattstaerke', 'Türblattstärke <span class="einheit">mm</span>',
-          K.TUERBLATTSTAERKE, 'z. B. 68', markieren),
-        A.auswahlFeld(t, 'dinRichtung', 'DIN-Richtung', K.DIN_RICHTUNG,
-          { leerText: '– bitte wählen –', beiAenderung: markieren })
-      ]);
-    }
-
-    /* --- 5. Schloss ---------------------------------------------------- */
-    function schlossBauen(ziel) {
+    /* --- Mehr zum Schloss: Einsteckschloss im Detail -------------------
+     * Freiwillig, aber bestellentscheidend - vor Ort nicht immer zu ermitteln. */
+    function mehrSchlossBauen(ziel) {
       ziel.appendChild(el('div', { class: 'raster' }, [
-        A.auswahlFeld(t, 'schlossBauform', 'Bauform', liste('SCHLOSS_BAUFORM', 'eigeneSchlossarten'),
-          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('schloss'); markieren(); } }),
-        A.auswahlFeld(t, 'schlossFunktion', 'Funktion', K.SCHLOSS_FUNKTION,
-          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('schloss'); markieren(); } })
+        A.auswahlFeld(t, 'schlossStulpform', 'Stulpform', K.STULPFORM, { leerText: '– ohne Angabe –' }),
+        massFeld(t, 'schlossStulpbreite', 'Stulpbreite <span class="einheit">mm</span>', K.STULPBREITE, 'z. B. 24'),
+        massFeld(t, 'schlossStulplaenge', 'Stulplänge <span class="einheit">mm</span>',
+          K.STULPLAENGE, 'z. B. 235'),
+        A.auswahlFeld(t, 'schlossFallenart', 'Fallenart', K.FALLENART, { leerText: '– ohne Angabe –' }),
+        massFeld(t, 'schlossRiegelausschluss', 'Riegelausschluss <span class="einheit">mm</span>',
+          K.RIEGELAUSSCHLUSS, 'z. B. 20'),
+        A.auswahlFeld(t, 'schlossVerriegelungspunkte', 'Verriegelungspunkte',
+          K.VERRIEGELUNGSPUNKTE, { leerText: '– ohne Angabe –' }),
+        A.auswahlFeld(t, 'schlossNorm', 'Norm / Zulassung', K.SCHLOSS_NORM, { leerText: '– ohne Angabe –' }),
+        A.textFeld(t, 'stulpmass', 'Stulp: Sonstiges <span class="einheit">(Freitext)</span>')
       ]));
-      /* Dieselben Maße wie beim Beschlag - nur einmal erfasst */
-      if (!t.brauchtBeschlag) {
-        ziel.appendChild(el('h3', { text: 'Maße für das Schloss' }));
-        ziel.appendChild(masseRasterBauen());
-      } else {
-        ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '10px' },
-          text: 'Dornmaß, Entfernung, Vierkant, Türblattstärke und DIN-Richtung stehen beim Beschlag – sie gelten für beide Bauteile und werden nur einmal erfasst.' }));
-      }
-
-      /* Einsteckschloss im Detail: freiwillig, aber bestellentscheidend */
-      ziel.appendChild(el('details', { class: 'abschnitt', style: { marginTop: '14px' } }, [
-        el('summary', {}, [
-          el('span', { text: 'Einsteckschloss im Detail' }),
-          el('span', { class: 'zusatz', text: K.schlossDetailText(t) ? 'ausgefüllt' : 'freiwillig' })
-        ]),
-        el('div', { class: 'koerper' }, [
-          el('div', { class: 'raster' }, [
-            A.auswahlFeld(t, 'schlossStulpform', 'Stulpform', K.STULPFORM, { leerText: '– ohne Angabe –' }),
-            massFeld(t, 'schlossStulpbreite', 'Stulpbreite <span class="einheit">mm</span>', K.STULPBREITE, 'z. B. 24'),
-            massFeld(t, 'schlossStulplaenge', 'Stulplänge <span class="einheit">mm</span>',
-              K.STULPLAENGE, 'z. B. 235'),
-            A.auswahlFeld(t, 'schlossFallenart', 'Fallenart', K.FALLENART, { leerText: '– ohne Angabe –' }),
-            massFeld(t, 'schlossRiegelausschluss', 'Riegelausschluss <span class="einheit">mm</span>',
-              K.RIEGELAUSSCHLUSS, 'z. B. 20'),
-            A.auswahlFeld(t, 'schlossVerriegelungspunkte', 'Verriegelungspunkte',
-              K.VERRIEGELUNGSPUNKTE, { leerText: '– ohne Angabe –' }),
-            A.auswahlFeld(t, 'schlossNorm', 'Norm / Zulassung', K.SCHLOSS_NORM, { leerText: '– ohne Angabe –' }),
-            A.textFeld(t, 'stulpmass', 'Stulp: Sonstiges <span class="einheit">(Freitext)</span>')
-          ])
-        ])
-      ]));
-      ziel.appendChild(widerspruecheBauen());
     }
 
-    /* --- 7. Elektronik ------------------------------------------------- */
+    /* --- Elektronik ---------------------------------------------------- */
     function elektronikBauen(ziel) {
       ziel.appendChild(el('div', { class: 'raster' }, [
         A.auswahlFeld(t, 'elStromversorgung', 'Stromversorgung',
@@ -13932,8 +13742,8 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           { leerText: '– ohne Angabe –' })
       ]));
       ziel.appendChild(el('div', { style: { marginTop: '10px' } }, [
-        A.schalterFeld(t, 'elTuerueberwachung', 'Türüberwachung / Türzustandsmeldung gewünscht'),
-        A.schalterFeld(t, 'elTueroeffnerBestand', 'Elektrischer Türöffner ist schon vorhanden')
+        A.schalterFeld(t, 'elTuerueberwachung', 'Türüberwachung / Türzustandsmeldung gewünscht', mehrZusatzZeigen),
+        A.schalterFeld(t, 'elTueroeffnerBestand', 'Elektrischer Türöffner ist schon vorhanden', mehrZusatzZeigen)
       ]));
       ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
         A.textFeld(t, 'elLeitungsweg', 'Leitungsweg <span class="einheit">(woher kommt das Kabel?)</span>',
@@ -13942,11 +13752,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       ]));
     }
 
-    /* --- 8. Türdaten (freiwillig) -------------------------------------- */
+    /* --- Türdaten ------------------------------------------------------ */
     function tuerdatenBauen(ziel) {
-      ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '0' },
-        text: 'Freiwillig. Türblattstärke und DIN-Richtung stehen beim Bauteil und werden hier nicht erneut gefragt.' }));
-      ziel.appendChild(el('div', { class: 'raster' }, [
+      var felder = [
         massFeld(t, 'tuerbreite', 'Türbreite <span class="einheit">mm</span>',
           K.TUERBREITE, 'z. B. 885'),
         massFeld(t, 'tuerhoehe', 'Türhöhe <span class="einheit">mm</span>',
@@ -13957,13 +13765,22 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           K.PROFILBREITE, 'z. B. 60'),
         A.auswahlFeld(t, 'oeffnungsrichtung', 'Öffnungsrichtung', K.TUER_OEFFNUNG, { leerText: '– ohne Angabe –' }),
         A.textFeld(t, 'bohrbild', 'Bohrbild / Lochung')
-      ]));
+      ];
+      /* Türblattstärke und DIN-Richtung stehen oben bei den Maßen, sobald
+       * die Tür einen Beschlag oder ein Schloss hat. Ohne beides bliebe für
+       * sie sonst kein Platz - dann werden sie hier erfasst. */
+      if (!mitMassen()) {
+        felder.push(massFeld(t, 'tuerblattstaerke', 'Türblattstärke <span class="einheit">mm</span>',
+          K.TUERBLATTSTAERKE, 'z. B. 68'));
+        felder.push(A.auswahlFeld(t, 'dinRichtung', 'DIN-Richtung', K.DIN_RICHTUNG, { leerText: '– ohne Angabe –' }));
+      }
+      ziel.appendChild(el('div', { class: 'raster' }, felder));
       ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
         A.bereichFeld(t, 'masseBemerkung', 'Bemerkung zu den Maßen', { zeilen: 2 })
       ]));
     }
 
-    /* --- 9. Bestand (freiwillig) --------------------------------------- */
+    /* --- Bestand ------------------------------------------------------- */
     function bestandBauen(ziel) {
       ziel.appendChild(el('div', { class: 'raster' }, [
         A.textFeld(t, 'bestandFabrikat', 'Vorhandenes Fabrikat', { platzhalter: 'z. B. EVVA, Kaba, ABUS' }),
@@ -13985,49 +13802,6 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
         A.bereichFeld(t, 'bestandBemerkung', 'Bemerkung zum Bestand', { zeilen: 2 })
       ]));
-    }
-
-    /* --- 10. Bemerkung, Nacharbeit, Fotos ------------------------------ */
-    function abschlussBauen(ziel) {
-      ziel.appendChild(el('div', { class: 'raster' }, [
-        A.bereichFeld(t, 'notiz', 'Bemerkung zur Tür', { zeilen: 3 })
-      ]));
-      ziel.appendChild(el('div', { style: { marginTop: '10px' } }, [
-        A.schalterFeld(t, 'nacharbeit', 'Nacharbeit erforderlich',
-          function () { abschnittNeu('abschluss'); })
-      ]));
-      if (t.nacharbeit) {
-        ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
-          A.bereichFeld(t, 'nacharbeitText', 'Was ist nachzuarbeiten?', {
-            zeilen: 3, platzhalter: 'z. B. Maß fehlt, Rücksprache mit Kunde nötig, Tür war verschlossen …'
-          })
-        ]));
-      }
-      ziel.appendChild(el('hr', { class: 'trenner' }));
-      ziel.appendChild(el('h3', { text: 'Fotos', style: { marginTop: '0' } }));
-      ziel.appendChild(el('div', { class: 'knopfleiste', style: { marginBottom: '12px' } }, [
-        el('button', { class: 'haupt', text: '📷 Foto aufnehmen',
-          onclick: function () { kameraEingabe.click(); } }),
-        el('button', { text: 'Aus Mediathek wählen', onclick: function () { fotoEingabe.click(); } }),
-        fotoEingabe, kameraEingabe
-      ]));
-      var raster = el('div', { class: 'foto-raster' });
-      (t.fotos || []).forEach(function (foto, index) {
-        raster.appendChild(el('div', { class: 'foto-karte' }, [
-          el('img', { src: foto.dataUrl, alt: foto.beschriftung || 'Türfoto', loading: 'lazy' }),
-          el('div', { class: 'unten' }, [
-            el('input', { type: 'text', value: foto.beschriftung || '', placeholder: 'Beschriftung',
-              oninput: function (e) { foto.beschriftung = e.target.value; } }),
-            el('button', { class: 'gefahr klein', text: 'Entfernen', onclick: function () {
-              t.fotos.splice(index, 1); abschnittNeu('abschluss');
-            } })
-          ])
-        ]));
-      });
-      if (!(t.fotos || []).length) {
-        raster.appendChild(el('p', { class: 'zart', text: 'Noch keine Fotos zu dieser Tür.' }));
-      }
-      ziel.appendChild(raster);
     }
 
     function fotosHinzufuegen(dateien) {
@@ -14074,23 +13848,23 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      * Pflichtangaben kennzeichnen
      * =====================================================================
      * Eine Quelle für alles: dieselbe Prüfung, die Türliste, Prüfprotokoll
-     * und Materialliste verwenden. Gekennzeichnet wird jedes Pflichtfeld,
-     * rot umrandet nur die noch offenen.
+     * und Materialliste verwenden. Jede Pflichtangabe steht auf der ersten
+     * Seite; gekennzeichnet werden nur die noch offenen.
      */
     function markieren() {
       var pflicht = M.pflichtSchluessel(p, t);
-      var offen = {};
-      M.pflichtfelder(p, t).forEach(function (f) { offen[f.schluessel] = f.label; });
+      var fehlende = M.pflichtfelder(p, t);
+      var fehlt = {};
+      fehlende.forEach(function (f) { fehlt[f.schluessel] = f.label; });
 
       Array.prototype.forEach.call(inhalt.querySelectorAll('[data-feld]'), function (knoten) {
         var k = knoten.getAttribute('data-feld');
         var istPflicht = Object.prototype.hasOwnProperty.call(pflicht, k);
         knoten.classList.toggle('pflicht', istPflicht);
-        knoten.classList.toggle('pflicht-offen', istPflicht && !!offen[k]);
+        knoten.classList.toggle('pflicht-offen', istPflicht && !!fehlt[k]);
       });
 
       A.leeren(statusLeiste);
-      var fehlende = M.pflichtfelder(p, t);
       if (!fehlende.length) {
         statusLeiste.className = 'pflicht-leiste fertig';
         statusLeiste.appendChild(el('span', { class: 'zeichen', text: '✓' }));
@@ -14098,28 +13872,24 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       } else {
         statusLeiste.className = 'pflicht-leiste offen';
         statusLeiste.appendChild(el('span', { class: 'zeichen', text: '!' }));
-        /* Im geführten Ablauf bleibt die Liste der fehlenden Angaben
-         * eingeklappt: Der Fortschrittsbalken zeigt ohnehin, in welchen
-         * Schritten etwas fehlt, und auf dem Telefon würde die Liste sonst
-         * die eigentliche Frage vom Bildschirm schieben. In der Vollansicht
-         * ist sie aufgeklappt - dort sind die Chips der schnellste Weg zum
-         * Feld. Ein Antippen der Zeile klappt um; die Wahl bleibt, solange
-         * der Dialog offen ist. */
-        var zeigen = chipsOffen === null ? Zustand[modusSchluessel] !== 'gefuehrt' : chipsOffen;
+        /* Die Liste der fehlenden Angaben bleibt eingeklappt: Die Felder
+         * selbst stehen auf der Seite und sind gekennzeichnet. Ein Antippen
+         * der Zeile klappt um; die Wahl bleibt, solange der Dialog offen ist. */
         statusLeiste.appendChild(el('button', {
           type: 'button', class: 'fuellen pflicht-umschalter',
-          'aria-expanded': zeigen ? 'true' : 'false',
-          title: zeigen ? 'Liste einklappen' : 'Zeigen, welche Angaben fehlen',
-          onclick: function () { chipsOffen = !zeigen; markieren(); }
+          'aria-expanded': chipsOffen ? 'true' : 'false',
+          title: chipsOffen ? 'Liste einklappen' : 'Zeigen, welche Angaben fehlen',
+          onclick: function () { chipsOffen = !chipsOffen; markieren(); }
         }, [
           el('span', { text: fehlende.length +
             (fehlende.length === 1 ? ' Pflichtangabe fehlt' : ' Pflichtangaben fehlen') +
             '  ·  Speichern ist möglich' }),
-          el('span', { class: 'pfeil', 'aria-hidden': 'true', text: zeigen ? '▴' : '▾' })
+          el('span', { class: 'pfeil', 'aria-hidden': 'true', text: chipsOffen ? '▴' : '▾' })
         ]));
-        if (zeigen) {
+        if (chipsOffen) {
           var chips = el('span', { class: 'chips' });
-          fehlende.slice(0, 8).forEach(function (f) {
+          /* alle - wer die Liste aufklappt, will sie vollständig sehen */
+          fehlende.forEach(function (f) {
             chips.appendChild(el('button', {
               type: 'button', class: 'chip klein', text: f.label,
               title: 'Zu dieser Angabe springen',
@@ -14129,27 +13899,32 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           statusLeiste.appendChild(chips);
         }
       }
-      fortschrittZeichnen();
+      mehrZusatzZeigen();
     }
 
-    /* Zu einer fehlenden Angabe springen - im geführten Ablauf wechselt
-     * dafür der Schritt, in der Vollansicht wird der Block aufgeklappt. */
+    /* Was in einer Klappzeile steckt, steht an ihrem rechten Rand: die Zahl
+     * der eingetragenen Angaben, sonst ein Stichwort, was dort zu finden ist. */
+    function mehrZusatzZeigen() {
+      MEHR.forEach(function (b) {
+        var knoten = inhalt.querySelector('[data-abschnitt="' + b.id + '"] > summary .zusatz');
+        if (!knoten) return;
+        var n = anzahlAngaben(b);
+        knoten.textContent = n ? (n + (n === 1 ? ' Angabe' : ' Angaben')) : b.hinweis;
+        knoten.classList.toggle('gefuellt', n > 0);
+      });
+    }
+
+    /* Zu einer Angabe springen. Liegt sie in einer Klappzeile, klappt
+     * diese auf. */
     function zuAbschnitt(abschnittId, feldName) {
-      var vorhanden = aktive().filter(function (a) { return a.id === abschnittId; })[0];
-      if (!vorhanden) return;
-      if (Zustand[modusSchluessel] === 'gefuehrt') {
-        schrittId = abschnittId;
-        ansichtNeu();
-      }
       setTimeout(function () {
-        var ziel = inhalt.querySelector('[data-abschnitt="' + abschnittId + '"]');
-        if (ziel && ziel.tagName === 'DETAILS') ziel.open = true;
         var feldKnoten = feldName ? inhalt.querySelector('[data-feld="' + feldName + '"]') : null;
-        var scrollZiel = feldKnoten || ziel;
-        if (scrollZiel && scrollZiel.scrollIntoView) {
-          scrollZiel.scrollIntoView({ block: 'center' });
-        }
-        var eingabe = feldKnoten && feldKnoten.querySelector('input, select, textarea');
+        var ziel = feldKnoten || inhalt.querySelector('[data-abschnitt="' + abschnittId + '"]');
+        if (!ziel) return;
+        var klappe = ziel.closest ? ziel.closest('details') : null;
+        if (klappe && !klappe.open) klappe.open = true;
+        if (ziel.scrollIntoView) ziel.scrollIntoView({ block: 'center' });
+        var eingabe = feldKnoten && feldKnoten.querySelector('input:not(.versteckt), select, textarea');
         if (eingabe) eingabe.focus();
       }, 30);
     }
@@ -14168,9 +13943,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         beiUebernahme: function (namen) {
           A.schrittMerken('Diktat übernommen');
           A.alsGeaendertMarkieren();
-          /* Das Diktat füllt Felder in allen Schritten - danach alle
-           * Felder zeigen, damit sich der Vorschlag prüfen lässt. */
-          if (namen.length) Zustand[modusSchluessel] = 'alle';
+          /* Das Diktat füllt auch Angaben in den Klappzeilen - diese
+           * aufklappen, damit sich der Vorschlag prüfen lässt. */
+          if (namen.length) gefuellteOeffnen();
           ansichtNeu();
           var rollen = inhalt.closest ? inhalt.closest('.koerper') : null;
           if (rollen) rollen.scrollTop = 0;
@@ -14257,101 +14032,74 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     /* =======================================================================
      * Aufbau der Ansicht
      * ==================================================================== */
-    function modusLeisteZeichnen() {
-      A.leeren(modusLeiste);
-      var gefuehrt = Zustand[modusSchluessel] === 'gefuehrt';
-      modusLeiste.appendChild(el('div', { class: 'modus-leiste' }, [
-        el('div', { class: 'umschalter', role: 'tablist' }, [
-          el('button', { type: 'button', class: gefuehrt ? 'aktiv' : '', text: 'Schritt für Schritt',
-            'aria-pressed': gefuehrt ? 'true' : 'false',
-            onclick: function () { Zustand[modusSchluessel] = 'gefuehrt'; ansichtNeu(); } }),
-          el('button', { type: 'button', class: gefuehrt ? '' : 'aktiv', text: 'Alle Felder',
-            'aria-pressed': gefuehrt ? 'false' : 'true',
-            onclick: function () { Zustand[modusSchluessel] = 'alle'; ansichtNeu(); } })
-        ]),
-        /* Einsprechen gibt es nur, wenn der Server es anbietet und das
-         * Gerät aufnehmen kann - sonst bleibt die Leiste wie gewohnt. */
-        (global.Diktat && global.Diktat.verfuegbar()) ? el('button', {
+    function kopfLeisteZeichnen() {
+      A.leeren(kopfLeiste);
+      kopfLeiste.appendChild(statusLeiste);
+      /* Einsprechen gibt es nur, wenn der Server es anbietet und das
+       * Gerät aufnehmen kann - sonst bleibt die Leiste wie gewohnt. */
+      if (global.Diktat && global.Diktat.verfuegbar()) {
+        kopfLeiste.appendChild(el('button', {
           type: 'button', class: 'diktat-start', 'aria-label': 'Einsprechen',
           title: 'Angaben zur Tür einsprechen – das Werkzeug macht daraus einen Vorschlag; „neue Tür“ trennt mehrere Türen',
-          onclick: diktatOeffnen }, [el('span', { class: 'symbol', 'aria-hidden': 'true', text: '🎤' }), el('span', { class: 'wort', text: ' Einsprechen' })]) : null
-      ]));
+          onclick: diktatOeffnen }, [el('span', { class: 'symbol', 'aria-hidden': 'true', text: '🎤' }), el('span', { class: 'wort', text: ' Einsprechen' })]));
+      }
+      kopfLeiste.appendChild(el('button', {
+        type: 'button', class: 'klein alles-zeigen', 'aria-pressed': allesOffen ? 'true' : 'false',
+        text: allesOffen ? 'Weniger zeigen' : 'Alle Angaben',
+        title: allesOffen ? 'Die Zeilen „Mehr …“ wieder zuklappen' : 'Alle Zeilen „Mehr …“ aufklappen',
+        onclick: function () {
+          allesOffen = !allesOffen;
+          MEHR.forEach(function (b) { offen[b.id] = allesOffen; });
+          ansichtNeu();
+        } }));
     }
 
-    function fortschrittZeichnen() {
-      A.leeren(fortschritt);
-      if (Zustand[modusSchluessel] !== 'gefuehrt') return;
-      var liste2 = aktive();
-      var index = 0;
-      liste2.forEach(function (a, i) { if (a.id === schrittId) index = i; });
-      fortschritt.appendChild(el('div', { class: 'zeile-verteilt' }, [
-        el('div', { class: 'fuellen' }, [
-          el('b', { text: 'Schritt ' + (index + 1) + ' von ' + liste2.length }),
-          el('span', { class: 'zart', text: '  ·  ' + liste2[index].schritt +
-            (liste2[index].freiwillig ? '  (freiwillig)' : '') })
-        ])
-      ]));
-      var balken = el('div', { class: 'balken' });
-      liste2.forEach(function (a, i) {
-        var fehltHier = M.pflichtfelder(p, t).some(function (f) { return f.abschnitt === a.id; });
-        balken.appendChild(el('button', {
-          type: 'button',
-          class: 'stufe' + (i === index ? ' aktiv' : '') + (fehltHier ? ' offen' : '') +
-                 (i < index ? ' erledigt' : ''),
-          title: a.schritt + (fehltHier ? ' – Pflichtangabe fehlt' : ''),
-          'aria-label': a.schritt,
-          onclick: function () { schrittId = a.id; ansichtNeu(); }
-        }));
-      });
-      fortschritt.appendChild(balken);
-    }
-
-    /* Einen einzelnen Abschnitt neu aufbauen - ohne den Rest anzurühren,
+    /* Einen einzelnen Block neu aufbauen - ohne den Rest anzurühren,
      * damit laufende Eingaben nicht verloren gehen. */
     function abschnittNeu(id) {
       var huelle = inhalt.querySelector('[data-abschnitt="' + id + '"]');
       if (!huelle) return;
-      var ziel = huelle.classList.contains('abschnitt')
-        ? huelle.querySelector('.koerper') : huelle;
+      var ziel = null;
+      Array.prototype.forEach.call(huelle.children, function (kind) {
+        if (kind.classList.contains('koerper') || kind.classList.contains('block-inhalt')) ziel = kind;
+      });
       if (!ziel) return;
       A.leeren(ziel);
-      var def = ABSCHNITTE.filter(function (a) { return a.id === id; })[0];
+      var def = KERN.concat(MEHR).filter(function (b) { return b.id === id; })[0];
       if (def) def.bauen(ziel);
+      widerspruecheZeigen();
       markieren();
     }
 
     function ansichtNeu() {
       A.leeren(koerper);
-      var liste2 = aktive();
-      if (!liste2.filter(function (a) { return a.id === schrittId; }).length) {
-        schrittId = liste2[0].id;
-      }
-      if (Zustand[modusSchluessel] === 'gefuehrt') {
-        var def = liste2.filter(function (a) { return a.id === schrittId; })[0];
-        var huelle = el('div', { class: 'schritt', 'data-abschnitt': def.id }, [
-          el('h2', { text: def.schritt, style: { marginTop: '0' } })
+      var kern = el('div', { class: 'kern' });
+      sichtbare(KERN).forEach(function (b) {
+        var ziel = el('div', { class: 'block-inhalt' });
+        kern.appendChild(el('div', { class: 'kern-block', 'data-abschnitt': b.id }, [
+          b.titel ? el('h3', { class: 'kern-titel', text: b.titel }) : null,
+          ziel
+        ]));
+        b.bauen(ziel);
+      });
+      koerper.appendChild(kern);
+
+      var mehr = el('div', { class: 'mehr-liste' });
+      sichtbare(MEHR).forEach(function (b) {
+        var inner = el('div', { class: 'koerper' });
+        var block = el('details', { class: 'abschnitt mehr', 'data-abschnitt': b.id, open: !!offen[b.id] }, [
+          el('summary', {}, [
+            el('span', { text: b.titel }),
+            el('span', { class: 'zusatz', text: b.hinweis })
+          ]),
+          inner
         ]);
-        var ziel = el('div');
-        huelle.appendChild(ziel);
-        def.bauen(ziel);
-        koerper.appendChild(huelle);
-      } else {
-        liste2.forEach(function (a) {
-          var inner = el('div', { class: 'koerper' });
-          var block = el('details', {
-            class: 'abschnitt', 'data-abschnitt': a.id,
-            open: !a.freiwillig
-          }, [
-            el('summary', {}, [
-              el('span', { text: a.titel }),
-              el('span', { class: 'zusatz', text: a.freiwillig ? 'freiwillig' : '' })
-            ]),
-            inner
-          ]);
-          a.bauen(inner);
-          koerper.appendChild(block);
-        });
-      }
+        block.addEventListener('toggle', function () { offen[b.id] = block.open; });
+        b.bauen(inner);
+        mehr.appendChild(block);
+      });
+      koerper.appendChild(mehr);
+
       widerspruecheZeigen();
       if (!istNeu) {
         koerper.appendChild(el('div', { class: 'weitere-aktionen' }, [
@@ -14360,10 +14108,14 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           el('button', { class: 'klein gefahr', text: 'Löschen', onclick: loeschen })
         ]));
       }
-      modusLeisteZeichnen();
+      kopfLeisteZeichnen();
       markieren();
       fussZeichnen();
     }
+
+    /* Eingaben in einer Klappzeile schreiben ihren Zähler fort */
+    inhalt.addEventListener('input', mehrZusatzZeigen);
+    inhalt.addEventListener('change', mehrZusatzZeigen);
 
     /* =======================================================================
      * Speichern
@@ -14447,7 +14199,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
      * Dialog samt Fußzeile
      * ==================================================================== */
     var dlg = A.dialogOeffnen({
-      titel: istNeu ? 'Neue Tür aufnehmen'
+      titel: istNeu ? ('Neue Tür' + (t.nummer ? ' ' + t.nummer : ''))
         : 'Tür bearbeiten: ' + (t.nummer || t.bezeichnung || ''),
       inhalt: inhalt,
       knoepfe: [{ text: 'Abbrechen' }],
@@ -14458,45 +14210,28 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     function fussZeichnen() {
       if (!fuss) return;
       A.leeren(fuss);
-      var gefuehrt = Zustand[modusSchluessel] === 'gefuehrt';
-      var liste2 = aktive();
-      var index = 0;
-      liste2.forEach(function (a, i) { if (a.id === schrittId) index = i; });
-
       function knopf(eigenschaften) { fuss.appendChild(el('button', eigenschaften)); }
 
       /* Duplizieren und Löschen stehen am Ende des Formulars, nicht in der
        * Daumenzone: Dort ist der Platz für das gedacht, was ständig
        * gebraucht wird - und ein versehentliches Löschen wäre teuer. */
       fuss.appendChild(el('div', { class: 'fuellen' }));
-
-      if (gefuehrt) {
-        knopf({ text: '← Zurück', disabled: index === 0,
-          onclick: function () { schrittId = liste2[index - 1].id; ansichtNeu(); } });
-        if (index < liste2.length - 1) {
-          knopf({ class: 'haupt', text: 'Weiter →',
-            onclick: function () { schrittId = liste2[index + 1].id; ansichtNeu(); } });
-          /* Dieselbe Beschriftung wie am Ende: Wer vor Ort abbrechen muss,
-           * soll nicht raten, welcher Knopf die Tür sichert. */
-          knopf({ class: 'klein', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
-            onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
-        } else {
-          if (istNeu) {
-            knopf({ text: 'Speichern & nächste',
-              onclick: function () { if (uebernehmen(true)) dlg.schliessen(); } });
-          }
-          knopf({ class: 'haupt', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
-            onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
-        }
-      } else {
-        knopf({ text: 'Abbrechen', onclick: function () { dlg.schliessen(); } });
-        if (istNeu) {
-          knopf({ text: 'Speichern & nächste',
-            onclick: function () { if (uebernehmen(true)) dlg.schliessen(); } });
-        }
-        knopf({ class: 'haupt', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
-          onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
+      knopf({ text: 'Abbrechen', onclick: function () { dlg.schliessen(); } });
+      if (istNeu) {
+        knopf({ text: 'Speichern & nächste',
+          onclick: function () { if (uebernehmen(true)) dlg.schliessen(); } });
       }
+      knopf({ class: 'haupt', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
+        onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
+    }
+
+    /* Die Tür-Nr. steht im Titel: Sie wird fortlaufend vergeben und ist nur
+     * unter „Mehr zur Tür“ zu ändern. */
+    function titelSetzen() {
+      var knoten = dlg.kasten.querySelector('.kopf h2');
+      if (!knoten) return;
+      knoten.textContent = istNeu ? ('Neue Tür' + (t.nummer ? ' ' + t.nummer : ''))
+        : 'Tür bearbeiten: ' + (t.nummer || t.bezeichnung || '');
     }
 
     function duplizieren() {
@@ -14510,6 +14245,9 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
       kopie.nummer = naechsteNummer(t.nummer) || M.naechsteLaufendeNummer(ziel);
       kopie.fotos = [];
       ziel.tueren.push(kopie);
+      /* Die Kopie einer gleichschließenden Tür gehört zur selben Schließung -
+       * dann muss sie auch deren Berechtigungen tragen. */
+      M.gleichschliessungAngleichen(ziel);
       A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
       dlg.schliessen();
       setTimeout(function () { tuerBearbeiten(kopie, neuZeichnen, vorgaben); }, 100);
@@ -14520,10 +14258,12 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         '“ wird gelöscht, samt Fotos und Berechtigungen im Schließplan.').then(function (ja) {
         if (!ja) return;
         A.schrittMerken('Tür ' + (t.nummer || t.bezeichnung) + ' gelöscht');
-        p.tueren = p.tueren.filter(function (x) { return x.id !== t.id; });
-        M.matrixAufraeumen(p);
+        /* aus dem Aufmaß, das jetzt offen ist - der Abgleich kann es seit dem
+         * Öffnen dieses Formulars ersetzt haben */
+        var ziel = Zustand.projekt && Zustand.projekt.id === p.id ? Zustand.projekt : p;
+        var erbe = M.tuerEntfernen(ziel, t.id);
         A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
-        A.toast('Tür gelöscht.');
+        A.toast('Tür gelöscht.' + (erbe ? ' Die gleichschließenden Türen hängen jetzt an Tür ' + (erbe.nummer || erbe.bezeichnung || '') + '.' : ''));
         dlg.schliessen();
       });
     }
@@ -15102,7 +14842,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
  * ========================================================================== */
 (function (global) {
   'use strict';
-  var A = global.AppKern, K = global.Katalog, M = global.Model, Store = global.Store;
+  var A = global.AppKern, K = global.Katalog, M = global.Model;
   var el = A.el, Zustand = A.Zustand;
 
   function E() { return global.Europlan; }
@@ -15201,37 +14941,6 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     ]);
   }
 
-  /* --- Excel im EVVA-Formular --------------------------------------------- */
-  function excelExport(art) {
-    var p = Zustand.projekt;
-    if (!p) { A.toast('Kein Aufmaß geöffnet.', 'fehler'); return; }
-    var X = global.XLSX;
-    if (!X || !E()) { A.toast('Die Excel-Ausgabe steht in dieser Fassung nicht zur Verfügung.', 'fehler'); return; }
-    var mappe, name;
-    try {
-      mappe = E().evvaMappe(p, Zustand.einstellungen || {}, art);
-      mappe.titel = (art === 'kreuz' ? 'Kreuzschließplan ' : 'Europlan ') + (p.kunde || p.name || '');
-      name = E().dateiName(p, art);
-    } catch (fehler) { console.error(fehler); A.toast('Excel-Ausgabe fehlgeschlagen: ' + fehler.message, 'fehler'); return; }
-    Store.dateiHerunterladen(X.alsBlob(mappe), name, X.MIME).then(function (stand) {
-      if (stand === 'abgelehnt') { A.toast('Speichern abgebrochen.'); return; }
-      A.toast('EVVA-Formular erzeugt: ' + mappe.anzahlZeilen + ' Zylinder, ' + mappe.anzahlSpalten + ' Schlüsselspalten.', 'ok');
-      /* Hinweise (Kürzungen, ausgelassene Zeilen) gehören in ein Fenster zum
-         Nachlesen, nicht in eine Meldung, die nach Sekunden verschwindet und
-         bis dahin den halben Bildschirm deckt. */
-      if (mappe.warnungen.length) {
-        A.dialogOeffnen({
-          titel: 'Hinweise zum EVVA-Formular', klein: true,
-          inhalt: el('div', {}, [
-            el('p', { class: 'hinweis', style: { marginTop: '0' }, text: 'Die Datei „' + name + '“ wurde gespeichert. Beim Übertragen in das Formular fiel Folgendes auf:' }),
-            el('ul', { class: 'hinweisliste' }, mappe.warnungen.map(function (w) { return el('li', { text: w }); }))
-          ]),
-          knoepfe: [{ fuellen: true }, { text: 'Verstanden', klasse: 'haupt' }]
-        });
-      }
-    }).catch(function (fehler) { A.toast(fehler.message || 'Speichern fehlgeschlagen.', 'fehler'); });
-  }
-
   /* --- Die Ansicht ---------------------------------------------------------- */
   function zeichnen(seite, p, neuZeichnen) {
     var VPers = global.ViewsPersonen, VPlan = global.ViewsPlan;
@@ -15245,8 +14954,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     seite.appendChild(el('div', { class: 'werkzeugleiste links', style: { marginBottom: '12px' } }, [
       el('button', { class: 'haupt', text: '+ Tür / Zylinder', onclick: function () { tuerDialog(p, neuZeichnen); } }),
       el('button', { text: '+ Schlüssel (X-Spalte)', title: 'Übergeordneter Schlüssel: Schließung mit Rang im Plan', onclick: function () { VPlan.schliessungBearbeiten(null, neuZeichnen); } }),
-      el('button', { text: '+ Gruppe (I/Z-Spalte)', title: 'Gruppe von Eigenschlüsseln, z. B. alle Mieter', onclick: function () { VPers.gruppeBearbeiten(null, neuZeichnen); } }),
-      el('button', { text: 'Excel (EVVA-Formular)', title: 'Europlan als EVVA-Bestellformular (.xlsx)', onclick: function () { excelExport('euro'); } })
+      el('button', { text: '+ Gruppe (I/Z-Spalte)', title: 'Gruppe von Eigenschlüsseln, z. B. alle Mieter', onclick: function () { VPers.gruppeBearbeiten(null, neuZeichnen); } })
     ]));
 
     var hinweisKnoten = el('div');
@@ -15957,7 +15665,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
     gruppeAbschliessen();
   }
 
-  global.ViewsEuroplan = { zeichnen: zeichnen, schalter: schalter, darstellung: darstellung, darstellungSetzen: darstellungSetzen, excelExport: excelExport, tuerDialog: tuerDialog,
+  global.ViewsEuroplan = { zeichnen: zeichnen, schalter: schalter, darstellung: darstellung, darstellungSetzen: darstellungSetzen, tuerDialog: tuerDialog,
     zylinder: { zellen: zylZellen, kopfZellen: zylKopfZellen, dialog: zylinderDialog, lueckenLeiste: lueckenLeiste, bestellKarte: bestellKarte,
                 planLeiste: planLeiste, filterAnwenden: filterAnwenden, sichtbar: zylinderSichtbar, SPALTEN: ZYL_SPALTEN } };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -16014,9 +15722,7 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         onclick: function () { freigabeDialog(neuZeichnen); } }),
       el('button', { text: '← Rückmeldung',
         title: 'Rückmeldung des Kunden einlesen',
-        onclick: function () { antwortDialog(neuZeichnen); } }),
-      VEuro ? el('button', { text: 'Excel (EVVA-Formular)', title: 'Kreuzschließplan als EVVA-Bestellformular (.xlsx): jeder Schlüssel eine Spalte',
-        onclick: function () { VEuro.excelExport('kreuz'); } }) : null
+        onclick: function () { antwortDialog(neuZeichnen); } })
     ]));
 
     /* Wartet zu diesem Aufmaß eine Kundenrückmeldung vom Server? */
@@ -16099,10 +15805,10 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
         .then(function (ja) {
           if (!ja) return;
           A.schrittMerken('Tür ' + (t.nummer || t.bezeichnung) + ' entfernt');
-          p.tueren = p.tueren.filter(function (x) { return x.id !== t.id; });
-          M.matrixAufraeumen(p);
+          var ziel = Zustand.projekt && Zustand.projekt.id === p.id ? Zustand.projekt : p;
+          var erbe = M.tuerEntfernen(ziel, t.id);
           A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
-          A.toast('Tür entfernt.');
+          A.toast('Tür entfernt.' + (erbe ? ' Die gleichschließenden Türen hängen jetzt an Tür ' + (erbe.nummer || erbe.bezeichnung || '') + '.' : ''));
         });
     }
 
@@ -17620,20 +17326,6 @@ table.matrix.europlan th.spaltenkopf.auto .art { color: var(--gruen); }
           function () { pdfErzeugen(function () { return Reports.pruefprotokoll(p, eins); }, 'Pruefprotokoll'); })
       ])
     ]));
-
-    /* --- EVVA-Bestellformular (Excel) --- */
-    if (global.ViewsEuroplan && global.XLSX) {
-      seite.appendChild(el('div', { class: 'karte' }, [
-        el('h2', { text: 'EVVA-Bestellformular (Excel)' }),
-        el('p', { class: 'hinweis', text: 'Der Schließplan im Layout des EVVA-Formulars: Kopf mit Besteller, Besitzer, Anlage und System, ' +
-          'Zeilen 1 bis 3 mit Funktion, Menge und Schlüsselnummer, ab Zeile 5 die Zylinder mit Tür.Nr., Raum, Stk., ESL, Type und Zyl.Nr. ' +
-          'Die Datei lässt sich in Excel öffnen und direkt an den Fachhändler oder zu EVVA geben.' }),
-        el('div', { class: 'knopfleiste' }, [
-          el('button', { class: 'haupt', text: 'Europlan (X, I, Z, M)', onclick: function () { global.ViewsEuroplan.excelExport('euro'); } }),
-          el('button', { text: 'Kreuzschließplan (jeder Schlüssel eine Spalte)', onclick: function () { global.ViewsEuroplan.excelExport('kreuz'); } })
-        ])
-      ]));
-    }
 
     /* --- Datenaustausch --- */
     seite.appendChild(el('div', { class: 'karte' }, [

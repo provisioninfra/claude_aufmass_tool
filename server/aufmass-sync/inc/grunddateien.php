@@ -32,8 +32,15 @@ class Aufmass_Grunddateien {
 
     /** Frühestens so viele Sekunden nach dem letzten Ablegen wird erneut abgelegt. */
     const MINDESTABSTAND = 20;
-    /** So lange hält ein Vorgang die Zeile für sich, in Sekunden. */
-    const SPERRE = 90;
+    /** So lange hält ein Vorgang die Zeile für sich, in Sekunden. Vor dem
+     *  Hochladen wird noch einmal um diese Spanne verlängert - das Suchen
+     *  eines Ordners über seinen Pfad kann bei einer langsamen Ablage allein
+     *  schon länger dauern. */
+    const SPERRE = 150;
+    /** Höchstens so viele offene Grunddateien nimmt der Server an. */
+    const OFFEN_MAX = 300;
+    /** Höchstens so viele neue Grunddateien je Person und Stunde. */
+    const NEU_JE_STUNDE = 60;
     /** Nach so vielen Fehlversuchen in Folge ruht das Ablegen bis zum nächsten Speichern. */
     const VERSUCHE_MAX = 12;
     /** Wartezeit nach dem n-ten Fehlversuch, in Sekunden. */
@@ -215,7 +222,7 @@ class Aufmass_Grunddateien {
      */
     public static function datei_inhalt($art, $projekt_id, $daten, $angaben = array()) {
         if (!is_array($daten)) { return false; }
-        $daten = Aufmass_Projekte::objekte_wahren(Aufmass_Projekte::fotos_entladen($daten));
+        $daten = Aufmass_Projekte::objekte_wahren(Aufmass_Projekte::codes_entfernen(Aufmass_Projekte::fotos_entladen($daten)));
         $daten['id'] = (string) $projekt_id;
         $huelle = array(
             'hinweis' => 'Aufmaß-Datei. Öffnen mit dem Aufmaß-Werkzeug: per Doppelklick auf einem Rechner, auf dem das Werkzeug installiert ist, sonst im Werkzeug über „Projekt importieren“ oder über die Adresse unter „oeffnen“. '
@@ -286,7 +293,9 @@ class Aufmass_Grunddateien {
     public static function liste_offen() {
         global $wpdb;
         $tab = self::tabelle();
-        $zeilen = $wpdb->get_results("SELECT * FROM $tab WHERE vorlage_status = 'offen' ORDER BY angelegt_am DESC LIMIT " . (int) self::LISTE_MAX, ARRAY_A);
+        /* Grunddateien mit Projektnummer zuerst: Sie kommen aus dem Büro und
+           dürfen nicht hinter namenlosen Einträgen aus der Liste fallen. */
+        $zeilen = $wpdb->get_results("SELECT * FROM $tab WHERE vorlage_status = 'offen' ORDER BY (CASE WHEN kennung = '' THEN 1 ELSE 0 END) ASC, angelegt_am DESC LIMIT " . (int) self::LISTE_MAX, ARRAY_A);
         $aus = array();
         foreach (($zeilen ?: array()) as $z) {
             $d = json_decode((string) $z['vorlage'], true);
@@ -498,6 +507,20 @@ class Aufmass_Grunddateien {
         }
 
         if ($projekt_id === '') {
+            /* Eine neue Zeile. Ohne Grenze könnte ein Programm mit einem
+               Schreibschlüssel (oder ein Fehler in einer Routine) beliebig
+               viele anlegen: Die echten fielen aus der Liste der Geräte, und
+               jede Zeile stünde mit ihren Versuchen in der Warteschlange vor
+               den Kopien der Aufmaße. */
+            $offen = (int) $wpdb->get_var("SELECT COUNT(*) FROM $tab WHERE vorlage_status = 'offen'");
+            if ($offen >= self::OFFEN_MAX) {
+                return new WP_Error('zu_viele_offen',
+                    'Es liegen bereits ' . $offen . ' offene Grunddateien vor. Bitte zuerst im Werkzeug übernehmen oder verwerfen.',
+                    array('status' => 409));
+            }
+            if (!Aufmass_Drossel::zaehlen_fuer('grunddatei-neu-' . (string) $benutzer['id'], self::NEU_JE_STUNDE, 3600)) {
+                return Aufmass_Drossel::zu_viele();
+            }
             $projekt_id = self::neue_kennung();
             $ok = $wpdb->insert($tab, array(
                 'projekt_id' => $projekt_id,
@@ -672,23 +695,31 @@ class Aufmass_Grunddateien {
                 $aendern['vorlage_status'] = 'uebernommen';
                 $aendern['vorlage'] = null;
             }
-            if ($z['ordner_id'] !== '' || $z['ordner_pfad'] !== '') {
-                $aendern['auftrag'] = (int) $z['auftrag'] + 1;
-                if (empty($z['faellig_am'])) {
-                    /* Nicht häufiger als alle MINDESTABSTAND Sekunden */
-                    $frueh = $jetzt;
-                    if (!empty($z['stand_am'])) {
-                        $nach = gmdate('Y-m-d H:i:s', strtotime(substr((string) $z['stand_am'], 0, 19) . ' UTC') + self::abstand()) . '.000000';
-                        if ($nach > $frueh) { $frueh = $nach; }
-                    }
-                    $aendern['faellig_am'] = $frueh;
-                    /* Ruhte das Ablegen nach zu vielen Fehlversuchen, fängt es jetzt neu an. */
-                    if ((int) $z['versuche'] >= self::VERSUCHE_MAX) { $aendern['versuche'] = 0; }
-                }
-            }
             $wpdb->update(self::tabelle(), $aendern, array('projekt_id' => $projekt_id));
-            if (isset($aendern['auftrag'])) { self::nachlauf_anmelden(); }
-        } catch (Exception $e) {
+            if ($z['ordner_id'] !== '' || $z['ordner_pfad'] !== '') {
+                /* Nicht häufiger als alle MINDESTABSTAND Sekunden */
+                $frueh = $jetzt;
+                if (!empty($z['stand_am'])) {
+                    $nach = gmdate('Y-m-d H:i:s', strtotime(substr((string) $z['stand_am'], 0, 19) . ' UTC') + self::abstand()) . '.000000';
+                    if ($nach > $frueh) { $frueh = $nach; }
+                }
+                /* Auftrag hochzählen und Fälligkeit setzen in EINEM Schritt.
+                   Zwischen einem Lesen und einem Schreiben könnte ein eben
+                   fertig gewordener Ablage-Lauf die Fälligkeit löschen - der
+                   neue Stand bliebe dann unbemerkt liegen, bis wieder jemand
+                   speichert. Ruhte das Ablegen nach zu vielen Fehlversuchen,
+                   fängt es jetzt neu an (versuche steht VOR faellig_am: so
+                   sieht die Bedingung in jeder Datenbank den alten Wert). */
+                $tab = self::tabelle();
+                $wpdb->query($wpdb->prepare(
+                    "UPDATE $tab SET auftrag = auftrag + 1,
+                        versuche = CASE WHEN faellig_am IS NULL AND versuche >= %d THEN 0 ELSE versuche END,
+                        faellig_am = COALESCE(faellig_am, %s)
+                     WHERE projekt_id = %s",
+                    self::VERSUCHE_MAX, $frueh, (string) $projekt_id));
+                self::nachlauf_anmelden();
+            }
+        } catch (Throwable $e) {
             /* Das Aufmaß ist gespeichert - die Kopie darf daran nichts ändern. */
         }
     }
@@ -736,7 +767,7 @@ class Aufmass_Grunddateien {
             elseif (function_exists('litespeed_finish_request')) { @litespeed_finish_request(); }
             if (function_exists('ignore_user_abort')) { @ignore_user_abort(true); }
             self::abarbeiten(2, 15);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             /* nie im Weg stehen */
         }
     }
@@ -795,8 +826,19 @@ class Aufmass_Grunddateien {
         $aendern = array();
         try {
             $e = self::ablegen($z, $aendern);
-        } catch (Exception $f) {
+        } catch (Throwable $f) {
             $e = new WP_Error('drive_fehler', 'Beim Ablegen ist ein Fehler aufgetreten.', array('status' => 500));
+        }
+        /* Wurde das Aufmaß WÄHREND des Ablegens an einen anderen Ordner
+           gehängt oder gelöst? Dann gilt, was jetzt in der Zeile steht: Das
+           Ergebnis dieses Laufs (alte Datei, alter Ordner) darf es nicht
+           überschreiben - sonst landete jede weitere Kopie wieder im alten
+           Ordner. Der neue Auftrag ist schon vorgemerkt. */
+        $heute = self::zeile($projekt_id);
+        if (!$heute) { return true; }
+        if ((string) $heute['ordner_id'] !== (string) $z['ordner_id'] || (string) $heute['ordner_pfad'] !== (string) $z['ordner_pfad']) {
+            $wpdb->update($tab, array('sperre_bis' => null), array('projekt_id' => $projekt_id));
+            return true;
         }
         $jetzt = self::zeit();
         $aendern['sperre_bis'] = null;
@@ -861,6 +903,10 @@ class Aufmass_Grunddateien {
         if ($inhalt === false) {
             return new WP_Error('daten_unlesbar', 'Der Stand des Aufmaßes ließ sich nicht als Datei schreiben.', array('status' => 500));
         }
+        /* Der Ordner ist gefunden, jetzt kommt das Hochladen: Sperre verlängern,
+           damit kein zweiter Lauf dazwischen eine zweite Datei anlegt. */
+        global $wpdb;
+        $wpdb->update(self::tabelle(), array('sperre_bis' => self::zeit(self::SPERRE)), array('projekt_id' => $projekt_id));
         $name = (string) $z['datei_name'] !== '' ? (string) $z['datei_name'] : self::dateiname_aus($daten, $z['kennung']);
 
         $ergebnis = null;

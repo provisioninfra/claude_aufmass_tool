@@ -584,7 +584,7 @@
   function identmedienAuswahl(projekt, extraSysteme) {
     var K2 = kat();
     if (!K2) return [];
-    var aus = [], gesehen = {};
+    var aus = [], gesehen = Object.create(null);
     [projekt && projekt.systemMechanik, projekt && projekt.systemElektronik]
       .filter(Boolean).forEach(function (sid) {
         var sys = K2.systemById(sid, extraSysteme);
@@ -628,7 +628,7 @@
    * Ihre Berechtigungen sind immer identisch - das Werkzeug hält sie gleich. */
   function basisTuer(projekt, tuer) {
     var t = typeof tuer === 'string' ? tuerVon(projekt, tuer) : tuer;
-    var gesehen = {};
+    var gesehen = Object.create(null);
     while (t && t.gleichschliessendMit) {
       if (gesehen[t.id]) break;        /* Kreis: hier abbrechen */
       gesehen[t.id] = true;
@@ -703,7 +703,7 @@
   /* Ein Kürzel, das es im Plan noch nicht gibt: sonst mit a, b, c … */
   function kuerzelEindeutig(projekt, wunsch, ausnahmeId) {
     var basis = String(wunsch || 'S').trim().slice(0, 12) || 'S';
-    var vergeben = {};
+    var vergeben = Object.create(null);
     (projekt.schliessungen || []).forEach(function (s) { if (s && s.id !== ausnahmeId && s.kuerzel) vergeben[String(s.kuerzel).toLowerCase()] = true; });
     if (!vergeben[basis.toLowerCase()]) return basis;
     var zusatz = 'abcdefghijklmnopqrstuvwxyz';
@@ -721,7 +721,7 @@
     /* Kreise: Wer über seine Kette nicht bei einer Tür ohne Verweis landet, wird gelöst */
     tueren.forEach(function (t) {
       if (!t || !t.gleichschliessendMit) return;
-      var gesehen = {}, x = t;
+      var gesehen = Object.create(null), x = t;
       while (x && x.gleichschliessendMit) {
         if (gesehen[x.id]) { t.gleichschliessendMit = ''; return; }
         gesehen[x.id] = true;
@@ -737,6 +737,32 @@
       });
     });
     return projekt;
+  }
+  /* Eine Tür aus dem Aufmaß nehmen. Hängen gleichschließende Türen an ihr,
+   * rückt die erste davon zur Haupttür auf und die übrigen hängen sich an sie:
+   * Sonst zerfiele die Schließung still, und aus drei gleichen Zylindern
+   * würden drei verschiedene. Zurück kommt die nachgerückte Tür oder null. */
+  function tuerEntfernen(projekt, tuerId) {
+    var weg = tuerVon(projekt, tuerId);
+    if (!weg) return null;
+    var erbe = null;
+    if (basisTuer(projekt, weg) === weg) {
+      var mit = schliessungsTueren(projekt, weg).slice(1);
+      if (mit.length) {
+        erbe = mit[0];
+        erbe.gleichschliessendMit = '';
+        mit.slice(1).forEach(function (t) { t.gleichschliessendMit = erbe.id; });
+      }
+    } else {
+      /* Hing noch jemand an diesem Mitläufer statt an der Haupttür, zieht er um */
+      (projekt.tueren || []).forEach(function (t) {
+        if (t && t.gleichschliessendMit === weg.id) t.gleichschliessendMit = weg.gleichschliessendMit;
+      });
+    }
+    projekt.tueren = projekt.tueren.filter(function (t) { return t !== weg; });
+    matrixAufraeumen(projekt);
+    gleichschliessungAngleichen(projekt);
+    return erbe;
   }
   /* Berechtigung für eine ganze Schließung setzen - Haupttür und Mitläufer. */
   function berechtigungSetzenVerbund(projekt, tuerId, schliessungId, wert) {
@@ -1012,7 +1038,7 @@
    * verschwunden ist - etwa durch einen Abgleich, der sie als gelöscht
    * ansah. Die Türen sind dann vollständig, nur ihr Bereich fehlt. */
   function verwaisteBereiche(projekt) {
-    var gruppen = [], index = {};
+    var gruppen = [], index = Object.create(null);
     (projekt.tueren || []).forEach(function (t) {
       if (!t || !t.strukturId || findeStruktur(projekt, t.strukturId)) return;
       if (!index[t.strukturId]) {
@@ -1073,7 +1099,7 @@
    * übernommenen Einträge zurück. */
   function gliederungUebernehmen(ziel, quelle) {
     if (!Array.isArray(ziel.standorte)) ziel.standorte = [];
-    var hier = {};
+    var hier = Object.create(null);
     ziel.standorte.forEach(function (k) { if (k && k.id) hier[k.id] = k; });
     var anzahl = 0;
     ((quelle && quelle.standorte) || []).forEach(function (k) {
@@ -1219,14 +1245,15 @@
    * -------------------------------------------------------------------- */
   function materialliste(projekt, extraSysteme) {
     var K = kat();
-    var proSystem = {};
+    /* Ohne Vorfahren: Ein Systemname „__proto__“ träfe sonst den Bauplan aller Objekte */
+    var proSystem = Object.create(null);
 
     function bucket(systemId) {
       if (!proSystem[systemId]) {
         proSystem[systemId] = {
           systemId: systemId,
           label: K ? K.systemLabel(systemId, extraSysteme) : systemId,
-          positionen: {},
+          positionen: Object.create(null),
           tueren: 0
         };
       }
@@ -1431,7 +1458,7 @@
      * Je Mitarbeiter genau einmal - auch wenn er einzeln UND über seine
      * Gruppe im Plan steht. Dazu die Schließungen ohne benannte Träger
      * (etwa zwei Generalhauptschlüssel im Tresor) mit ihrer eigenen Liste. */
-    var medien = [], nachTyp = {};
+    var medien = [], nachTyp = Object.create(null);
     function typZaehlen(liste) {
       liste.forEach(function (x) { nachTyp[x.typ] = (nachTyp[x.typ] || 0) + x.anzahl; });
     }
@@ -1476,7 +1503,7 @@
      * ohne Zusatz ausdrücklich als Standardausführung gekennzeichnet. */
     Object.keys(proSystem).forEach(function (sid) {
       var b = proSystem[sid];
-      var nachBasis = {};
+      var nachBasis = Object.create(null);
       Object.keys(b.positionen).forEach(function (pk) {
         var pos = b.positionen[pk];
         var basis = pos.bezeichnung + '||' + pos.mass;
@@ -1522,7 +1549,7 @@
         return e.pos.bereich === bereich && e.pos.technik === technik;
       });
       /* Nach System gruppieren, damit die Bestellung je Hersteller entsteht */
-      var proSys = {};
+      var proSys = Object.create(null);
       treffer.forEach(function (e) {
         if (!proSys[e.system]) proSys[e.system] = { label: e.system, systemId: e.systemId, positionen: [] };
         proSys[e.system].positionen.push(e.pos);
@@ -1532,7 +1559,7 @@
         g.summe = g.positionen.reduce(function (sum, x) { return sum + x.menge; }, 0);
         /* Innerhalb einer Systemgruppe nach Bauteilart trennen: jede Art
          * hat andere bestellrelevante Maße und damit andere Spalten. */
-        var proArt = {};
+        var proArt = Object.create(null);
         g.positionen.forEach(function (pos) {
           var a2 = pos.gruppe || 'Sonstiges';
           if (!proArt[a2]) proArt[a2] = { art: a2, positionen: [], summe: 0 };
@@ -1585,7 +1612,7 @@
 
   /* --- Kennzahlen ---------------------------------------------------------- */
   function statistik(projekt) {
-    var s = { tueren: 0, tuerenGesamtAnzahl: 0, fotos: 0, nacharbeit: 0, proStatus: {}, proTechnologie: {} };
+    var s = { tueren: 0, tuerenGesamtAnzahl: 0, fotos: 0, nacharbeit: 0, proStatus: Object.create(null), proTechnologie: Object.create(null) };
     projekt.tueren.forEach(function (t) {
       var a = parseInt(t.anzahl, 10); if (!a || a < 1) a = 1;
       s.tueren++;
@@ -1758,7 +1785,7 @@
   /* --- Validierung / Plausibilitätsprüfung -------------------------------- */
   function pruefeProjekt(projekt) {
     var probleme = [];
-    var nummern = {};
+    var nummern = Object.create(null);
 
     /* Die Anlage gilt für das gesamte Projekt und wird zuerst geprüft. */
     if (!projekt.anlagenart) {
@@ -1793,7 +1820,7 @@
       }
     });
 
-    var kuerzel = {};
+    var kuerzel = Object.create(null);
     spaltenAngleichen(projekt);
     projekt.schliessungen.forEach(function (s) {
       var sbez = s.kuerzel || s.bezeichnung || 'Spalte';
@@ -1821,7 +1848,7 @@
         /* Gruppe ohne Mitglieder, aber mit Anzahl: in Ordnung, nur ein Hinweis */
       }
     });
-    var namen = {};
+    var namen = Object.create(null);
     (projekt.mitarbeiter || []).forEach(function (m) {
       var n = String(m.name || '').trim();
       if (!n) { probleme.push({ schwere: 'warn', text: 'Mitarbeiter ohne Namen' }); return; }
@@ -2183,7 +2210,7 @@
     if (!projekt || !Array.isArray(projekt.schliessungen)) return projekt;
     if (!Array.isArray(projekt.mitarbeiter)) projekt.mitarbeiter = [];
     if (!Array.isArray(projekt.gruppen)) projekt.gruppen = [];
-    var nachName = {};
+    var nachName = Object.create(null);
     projekt.mitarbeiter.forEach(function (m) { if (m && m.name) nachName[String(m.name).trim().toLowerCase()] = m; });
 
     function mitarbeiterAus(person, medienTyp, anzahlVorgabe) {
@@ -2273,13 +2300,13 @@
      ein Standort. */
   function gliederungEntwirren(projekt) {
     var liste = projekt.standorte || [];
-    var nachId = {};
+    var nachId = Object.create(null);
     liste.forEach(function (k) { nachId[k.id] = k; });
     liste.forEach(function (k) {
       if (k.parentId && !nachId[k.parentId]) { k.parentId = null; k.ebene = 'standort'; }
     });
     liste.forEach(function (k) {
-      var gesehen = {}, lauf = k;
+      var gesehen = Object.create(null), lauf = k;
       while (lauf && lauf.parentId) {
         if (gesehen[lauf.id] || lauf.parentId === lauf.id) { lauf.parentId = null; lauf.ebene = 'standort'; break; }
         gesehen[lauf.id] = true;
@@ -2295,13 +2322,23 @@
    * kein Abgleich Werte ins Aufmaß, mit denen Listen, Sortierungen oder PDFs
    * nicht rechnen. */
   var TEXT_MAX = 20000;
+  /* Zeichen, die kein Text sind: halbe Zeichenpaare (ein mittendurch
+   * geschnittenes Emoji), U+FFFE und U+FFFF, Steuerzeichen außer Tab und
+   * Umbruch. Der Server nimmt ein halbes Paar nicht an - das Aufmaß ließe
+   * sich nicht abgleichen -, und eine Tabelle damit gilt als beschädigt. */
+  var KEIN_TEXT = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]|[\uFFFE\uFFFF\x00-\x08\x0B\x0C\x0E-\x1F]/g;
+  function textSauber(wert, max) {
+    var t = wert;
+    if (max && t.length > max) t = t.slice(0, max);
+    return t.replace(KEIN_TEXT, function (z) { return z.length === 2 ? z : ''; });
+  }
   function typenAngleichen(ziel, vorlage, ausnahmen) {
     Object.keys(vorlage).forEach(function (k) {
       if (ausnahmen.indexOf(k) !== -1) return;
       var soll = vorlage[k], ist = ziel[k];
       if (typeof soll === 'string') {
         if (typeof ist !== 'string') ziel[k] = (ist === null || ist === undefined || typeof ist === 'object' || typeof ist === 'function' || (typeof ist === 'number' && !isFinite(ist))) ? '' : String(ist);
-        if (ziel[k].length > TEXT_MAX) ziel[k] = ziel[k].slice(0, TEXT_MAX);
+        ziel[k] = textSauber(ziel[k], TEXT_MAX);
       } else if (typeof soll === 'boolean') {
         ziel[k] = ist === true || ist === 'true' || ist === 1;
       } else if (typeof soll === 'number') {
@@ -2314,7 +2351,7 @@
   /* Nur bekannte Berechtigungswerte bleiben in der Matrix; „nein“ ist kein Eintrag. */
   function matrixWerteBereinigen(projekt) {
     var K2 = kat();
-    var erlaubt = {};
+    var erlaubt = Object.create(null);
     ((K2 && K2.BERECHTIGUNG) || []).forEach(function (b) { if (b.id !== 'nein') erlaubt[b.id] = true; });
     Object.keys(projekt.matrix).forEach(function (key) {
       if (!erlaubt[projekt.matrix[key]]) delete projekt.matrix[key];
@@ -2322,40 +2359,82 @@
     return projekt;
   }
 
-  /* Kennungen sind Nachschlageschlüssel in Objekten. Eine Kennung, die wie
-   * ein Name des Objekt-Bauplans lautet („constructor“, „__proto__“ …), träfe
-   * dort auf eine Funktion statt auf nichts - Listen und Pläne brächen ab.
-   * Das Werkzeug erzeugt nie solche Kennungen; eine Import-Datei könnte sie
-   * mitbringen. Sie werden ersetzt, mitsamt allen Verweisen. */
+  /* Kennungen sind Nachschlageschlüssel in Objekten und Teile von Adressen und
+   * Matrixschlüsseln („Tür|Schließung“). Eine Kennung, die wie ein Name des
+   * Objekt-Bauplans lautet („constructor“, „__proto__“ …), träfe dort auf
+   * eine Funktion statt auf nichts; eine mit „|“, „:“ oder „/“ zerrisse die
+   * Zuordnung. Das Werkzeug erzeugt nie solche Kennungen; eine Import-Datei
+   * könnte sie mitbringen. Sie werden ersetzt, mitsamt allen Verweisen - und
+   * zwar überall gleich: Zwei Geräte, die denselben Stand aufräumen, müssen
+   * bei derselben neuen Kennung landen, sonst gälte jede Tür als neu. */
   var VERBOTENE_KENNUNG = Object.create(null);
-  Object.getOwnPropertyNames(Object.prototype).concat(['__proto__']).forEach(function (n) { VERBOTENE_KENNUNG[n] = true; });
+  Object.getOwnPropertyNames(Object.prototype).concat(['__proto__', 'prototype']).forEach(function (n) { VERBOTENE_KENNUNG[n] = true; });
+  var KENNUNG = /^[A-Za-z0-9_-]{1,64}$/;
   function kennungSicher(id) {
-    return typeof id === 'string' && id.length > 0 && id.length <= 128 && !VERBOTENE_KENNUNG[id];
+    return typeof id === 'string' && KENNUNG.test(id) && !VERBOTENE_KENNUNG[id];
+  }
+  /* Kurze Prüfsumme eines Textes (zwei unabhängige 32-Bit-Werte) */
+  function kennungsSumme(text) {
+    var a = 0x811c9dc5, b = 0x1b873593;
+    for (var i = 0; i < text.length; i++) {
+      var z = text.charCodeAt(i);
+      a = Math.imul(a ^ z, 0x01000193) >>> 0;
+      b = Math.imul(b ^ z, 0x85ebca6b) >>> 0; b = (b ^ (b >>> 13)) >>> 0;
+    }
+    return a.toString(36) + b.toString(36);
   }
   function kennungenBereinigen(out) {
     var ersatz = Object.create(null), zahl = 0;
-    function pruefen(objekt, prefix) {
+    /* „vergeben“ je Liste: Tragen zwei Einträge dieselbe Kennung, bekommt der
+       zweite eine eigene - sonst träfe jede Änderung immer nur den ersten,
+       und der Abgleich ließe den zweiten verschwinden. */
+    function pruefen(objekt, prefix, vergeben) {
       if (!objekt || typeof objekt !== 'object') return;
-      if (kennungSicher(objekt.id)) return;
       var alt = typeof objekt.id === 'string' ? objekt.id : '';
-      objekt.id = uid(prefix);
-      if (alt) ersatz[alt] = objekt.id;
+      if (kennungSicher(alt) && !vergeben[alt]) { vergeben[alt] = true; return; }
+      var basis = alt ? prefix + '-' + kennungsSumme(alt) : uid(prefix), neueId = basis, n = 2;
+      while (vergeben[neueId]) { neueId = basis + '-' + (n++); }
+      if (alt && !kennungSicher(alt) && !ersatz[alt]) ersatz[alt] = neueId;
+      objekt.id = neueId;
+      vergeben[neueId] = true;
       zahl++;
     }
-    out.tueren.forEach(function (t) { pruefen(t, 'tur'); (t.fotos || []).forEach(function (f) { pruefen(f, 'foto'); }); });
-    out.schliessungen.forEach(function (s) { pruefen(s, 'sch'); });
-    out.mitarbeiter.forEach(function (m) { pruefen(m, 'ma'); });
-    out.gruppen.forEach(function (g) { pruefen(g, 'grp'); });
-    out.standorte.forEach(function (k) { pruefen(k, 'str'); });
+    function alle(liste, prefix) {
+      var vergeben = Object.create(null);
+      liste.forEach(function (x) { pruefen(x, prefix, vergeben); });
+    }
+    alle(out.tueren, 'tur');
+    /* Fotos: nur unzulässige Kennungen ersetzen, gleiche nicht trennen - das
+       Bild liegt auf dem Server unter seiner Kennung und käme unter einer
+       neuen nicht wieder. */
+    out.tueren.forEach(function (t) { (t.fotos || []).forEach(function (f) { pruefen(f, 'foto', Object.create(null)); }); });
+    alle(out.schliessungen, 'sch');
+    alle(out.mitarbeiter, 'ma');
+    alle(out.gruppen, 'grp');
+    alle(out.standorte, 'str');
     if (!zahl) return out;
     function neu(id) { return (typeof id === 'string' && ersatz[id]) ? ersatz[id] : id; }
     out.tueren.forEach(function (t) { t.gleichschliessendMit = neu(t.gleichschliessendMit); t.strukturId = neu(t.strukturId); });
     out.standorte.forEach(function (k) { k.parentId = neu(k.parentId); });
     out.mitarbeiter.forEach(function (m) { m.gruppen = (m.gruppen || []).map(neu); });
     out.schliessungen.forEach(function (s) { s.gruppeId = neu(s.gruppeId); s.mitarbeiterId = neu(s.mitarbeiterId); s.traeger = (s.traeger || []).map(neu); });
+    /* Matrixschlüssel „Tür|Schließung“: Enthielt eine alte Kennung selbst ein
+       „|“, wird sie am Anfang oder Ende des Schlüssels wiedererkannt. */
+    var alte = Object.keys(ersatz).sort(function (a, b) { return b.length - a.length; });
+    function teilen(key) {
+      for (var i = 0; i < alte.length; i++) {
+        if (key.indexOf(alte[i] + '|') === 0) return [alte[i], key.slice(alte[i].length + 1)];
+      }
+      for (var j = 0; j < alte.length; j++) {
+        var ende = '|' + alte[j];
+        if (key.length > ende.length && key.lastIndexOf(ende) === key.length - ende.length) return [key.slice(0, key.length - ende.length), alte[j]];
+      }
+      var teile = key.split('|');
+      return [teile[0], teile[1]];
+    }
     var matrix = {};
     Object.keys(out.matrix).forEach(function (key) {
-      var teile = key.split('|');
+      var teile = teilen(key);
       matrix[neu(teile[0]) + '|' + neu(teile[1])] = out.matrix[key];
     });
     out.matrix = matrix;
@@ -2370,6 +2449,8 @@
     });
     out.schemaVersion = SCHEMA_VERSION;
     typenAngleichen(out, vorlage, ['id', 'schemaVersion', 'pipedrive', 'freigabenLokal', 'kundenKennungen', 'europlanNamen', 'europlanVorschlaegeAus', 'freigabeAntworten', 'mitarbeiter', 'gruppen', 'freigabe', 'standorte', 'tueren', 'schliessungen', 'matrix']);
+    /* Der Name eines Schließsystems ist Nachschlageschlüssel (Katalog, Materialliste) */
+    ['systemMechanik', 'systemElektronik'].forEach(function (k) { if (VERBOTENE_KENNUNG[out[k]]) out[k] = ''; });
     out.kundenKennungen = (out.kundenKennungen && typeof out.kundenKennungen === 'object' && !Array.isArray(out.kundenKennungen)) ? out.kundenKennungen : {};
     /* Europlan: nur Einträge der Form auto-… → { name, nummer } als Text */
     var namenRoh = (out.europlanNamen && typeof out.europlanNamen === 'object' && !Array.isArray(out.europlanNamen)) ? out.europlanNamen : {};
@@ -2377,10 +2458,10 @@
     Object.keys(namenRoh).forEach(function (k) {
       var v = namenRoh[k];
       if (!/^auto-[a-z0-9]{1,16}$/.test(k) || !v || typeof v !== 'object') return;
-      out.europlanNamen[k] = { name: typeof v.name === 'string' ? v.name.slice(0, 80) : '', nummer: typeof v.nummer === 'string' ? v.nummer.slice(0, 10) : '' };
+      out.europlanNamen[k] = { name: typeof v.name === 'string' ? textSauber(v.name, 80) : '', nummer: typeof v.nummer === 'string' ? textSauber(v.nummer, 10) : '' };
     });
     out.europlanVorschlaegeAus = (Array.isArray(out.europlanVorschlaegeAus) ? out.europlanVorschlaegeAus : [])
-      .filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return x.slice(0, 400); }).slice(0, 500);
+      .filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return textSauber(x, 400); }).slice(0, 500);
     out.freigabeAntworten = Array.isArray(out.freigabeAntworten) ? out.freigabeAntworten : [];
     out.standorte = Array.isArray(out.standorte) ? out.standorte : [];
     out.tueren = Array.isArray(out.tueren) ? out.tueren : [];
@@ -2409,11 +2490,11 @@
         if (!Array.isArray(neu[k])) neu[k] = [];
       });
       ['zylinderAusfuehrung', 'beschlagOptionen'].forEach(function (k) {
-        neu[k] = neu[k].filter(function (x) { return typeof x === 'string'; }).map(function (x) { return x.slice(0, 200); });
+        neu[k] = neu[k].filter(function (x) { return typeof x === 'string'; }).map(function (x) { return textSauber(x, 200); });
       });
       neu.komponenten = neu.komponenten.filter(function (x) { return x && typeof x === 'object' && !Array.isArray(x); }).map(function (x) {
         var k2 = {};
-        Object.keys(x).forEach(function (key) { if (!VERBOTENE_KENNUNG[key]) k2[key] = (typeof x[key] === 'string') ? x[key].slice(0, 500) : ((typeof x[key] === 'number' && isFinite(x[key])) || typeof x[key] === 'boolean' ? x[key] : ''); });
+        Object.keys(x).forEach(function (key) { if (!VERBOTENE_KENNUNG[key]) k2[key] = (typeof x[key] === 'string') ? textSauber(x[key], 500) : ((typeof x[key] === 'number' && isFinite(x[key])) || typeof x[key] === 'boolean' ? x[key] : ''); });
         return k2;
       });
       if (typeof neu.gleichschliessendMit !== 'string') neu.gleichschliessendMit = '';
@@ -2458,9 +2539,9 @@
       return neu;
     });
     out.mitarbeiter = out.mitarbeiter.filter(function (m) { return m && typeof m === 'object'; })
-      .map(function (m) { var neu = neuerMitarbeiter(m); neu.id = (typeof m.id === 'string' && m.id) ? m.id : neu.id; return neu; });
+      .map(function (m) { var neu = neuerMitarbeiter(m); neu.id = (typeof m.id === 'string' && m.id) ? m.id : neu.id; return typenAngleichen(neu, neuerMitarbeiter(), ['id', 'gruppen', 'medien']); });
     out.gruppen = out.gruppen.filter(function (g) { return g && typeof g === 'object'; })
-      .map(function (g) { return neueGruppe({ id: (typeof g.id === 'string' && g.id) ? g.id : uid('grp'), name: String(g.name || '') }); });
+      .map(function (g) { return neueGruppe({ id: (typeof g.id === 'string' && g.id) ? g.id : uid('grp'), name: textSauber(String(g.name || ''), 500) }); });
     /* Verweise auf gelöschte Gruppen und Mitarbeiter aufräumen */
     var gruppenIds = Object.create(null), maIds = Object.create(null);
     out.gruppen.forEach(function (g) { gruppenIds[g.id] = true; });
@@ -2490,10 +2571,10 @@
     out.standorte = out.standorte.filter(function (k) { return k && k.id; }).map(function (k) {
       return {
         id: String(k.id),
-        ebene: k.ebene || 'standort',
-        name: String(k.name || ''),
+        ebene: (typeof k.ebene === 'string' && k.ebene) || 'standort',
+        name: textSauber(String(k.name || ''), 500),
         parentId: k.parentId || null,
-        bemerkung: String(k.bemerkung || ''),
+        bemerkung: textSauber(String(k.bemerkung || ''), TEXT_MAX),
         sort: typeof k.sort === 'number' ? k.sort : 0
       };
     });
@@ -2554,13 +2635,14 @@
     getBerechtigung: getBerechtigung,
     setBerechtigung: setBerechtigung,
     matrixAufraeumen: matrixAufraeumen,
+    tuerEntfernen: tuerEntfernen,
+    textSauber: textSauber,
     tuerVon: tuerVon,
     basisTuer: basisTuer,
     schliessungsTueren: schliessungsTueren,
     istMitlaeufer: istMitlaeufer,
     zylinderNummer: zylinderNummer,
     gleichschliessendSetzen: gleichschliessendSetzen,
-    schliessungsTueren: schliessungsTueren,
     zylinderNummerVorschau: zylinderNummerVorschau,
     kuerzelEindeutig: kuerzelEindeutig,
     gleichschliessungAngleichen: gleichschliessungAngleichen,

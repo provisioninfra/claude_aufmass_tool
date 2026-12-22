@@ -217,28 +217,37 @@ class WPDB_Attrappe {
         if ($neu) { $this->tabellen(); }
     }
 
+    /* MySQL und MariaDB vergleichen Text in der WordPress-Vorgabe ohne
+       Rücksicht auf Groß- und Kleinschreibung: "PRJ-abc" findet "prj-abc".
+       Die Attrappe tut es ihnen gleich - sonst blieben Fehler unentdeckt,
+       die es nur auf dem echten Server gibt. */
+    private function anlegen($sql) {
+        if (getenv('AUFMASS_TEST_GROSSKLEIN') !== 'genau') { $sql = preg_replace('/\bTEXT\b/', 'TEXT COLLATE NOCASE', $sql); }
+        $this->pdo->exec($sql);
+    }
+
     private function tabellen() {
         /* Dieselben Spalten wie in datenbank.php, nur in SQLite-Schreibweise. */
-        $this->pdo->exec("CREATE TABLE wp_aufmass_benutzer (
+        $this->anlegen("CREATE TABLE wp_aufmass_benutzer (
             id TEXT PRIMARY KEY, email TEXT DEFAULT '', name TEXT DEFAULT '', bild TEXT DEFAULT '',
             rolle TEXT DEFAULT 'mitarbeit', aktiv INTEGER DEFAULT 1,
             erste_anmeldung TEXT, letzte_anmeldung TEXT)");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_projekte (
+        $this->anlegen("CREATE TABLE wp_aufmass_projekte (
             id TEXT PRIMARY KEY, kunde TEXT DEFAULT '', objekt TEXT DEFAULT '', anlagen_nr TEXT DEFAULT '',
             daten TEXT NOT NULL, version INTEGER DEFAULT 1,
             angelegt_am TEXT, angelegt_von TEXT DEFAULT '',
             geaendert_am TEXT, geaendert_von TEXT DEFAULT '',
             geloescht INTEGER DEFAULT 0, geloescht_am TEXT)");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_zustaendig (
+        $this->anlegen("CREATE TABLE wp_aufmass_zustaendig (
             projekt_id TEXT, benutzer_id TEXT, seit TEXT, PRIMARY KEY (projekt_id, benutzer_id))");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_fotos (
+        $this->anlegen("CREATE TABLE wp_aufmass_fotos (
             id TEXT PRIMARY KEY, projekt_id TEXT, tuer_id TEXT DEFAULT '', datei TEXT DEFAULT '',
             mime TEXT DEFAULT 'image/jpeg', groesse INTEGER DEFAULT 0,
-            erstellt_am TEXT, hochgeladen_von TEXT DEFAULT '')");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_sitzungen (
+            erstellt_am TEXT, hochgeladen_von TEXT DEFAULT '', verwaist_am TEXT)");
+        $this->anlegen("CREATE TABLE wp_aufmass_sitzungen (
             id TEXT PRIMARY KEY, pruefwert TEXT DEFAULT '', benutzer_id TEXT, geraet TEXT DEFAULT '',
             erstellt_am TEXT, gesehen_am TEXT, gueltig_bis TEXT)");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_freigaben (
+        $this->anlegen("CREATE TABLE wp_aufmass_freigaben (
             code TEXT PRIMARY KEY, projekt_id TEXT NOT NULL, seite TEXT DEFAULT '', daten TEXT NOT NULL,
             status TEXT DEFAULT 'offen', erstellt_am TEXT, erstellt_von TEXT DEFAULT '', gueltig_bis TEXT,
             antwort TEXT, antwort_nr INTEGER DEFAULT 0, antwort_am TEXT, antwort_name TEXT DEFAULT '',
@@ -247,11 +256,11 @@ class WPDB_Attrappe {
             rechte TEXT DEFAULT '', vorgelegt_am TEXT, freigabe_am TEXT, freigabe_name TEXT DEFAULT '',
             freigabe_funktion TEXT DEFAULT '', freigabe_art TEXT DEFAULT '',
             geaendert_am TEXT)");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_schluessel (
+        $this->anlegen("CREATE TABLE wp_aufmass_schluessel (
             id TEXT PRIMARY KEY, benutzer_id TEXT NOT NULL, name TEXT DEFAULT '', pruefwert TEXT DEFAULT '',
             rechte TEXT DEFAULT 'lesen', aktiv INTEGER DEFAULT 1,
             erstellt_am TEXT, gueltig_bis TEXT, zuletzt_am TEXT)");
-        $this->pdo->exec("CREATE TABLE wp_aufmass_drive (
+        $this->anlegen("CREATE TABLE wp_aufmass_drive (
             projekt_id TEXT PRIMARY KEY, kennung TEXT DEFAULT '', vorlage TEXT, vorlage_status TEXT DEFAULT '',
             ordner_id TEXT DEFAULT '', ordner_name TEXT DEFAULT '', ordner_pfad TEXT DEFAULT '',
             datei_id TEXT DEFAULT '', datei_name TEXT DEFAULT '',

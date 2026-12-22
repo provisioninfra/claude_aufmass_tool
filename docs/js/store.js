@@ -52,15 +52,43 @@
     return new Promise(function (fertig) {
       var t;
       try { t = d.transaction([STORE_PROJEKTE, STORE_ABGLEICH], 'readwrite'); } catch (e) { return fertig(); }
+      /* Je Aufmaß gehören Stand und Abgleichsatz zusammen - sie werden
+         gemeinsam beurteilt, nicht jeder für sich. */
+      var nachId = {};
       schluessel.forEach(function (k) {
         var wert = lsLesen(k, null);
-        if (!wert || typeof wert !== 'object' || !wert.id) return;
-        var istProjekt = k.indexOf(LS_PRAEFIX + 'projekt.') === 0;
-        var ablage = t.objectStore(istProjekt ? STORE_PROJEKTE : STORE_ABGLEICH);
-        var da = ablage.get(wert.id);
-        da.onsuccess = function () {
-          var feld = istProjekt ? 'geaendert' : 'zuletzt';
-          if (!da.result || String(wert[feld] || '') > String(da.result[feld] || '')) ablage.put(wert);
+        if (!wert || typeof wert !== 'object' || typeof wert.id !== 'string' || !wert.id) return;
+        var art = k.indexOf(LS_PRAEFIX + 'projekt.') === 0 ? 'projekt' : 'satz';
+        if (!Object.prototype.hasOwnProperty.call(nachId, wert.id)) nachId[wert.id] = {};
+        nachId[wert.id][art] = wert;
+      });
+      var projekte = t.objectStore(STORE_PROJEKTE), saetze = t.objectStore(STORE_ABGLEICH);
+      Object.keys(nachId).forEach(function (id) {
+        var neu = nachId[id];
+        var a = projekte.get(id);
+        a.onsuccess = function () {
+          var b = saetze.get(id);
+          b.onsuccess = function () {
+            var altP = a.result, altS = b.result;
+            /* In der Datenbank liegt ungesendete Arbeit an diesem Aufmaß. Der
+               Notspeicher hat es in der gestörten Sitzung höchstens frisch vom
+               Server geholt - sein Stand ist jünger, kennt diese Arbeit aber
+               nicht. Die Datenbank bleibt deshalb, wie sie ist. Wurde auch im
+               Notspeicher daran gearbeitet, kommt dessen Stand als eigenes
+               Aufmaß daneben: Verloren geht keiner von beiden. */
+            if (altP && altS && altS.schmutzig && !altS.geloescht) {
+              if (neu.projekt && neu.satz && neu.satz.schmutzig && !neu.satz.geloescht) {
+                var daneben = neu.projekt;
+                daneben.id = 'prj-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+                daneben.name = String(daneben.name || daneben.kunde || 'Aufmaß') + ' (aus dem Notspeicher)';
+                projekte.put(daneben);
+                saetze.put({ id: daneben.id, version: 0, basis: null, schmutzig: true, fehler: '', zuletzt: new Date().toISOString() });
+              }
+              return;
+            }
+            if (neu.projekt && (!altP || String(neu.projekt.geaendert || '') > String(altP.geaendert || ''))) projekte.put(neu.projekt);
+            if (neu.satz && (!altS || String(neu.satz.zuletzt || '') > String(altS.zuletzt || ''))) saetze.put(neu.satz);
+          };
         };
       });
       t.oncomplete = function () {
@@ -207,6 +235,29 @@
    * Speichert der Abgleich selbst etwas, das er gerade empfangen hat, wird
    * nicht gemeldet: Sonst schickte das Gerät sofort zurück, was es eben
    * bekommen hat. */
+  /* --- Mehrere Fenster desselben Browsers --------------------------------- */
+  /* Alle Fenster teilen sich die Datenbank, aber jedes hat das geöffnete
+     Aufmaß für sich im Arbeitsspeicher. Speichert eines, wissen die anderen
+     nichts davon - und schrieben beim nächsten eigenen Speichern ihren
+     alten Stand darüber. Deshalb sagt jedes Fenster den anderen Bescheid;
+     was die daraus machen, steht in abgleich.js (andereStelle). */
+  var FENSTER = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  var kanal = null, beiAndererStelle = null;
+  try {
+    if (typeof global.BroadcastChannel === 'function') {
+      kanal = new global.BroadcastChannel('aufmass-tool-speicher');
+      kanal.onmessage = function (e) {
+        var d = e && e.data;
+        if (!d || typeof d !== 'object' || d.von === FENSTER || typeof d.id !== 'string' || !beiAndererStelle) return;
+        try { beiAndererStelle({ art: String(d.art || ''), id: d.id }); } catch (x) { /* nie im Weg stehen */ }
+      };
+    }
+  } catch (e) { kanal = null; }
+  function anderenSagen(art, id) {
+    if (!kanal || !id) return;
+    try { kanal.postMessage({ art: art, id: String(id), von: FENSTER }); } catch (e) { /* dann ohne */ }
+  }
+
   function projektSpeichern(projekt, optionen) {
     projekt.geaendert = new Date().toISOString();
     return oeffnen().then(function (d) {
@@ -220,6 +271,7 @@
       }
       return schreiben(STORE_PROJEKTE, function (s) { return s.put(projekt); }).then(function () { return projekt; });
     }).then(function (gespeichert) {
+      anderenSagen('gespeichert', gespeichert && gespeichert.id);
       if (global.Abgleich && !(optionen && optionen.vomAbgleich)) {
         try { global.Abgleich.projektGeaendert(gespeichert); } catch (e) { /* nie im Weg stehen */ }
       }
@@ -231,7 +283,7 @@
     return oeffnen().then(function (d) {
       if (!d) { global.localStorage.removeItem(LS_PRAEFIX + 'projekt.' + id); return true; }
       return schreiben(STORE_PROJEKTE, function (s) { return s.delete(id); }).then(function () { return true; });
-    });
+    }).then(function (ok) { anderenSagen('geloescht', id); return ok; });
   }
 
   /* --- Abgleichstände ------------------------------------------------------ */
@@ -384,6 +436,15 @@
   /* Größte Datei, die der Import überhaupt liest (Fotos eingerechnet). */
   var IMPORT_MAX = 64 * 1024 * 1024;
 
+  /* Die Kennung des Aufmaßes ist Schlüssel im Speicher und Teil der Adresse
+     beim Abgleich. Eine, die der Server nicht annimmt, wird beim Einlesen
+     ersetzt - sonst ließe sich das Aufmaß nie abgleichen. */
+  function eingelesen(roh) {
+    var p = global.Model.migriere(roh);
+    if (!global.Model.kennungSicher(p.id)) p.id = global.Model.uid('prj');
+    return p;
+  }
+
   function importParsen(text) {
     var daten;
     try { daten = JSON.parse(text); }
@@ -393,7 +454,7 @@
        die muss sich auch wieder einlesen lassen, gerade im Ernstfall. */
     if (daten && daten.typ === 'schliessanlagen-aufmass-sicherung' && Array.isArray(daten.projekte)) {
       var projekte = daten.projekte.filter(function (x) { return x && Array.isArray(x.tueren); })
-        .map(function (x) { return global.Model.migriere(x); });
+        .map(eingelesen);
       if (!projekte.length) throw new Error('Die Sicherung enthält kein Aufmaß-Projekt.');
       return { projekt: projekte[0], projekte: projekte, sicherung: true, einstellungen: null };
     }
@@ -403,7 +464,7 @@
     else if (daten && Array.isArray(daten.tueren)) projekt = daten;          /* blankes Projekt */
     else throw new Error('Die Datei enthält kein Aufmaß-Projekt.');
 
-    var migriert = global.Model.migriere(projekt);
+    var migriert = eingelesen(projekt);
     return { projekt: migriert, projekte: [migriert], sicherung: false, einstellungen: daten.einstellungen || null };
   }
 
@@ -411,7 +472,7 @@
   function projektKlonen(projekt, neuerName) {
     var kopie = JSON.parse(JSON.stringify(projekt));
     var M = global.Model;
-    var idMap = {};
+    var idMap = Object.create(null);
     kopie.id = M.uid('prj');
     kopie.name = neuerName || (kopie.name + ' (Kopie)');
     kopie.erstellt = new Date().toISOString();
@@ -422,7 +483,7 @@
       k.id = idMap[k.id];
       if (k.parentId) k.parentId = idMap[k.parentId] || null;
     });
-    var tuerMap = {}, schlMap = {};
+    var tuerMap = Object.create(null), schlMap = Object.create(null);
     kopie.tueren.forEach(function (t) {
       tuerMap[t.id] = M.uid('tur'); t.id = tuerMap[t.id];
       if (t.strukturId) t.strukturId = idMap[t.strukturId] || null;
@@ -585,7 +646,9 @@
     fotoVerarbeiten: fotoVerarbeiten,
     speicherInfo: speicherInfo,
     projektGroesse: projektGroesse,
-    nutztFallback: function () { return nutztFallback; }
+    nutztFallback: function () { return nutztFallback; },
+    /* Ein anderes Fenster hat ein Aufmaß gespeichert oder gelöscht */
+    beiAndererStelle: function (fn) { beiAndererStelle = (typeof fn === 'function') ? fn : null; }
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Store; }
 })(typeof window !== 'undefined' ? window : globalThis);

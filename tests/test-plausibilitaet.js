@@ -10,7 +10,7 @@
  *  5. Bearbeiten im Europlan und zurück lässt den Plan, wie er war.
  *  6. Einlesen ist stabil (zweimal einlesen = einmal einlesen).
  *  7. Eine unveränderte Kundenrückmeldung ändert nichts.
- *  8. EVVA-Formular: nur erlaubte Zeichen; alle Berichte entstehen.
+ *  8. Pläne: nur erlaubte Zeichen; alle Berichte entstehen.
  * Seed über AUFMASS_SEED, Anzahl über AUFMASS_FAELLE. */
 require('../src/js/catalog.js');
 const M = require('../src/js/model.js');
@@ -299,15 +299,15 @@ for (let fall = 0; fall < FAELLE; fall++) {
     }
   } catch (e) { pruefe(false, 'Zusammenführen wirft', name + ': ' + e.message); }
 
-  /* 8. EVVA-Formular und Berichte */
+  /* 8. Zeichen im Plan und Berichte */
   try {
-    const blatt = E.evvaBlatt(p, {}, 'euro');
-    const erlaubt = /^[XOZIM]$/;
-    const falsch = Object.keys(blatt.zellen).filter(k => { const m = /^([A-Z]+)(\d+)$/.exec(k); if (!m || +m[2] < 5) return false; const spalte = m[1]; return (spalte.length > 1 || spalte > 'G') && !erlaubt.test(String(blatt.zellen[k].v)); });
-    pruefe(!falsch.length, 'EVVA-Formular: unerlaubtes Zeichen', name + ' ' + falsch.slice(0, 3).map(k => k + '=' + blatt.zellen[k].v).join(' '));
-    const mappe = E.evvaMappe(p, {}, 'kreuz');
-    pruefe(mappe.blaetter.length === 3, 'EVVA-Mappe unvollständig', name);
-  } catch (e) { pruefe(false, 'EVVA wirft', name + ': ' + e.message); }
+    const erlaubt = /^[XOZIM]?$/;
+    ['europlan', 'kreuzplan'].forEach(art => {
+      const plan = E[art](p), falsch = [];
+      plan.zeilen.forEach(z => plan.spalten.forEach(s => { const w = z.zellen[s.id]; if (w && !erlaubt.test(String(w))) falsch.push(s.schlNr + '=' + w); }));
+      pruefe(!falsch.length, 'unerlaubtes Zeichen im Plan', name + ' ' + art + ' ' + falsch.slice(0, 3).join(' '));
+    });
+  } catch (e) { pruefe(false, 'Plan wirft', name + ': ' + e.message); }
   if (fall % 10 === 0) {
     ['schliessplan', 'europlan', 'materialliste', 'tuerliste', 'pruefprotokoll'].forEach(art => {
       try { const doc = Reports[art](p, einstellungen, {}); pruefe(doc.build().length > 1000, 'Bericht leer', name + ' ' + art); }

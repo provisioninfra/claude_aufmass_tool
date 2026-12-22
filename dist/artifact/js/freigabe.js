@@ -108,9 +108,8 @@
   function text(wert, max) {
     if (wert === null || wert === undefined || (typeof wert !== 'string' && typeof wert !== 'number' && typeof wert !== 'boolean')) return '';
     var t = String(wert).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-    /* nie mitten in einem Zeichenpaar (Emoji) abschneiden - ein halbes Paar ist kein gültiger Text */
-    if (/[\uD800-\uDBFF]$/.test(t)) t = t.slice(0, -1);
-    return t;
+    /* Halbe Zeichenpaare (ein durchgeschnittenes Emoji) sowie U+FFFE und U+FFFF sind kein gültiger Text */
+    return t.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]|[\uFFFE\uFFFF]/g, function (z) { return z.length === 2 ? z : ''; });
   }
   function kennung(wert) {
     if (typeof wert !== 'string' && typeof wert !== 'number') return '';
@@ -799,7 +798,9 @@
           var sp = M.spalteFuer(projekt, art, id);
           var gesetzt = 0;
           for (var i = 0; i < tIds.length && i < zellen.length; i++) {
-            var wert = zeichenZuWert(zellen[i]);
+            /* Der Kunde setzt Kreuze, sonst nichts: Ein Zeitprofil oder ein
+               „geplant“ kann er auch in seiner neuen Spalte nicht vergeben. */
+            var wert = zeichenZuWert(zellen[i]) === 'ja' ? 'ja' : 'nein';
             if (wert === 'nein' || !tuerVon(tIds[i])) continue;
             /* Was schon so im Plan steht (eine frühere Rückmeldung), zählt nicht noch einmal */
             if (vorhanden && M.getBerechtigung(projekt, tIds[i], sp.id) === wert) continue;
@@ -832,7 +833,6 @@
         name: text(antwort.fr.name, 120),
         funktion: text(antwort.fr.funktion, 120),
         art: antwort.fr.art === 'nachtraeglich' ? 'nachtraeglich' : 'mit_antwort',
-        code: optionen.code || '',
         stand: M.freigabeStand(projekt)
       };
       e.freigabe = { name: projekt.freigabe.name, funktion: projekt.freigabe.funktion, art: projekt.freigabe.art };

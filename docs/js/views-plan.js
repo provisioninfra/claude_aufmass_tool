@@ -48,9 +48,7 @@
         onclick: function () { freigabeDialog(neuZeichnen); } }),
       el('button', { text: '← Rückmeldung',
         title: 'Rückmeldung des Kunden einlesen',
-        onclick: function () { antwortDialog(neuZeichnen); } }),
-      VEuro ? el('button', { text: 'Excel (EVVA-Formular)', title: 'Kreuzschließplan als EVVA-Bestellformular (.xlsx): jeder Schlüssel eine Spalte',
-        onclick: function () { VEuro.excelExport('kreuz'); } }) : null
+        onclick: function () { antwortDialog(neuZeichnen); } })
     ]));
 
     /* Wartet zu diesem Aufmaß eine Kundenrückmeldung vom Server? */
@@ -133,10 +131,10 @@
         .then(function (ja) {
           if (!ja) return;
           A.schrittMerken('Tür ' + (t.nummer || t.bezeichnung) + ' entfernt');
-          p.tueren = p.tueren.filter(function (x) { return x.id !== t.id; });
-          M.matrixAufraeumen(p);
+          var ziel = Zustand.projekt && Zustand.projekt.id === p.id ? Zustand.projekt : p;
+          var erbe = M.tuerEntfernen(ziel, t.id);
           A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
-          A.toast('Tür entfernt.');
+          A.toast('Tür entfernt.' + (erbe ? ' Die gleichschließenden Türen hängen jetzt an Tür ' + (erbe.nummer || erbe.bezeichnung || '') + '.' : ''));
         });
     }
 
@@ -1654,20 +1652,6 @@
           function () { pdfErzeugen(function () { return Reports.pruefprotokoll(p, eins); }, 'Pruefprotokoll'); })
       ])
     ]));
-
-    /* --- EVVA-Bestellformular (Excel) --- */
-    if (global.ViewsEuroplan && global.XLSX) {
-      seite.appendChild(el('div', { class: 'karte' }, [
-        el('h2', { text: 'EVVA-Bestellformular (Excel)' }),
-        el('p', { class: 'hinweis', text: 'Der Schließplan im Layout des EVVA-Formulars: Kopf mit Besteller, Besitzer, Anlage und System, ' +
-          'Zeilen 1 bis 3 mit Funktion, Menge und Schlüsselnummer, ab Zeile 5 die Zylinder mit Tür.Nr., Raum, Stk., ESL, Type und Zyl.Nr. ' +
-          'Die Datei lässt sich in Excel öffnen und direkt an den Fachhändler oder zu EVVA geben.' }),
-        el('div', { class: 'knopfleiste' }, [
-          el('button', { class: 'haupt', text: 'Europlan (X, I, Z, M)', onclick: function () { global.ViewsEuroplan.excelExport('euro'); } }),
-          el('button', { text: 'Kreuzschließplan (jeder Schlüssel eine Spalte)', onclick: function () { global.ViewsEuroplan.excelExport('kreuz'); } })
-        ])
-      ]));
-    }
 
     /* --- Datenaustausch --- */
     seite.appendChild(el('div', { class: 'karte' }, [

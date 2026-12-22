@@ -65,9 +65,21 @@
         return;
       }
       var raster = el('div', { class: 'projekt-raster' });
+      /* Ein einzelnes beschädigtes Aufmaß darf nicht die ganze Übersicht leeren */
       projekte.forEach(function (p) {
-        var s = M.statistik(p);
-        raster.appendChild(el('div', {
+        var karte;
+        try { karte = projektKarte(p); } catch (e) { karte = beschaedigteKarte(p); }
+        raster.appendChild(karte);
+      });
+      function statistikZu(p) {
+        /* Die Übersicht liest den Speicher ungeprüft. Was ein Abgleich oder ein
+           Absturz unvollständig hinterlassen hat, wird für die Zahlen geordnet. */
+        try { return M.statistik(p); }
+        catch (e) { return M.statistik(M.migriere(JSON.parse(JSON.stringify(p)))); }
+      }
+      function projektKarte(p) {
+        var s = statistikZu(p);
+        return el('div', {
           class: 'projekt-karte',
           onclick: function (e) { if (!e.target.closest('button')) projektOeffnen(p.id, neuLaden); }
         }, [
@@ -113,8 +125,21 @@
                   });
               } })
           ])
-        ]));
-      });
+        ]);
+      }
+      function beschaedigteKarte(p) {
+        var name = (p && typeof p.kunde === 'string' && p.kunde) || (p && typeof p.name === 'string' && p.name) || 'Aufmaß ohne Namen';
+        return el('div', { class: 'projekt-karte beschaedigt' }, [
+          el('div', { class: 'titel', text: name }),
+          el('div', { class: 'meldung warn', text: 'Dieses Aufmaß ist unvollständig gespeichert und lässt sich hier nicht anzeigen. ' +
+            'Bitte als Datei sichern und melden. Auf einem anderen Gerät oder in einer Sicherung kann ein vollständiger Stand liegen.' }),
+          el('div', { class: 'aktionen' }, [
+            el('button', { class: 'klein', text: 'Als Datei sichern', onclick: function () {
+              Store.dateiHerunterladen(JSON.stringify(p, null, 1), 'Aufmass_beschaedigt.json', 'application/json');
+            } })
+          ])
+        ]);
+      }
       listenBereich.appendChild(raster);
 
       Store.speicherInfo().then(function (info) {
@@ -126,6 +151,10 @@
                 (Store.nutztFallback() ? '  ·  Hinweis: Es wird der einfache Browserspeicher genutzt (begrenzte Kapazität).' : '')
         }));
       });
+    }).catch(function (f) {
+      A.leeren(listenBereich);
+      listenBereich.appendChild(el('div', { class: 'meldung fehler', text: 'Die Projekte ließen sich nicht laden: ' +
+        ((f && f.message) || 'Speicher nicht erreichbar.') + ' Bitte die Seite neu laden.' }));
     });
   }
 

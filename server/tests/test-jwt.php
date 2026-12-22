@@ -188,5 +188,30 @@ for ($i = 0; $i < 3; $i++) {
     pruefe($g2 && $g2['rsa']['n'] === $d2['rsa']['n'], 'Schlüssel ' . ($i + 1) . ' wird korrekt aufgebaut');
 }
 
+echo "\n== Ein Ausweis, eine Schreibweise ==\n";
+/* Dieselben Bytes lassen sich in Base64 auf mehrere Arten schreiben. Die
+   Signatur bliebe gültig, der Text wäre ein anderer - und „jeder Ausweis
+   gilt genau einmal“ ließe sich mit den Varianten umgehen. */
+$t = ausweis($paar);
+list($ta, $tb, $tc) = explode('.', $t);
+pruefe(Aufmass_JWT::pruefen($t, $CLIENT, $DOMAENE)['ok'] === true, 'die übliche Schreibweise gilt');
+$abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/* 256 Byte Signatur = 342 Zeichen; das letzte trägt zwei lose Bits */
+$stelle = strpos($abc, substr($tc, -1));
+$anderes = $abc[$stelle ^ 1];
+$varianten = array(
+    'mit einem Füllzeichen am Ende' => $t . '=',
+    'mit zwei Füllzeichen am Ende' => $t . '==',
+    'mit „+“ und „/“ statt „-“ und „_“' => $ta . '.' . $tb . '.' . strtr($tc, '-_', '+/'),
+    'mit anderen losen Bits im letzten Zeichen' => $ta . '.' . $tb . '.' . substr($tc, 0, -1) . $anderes,
+    'mit Füllzeichen im Kopf' => $ta . '=.' . $tb . '.' . $tc,
+    'mit Leerraum' => $ta . '.' . $tb . '. ' . $tc
+);
+pruefe(strlen($tc) === 342 && $anderes !== substr($tc, -1) && strtr($tc, '-_', '+/') !== $tc, 'die Varianten unterscheiden sich wirklich vom Original');
+foreach ($varianten as $name => $v) {
+    $e = Aufmass_JWT::pruefen($v, $CLIENT, $DOMAENE);
+    pruefe($e['ok'] === false, 'derselbe Ausweis ' . $name . ' wird abgelehnt', json_encode($e));
+}
+
 echo "\nErgebnis JWT: $ok ok, $fehler Fehler\n";
 exit($fehler ? 1 : 0);

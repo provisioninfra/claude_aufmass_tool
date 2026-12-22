@@ -27,7 +27,7 @@
    * Zahlenfeld schreibt Apples "Kritzeln" nicht hinein. Ein Komma wird
    * angenommen (27,5) und wie ein Punkt behandelt.
    */
-  function massFeld(objekt, schluessel, beschriftung, werte, platzhalter, beiAenderung) {
+  function massFeld(objekt, schluessel, beschriftung, werte, platzhalter, beiAenderung, leerText) {
     var behaelter = el('div', { class: 'feld', 'data-feld': schluessel });
     var reinText = String(beschriftung).replace(/<[^>]*>/g, '').trim();
     var einheit = /mm|cm/.test(String(beschriftung)) ? ' mm' : '';
@@ -63,7 +63,7 @@
         if (beiAenderung) beiAenderung();
       }
     });
-    auswahl.appendChild(el('option', { value: '', text: '– bitte wählen –' }));
+    auswahl.appendChild(el('option', { value: '', text: leerText || '– bitte wählen –' }));
     werte.forEach(function (w) {
       auswahl.appendChild(el('option', { value: w, text: w + einheit }));
     });
@@ -331,20 +331,23 @@
     /* Stand für die Frage beim Schließen ohne Speichern */
     var anfangsStand = JSON.stringify(t);
 
-    /* Die gewählte Ansicht überlebt den Dialog - getrennt für neue und
-     * vorhandene Türen, weil beide Fälle verschieden benutzt werden. */
-    var modusSchluessel = istNeu ? 'tuerModusNeu' : 'tuerModusAlt';
-    if (!Zustand[modusSchluessel]) Zustand[modusSchluessel] = istNeu ? 'gefuehrt' : 'alle';
+    /* Das Formular ist EINE Seite: oben die Angaben, die für die Bestellung
+     * gebraucht werden (jede davon Pflicht und sofort sichtbar), darunter
+     * zugeklappte Zeilen „Mehr …“ für alles Weitere. Nichts ist weggefallen -
+     * es steht nur nicht mehr im Weg.
+     *
+     * Was aufgeklappt ist, überlebt jeden Neuaufbau innerhalb des Dialogs.
+     * Beim Anlegen ist alles zu; beim Bearbeiten sind die Zeilen offen, in
+     * denen schon etwas eingetragen ist. */
+    var offen = {};
+    var allesOffen = false;
 
     var inhalt = el('div', { class: 'tuer-formular' });
-    var modusLeiste = el('div');
+    var kopfLeiste = el('div', { class: 'modus-leiste' });
     var statusLeiste = el('div', { class: 'pflicht-leiste' });
-    var chipsOffen = null;   /* null = Vorgabe je Ansicht, sonst die Wahl im Dialog */
-    var fortschritt = el('div', { class: 'schritt-fortschritt' });
+    var chipsOffen = false;   /* die Liste der fehlenden Angaben klappt erst auf Wunsch auf */
     var koerper = el('div');
-    inhalt.appendChild(modusLeiste);
-    inhalt.appendChild(statusLeiste);
-    inhalt.appendChild(fortschritt);
+    inhalt.appendChild(kopfLeiste);
     inhalt.appendChild(koerper);
 
     /* --- Die Dateiauswahl für Fotos wird nur einmal erzeugt ------------- */
@@ -358,135 +361,119 @@
     });
 
     /* =======================================================================
-     * Abschnitte
+     * Blöcke
      * =====================================================================
-     * Jeder Abschnitt ist im geführten Ablauf ein Schritt und in der
-     * Vollansicht ein aufklappbarer Block - dieselbe Baufunktion für beides.
+     * KERN steht immer offen auf der Seite, MEHR in Klappzeilen. Die Kennung
+     * eines Kern-Blocks ist dieselbe, die M.pflichtListe als „abschnitt“
+     * nennt - so findet der Sprung zu einer fehlenden Angabe sein Ziel.
      */
     function elektronikRelevant() {
       return M.istTuerElektronisch(p, t) || t.brauchtWandleser || K.beschlagIstElektronisch(t);
     }
+    function mitZylinder() { return !!t.brauchtZylinder; }
+    function mitBeschlag() { return !!t.brauchtBeschlag; }
+    function mitSchloss() { return !!t.brauchtSchloss; }
+    function mitMassen() { return !!(t.brauchtBeschlag || t.brauchtSchloss); }
 
-    var ABSCHNITTE = [
-      { id: 'lage',       titel: 'Türkennung und Lage',    schritt: 'Wo ist die Tür?',       immer: true,  bauen: lageBauen },
-      { id: 'bauteile',   titel: 'Anlage und Bauteile',    schritt: 'Was wird gebraucht?',   immer: true,  bauen: bauteileBauen },
-      { id: 'zylinder',   titel: 'Zylinder',               schritt: 'Zylinder',              wenn: function () { return t.brauchtZylinder; }, bauen: zylinderBauen },
-      { id: 'beschlag',   titel: 'Beschlag / Drücker',     schritt: 'Beschlag / Drücker',    wenn: function () { return t.brauchtBeschlag; }, bauen: beschlagBauen },
-      { id: 'schloss',    titel: 'Schloss',                schritt: 'Schloss',               wenn: function () { return t.brauchtSchloss; }, bauen: schlossBauen },
-      { id: 'elektronik', titel: 'Elektronik und Vernetzung', schritt: 'Elektronik',         wenn: elektronikRelevant, bauen: elektronikBauen },
-      { id: 'tuerdaten',  titel: 'Türdaten',               schritt: 'Türdaten',              immer: true,  freiwillig: true, bauen: tuerdatenBauen },
-      { id: 'bestand',    titel: 'Bestand / Altanlage',    schritt: 'Bestand',               immer: true,  freiwillig: true, bauen: bestandBauen },
-      { id: 'abschluss',  titel: 'Bemerkung, Nacharbeit, Fotos', schritt: 'Bemerkung und Fotos', immer: true, bauen: abschlussBauen }
+    var KERN = [
+      { id: 'lage',      bauen: lageBauen },
+      { id: 'bauteile',  titel: 'Bauteile', bauen: bauteileBauen },
+      { id: 'zylinder',  titel: 'Zylinder', wenn: mitZylinder, bauen: zylinderBauen },
+      { id: 'beschlag',  titel: 'Beschlag / Drücker', wenn: mitBeschlag, bauen: beschlagBauen },
+      { id: 'schloss',   titel: 'Schloss', wenn: mitSchloss, bauen: schlossBauen },
+      { id: 'masse',     titel: 'Maße für Beschlag und Schloss', wenn: mitMassen, bauen: masseBauen },
+      { id: 'abschluss', bauen: abschlussBauen }
     ];
 
-    function aktive() {
-      return ABSCHNITTE.filter(function (a) { return a.immer || (a.wenn && a.wenn()); });
+    var MEHR = [
+      { id: 'mehrTuer', titel: 'Mehr zur Tür', hinweis: 'Tür-Nr., Anzahl, Kategorie, Status', bauen: mehrTuerBauen,
+        felder: ['kategorie', 'systemNotiz'],
+        zusatz: function () { return ((parseInt(t.anzahl, 10) || 1) > 1 ? 1 : 0) + (t.statusVonHand ? 1 : 0); } },
+      { id: 'mehrZylinder', titel: 'Mehr zum Zylinder', hinweis: 'Ausführung, SKG', wenn: mitZylinder, bauen: mehrZylinderBauen,
+        felder: ['zylinderAusfuehrung', 'zylinderSkgStufe'] },
+      { id: 'mehrBeschlag', titel: 'Mehr zum Beschlag', hinweis: 'Optionen, Sicherheitsklasse, SKG', wenn: mitBeschlag, bauen: mehrBeschlagBauen,
+        felder: ['beschlagSicherheit', 'beschlagOptionen', 'beschlagSkgStufe'] },
+      { id: 'mehrSchloss', titel: 'Mehr zum Schloss', hinweis: 'Stulp, Falle, Riegel, Norm', wenn: mitSchloss, bauen: mehrSchlossBauen,
+        felder: ['schlossStulpform', 'schlossStulpbreite', 'schlossStulplaenge', 'schlossFallenart',
+                 'schlossRiegelausschluss', 'schlossVerriegelungspunkte', 'schlossNorm', 'stulpmass'] },
+      { id: 'elektronik', titel: 'Elektronik und Vernetzung', hinweis: 'Strom, Vernetzung, Leitungsweg', wenn: elektronikRelevant, bauen: elektronikBauen,
+        felder: ['elStromversorgung', 'elVernetzung', 'elFunkabdeckung', 'elKabeluebergang', 'elTuerueberwachung',
+                 'elTueroeffnerBestand', 'elLeitungsweg', 'elBemerkung'] },
+      { id: 'tuerdaten', titel: 'Türdaten', hinweis: 'Breite, Höhe, Material, Anschlag', bauen: tuerdatenBauen,
+        felder: ['tuerbreite', 'tuerhoehe', 'tuerAnschlag', 'tuermaterial', 'profilbreite', 'oeffnungsrichtung', 'bohrbild', 'masseBemerkung'],
+        /* Türblattstärke und DIN stehen hier nur, wenn die Maßzeile oben fehlt */
+        zusatz: function () { return mitMassen() ? 0 : (gefuellt(t.tuerblattstaerke) ? 1 : 0) + (gefuellt(t.dinRichtung) ? 1 : 0); } },
+      { id: 'bestand', titel: 'Bestand / Altanlage', hinweis: 'Fabrikat, vorhandene Längen, Schlüssel', bauen: bestandBauen,
+        felder: ['bestandFabrikat', 'bestandZylinderart', 'bestandLaengeAussen', 'bestandLaengeInnen', 'bestandLaenge', 'bestandBemerkung'],
+        zusatz: function () { return (parseInt(t.bestandAnzahlSchluessel, 10) || 0) > 0 ? 1 : 0; } }
+    ];
+
+    function gefuellt(wert) {
+      if (Array.isArray(wert)) return wert.length > 0;
+      if (wert === true) return true;
+      if (typeof wert === 'number') return wert > 0;
+      return typeof wert === 'string' && wert.trim() !== '';
     }
+    /* Wie viele Angaben stehen schon in einer Klappzeile? */
+    function anzahlAngaben(block) {
+      var n = 0;
+      (block.felder || []).forEach(function (k) { if (gefuellt(t[k])) n++; });
+      if (block.zusatz) n += block.zusatz();
+      return n;
+    }
+    function sichtbare(liste) {
+      return liste.filter(function (b) { return !b.wenn || b.wenn(); });
+    }
+    /* Beim Bearbeiten: aufklappen, was Inhalt hat. Zugeklappt wird dabei nie -
+     * eine Zeile, die jemand geöffnet hat, bleibt offen. */
+    function gefuellteOeffnen() {
+      MEHR.forEach(function (b) { if (anzahlAngaben(b) > 0) offen[b.id] = true; });
+    }
+    if (!istNeu) gefuellteOeffnen();
 
-    var schrittId = 'lage';
-
-    /* --- 1. Lage ------------------------------------------------------- */
+    /* --- Kern: Wo ist die Tür? ----------------------------------------- */
     function lageBauen(ziel) {
-      var optionen = strukturOptionen();
-      ziel.appendChild(el('div', { class: 'raster' }, [
-        A.textFeld(t, 'nummer', 'Tür-Nr. <span class="einheit">(lfd., änderbar)</span>',
-          { platzhalter: '001', inputmode: 'numeric' }),
-        A.textFeld(t, 'bezeichnung', 'Bezeichnung / Raum', { platzhalter: 'z. B. Büro Empfang' }),
-        A.auswahlFeld(t, 'kategorie', 'Türkategorie', K.TUERKATEGORIEN, { leerText: '– ohne Angabe –' }),
-        optionen.length
-          ? A.auswahlFeld(t, 'strukturId', 'Standort / Gebäude / Bereich', optionen,
-              { leerText: '– bitte wählen –', beiAenderung: markieren })
-          : A.textFeld(t, 'etage', 'Etage / Bereich <span class="einheit">(Freitext)</span>',
-              { beiAenderung: markieren }),
-        A.zahlFeld(t, 'anzahl', 'Anzahl baugleicher Türen', { min: 1, max: 999, vorgabe: 1 })
-      ]));
-      ziel.appendChild(statusFeldBauen());
-    }
-
-    /* Der Status wird aus der Vollständigkeit geführt, solange er nicht
-     * selbst gewählt wurde. Das steht ausdrücklich dort, wo er sichtbar
-     * ist - sonst wirkt eine Änderung von allein wie ein Fehler. */
-    function statusFeldBauen() {
-      var kasten = el('div', { style: { marginTop: '12px' } });
-      var auswahl = A.auswahlFeld(t, 'status', 'Status', K.STATUS, {
-        leerText: '– offen –',
-        beiAenderung: function () { t.statusVonHand = true; statusFeldNeu(); }
-      });
-      kasten.appendChild(el('div', { class: 'raster' }, [auswahl]));
-      if (t.statusVonHand) {
-        kasten.appendChild(el('div', { class: 'knopfleiste', style: { marginTop: '6px' } },
-          el('button', { class: 'klein', text: 'Status wieder automatisch führen',
-            title: 'Vollständig = Aufgemessen, unvollständig = Klärung nötig',
-            onclick: function () {
-              A.schrittMerken('Status wieder automatisch');
-              t.statusVonHand = false;
-              M.statusAusPruefung(p, t);
-              statusFeldNeu();
-            } })));
-      } else {
-        kasten.appendChild(el('p', { class: 'zart', style: { marginTop: '4px' },
-          text: 'Wird automatisch geführt: vollständig = Aufgemessen, unvollständig = Klärung nötig.' }));
-      }
-      return kasten;
-    }
-    function statusFeldNeu() { abschnittNeu('lage'); markieren(); }
-
-    /* --- 2. Anlage und Bauteile ---------------------------------------- */
-    function bauteileBauen(ziel) {
-      var eigene = eigeneListe('eigeneSysteme');
-      var sid = M.tuerSystemId(p, t);
-
       if (!p.anlagenart) {
-        ziel.appendChild(el('div', { class: 'meldung warn', style: { marginTop: '0' } },
+        ziel.appendChild(el('div', { class: 'meldung warn', style: { marginTop: '0', marginBottom: '12px' } },
           el('div', {}, [
             el('b', { text: 'Für dieses Projekt ist noch keine Schließanlage festgelegt. ' }),
             'Bitte unter „Stammdaten“ die Art der Anlage und das System wählen.'
           ])));
-      } else {
-        var marken = el('div', { class: 'zeile-verteilt' }, [
-          el('span', { class: 'marke-pille blau',
-            text: (K.ANLAGENART.filter(function (a) { return a.id === p.anlagenart; })[0] || {}).label || p.anlagenart }),
-          sid ? el('span', { class: 'marke-pille', text: K.systemLabel(sid, eigene) }) : null,
-          p.systemDetail ? el('span', { class: 'zart', text: p.systemDetail }) : null
-        ]);
-        ziel.appendChild(marken);
       }
-
+      var optionen = strukturOptionen();
+      var eigene = eigeneListe('eigeneSysteme');
+      var felder = [
+        A.textFeld(t, 'bezeichnung', 'Bezeichnung / Raum', { platzhalter: 'z. B. Büro Empfang', beiAenderung: markieren }),
+        optionen.length
+          ? A.auswahlFeld(t, 'strukturId', 'Standort / Gebäude / Bereich', optionen,
+              { leerText: '– bitte wählen –', beiAenderung: markieren })
+          : A.textFeld(t, 'etage', 'Etage / Bereich <span class="einheit">(Freitext)</span>',
+              { beiAenderung: markieren })
+      ];
       /* Nur bei einer Hybridanlage ist an der Tür noch etwas zu entscheiden */
       if (p.anlagenart === 'hybrid') {
-        ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '12px' } }, [
-          A.auswahlFeld(t, 'tuerTechnologie', 'Diese Tür wird ausgeführt als', [
-            { id: 'mechanik',   label: 'Mechanisch' + (p.systemMechanik ? '  –  ' + K.systemLabel(p.systemMechanik, eigene) : '') },
-            { id: 'elektronik', label: 'Elektronisch' + (p.systemElektronik ? '  –  ' + K.systemLabel(p.systemElektronik, eigene) : '') }
-          ], { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } })
-        ]));
+        felder.push(A.auswahlFeld(t, 'tuerTechnologie', 'Diese Tür wird ausgeführt als', [
+          { id: 'mechanik',   label: 'Mechanisch' + (p.systemMechanik ? '  –  ' + K.systemLabel(p.systemMechanik, eigene) : '') },
+          { id: 'elektronik', label: 'Elektronisch' + (p.systemElektronik ? '  –  ' + K.systemLabel(p.systemElektronik, eigene) : '') }
+        ], { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } }));
       } else if (t.tuerTechnologie) {
         t.tuerTechnologie = '';   /* bei reiner Anlage gegenstandslos */
       }
+      ziel.appendChild(el('div', { class: 'raster' }, felder));
+    }
 
-      var sys = K.systemById(sid, eigene);
-      if (sys && sys.hinweis) {
-        ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '8px' }, text: sys.hinweis }));
-      }
-
-      ziel.appendChild(el('hr', { class: 'trenner' }));
-      ziel.appendChild(el('h3', { text: 'Welche Bauteile hat diese Tür?', style: { marginTop: '0' } }));
-      var schalter = el('div', { class: 'raster eng', 'data-feld': 'bauteile' }, [
+    /* --- Kern: Welche Bauteile? ---------------------------------------- */
+    function bauteileBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster eng', 'data-feld': 'bauteile' }, [
         A.schalterFeld(t, 'brauchtZylinder', 'Zylinder', function () { ansichtNeu(); }),
         A.schalterFeld(t, 'brauchtBeschlag', 'Beschlag / Drücker', function () { ansichtNeu(); }),
         A.schalterFeld(t, 'brauchtSchloss', 'Schloss', function () { ansichtNeu(); }),
         A.schalterFeld(t, 'brauchtWandleser', 'Wandleser', function () { ansichtNeu(); })
-      ]);
-      ziel.appendChild(schalter);
-
-      ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '12px' } }, [
-        A.textFeld(t, 'systemNotiz', 'Besonderheit zu dieser Tür <span class="einheit">(nur bei Abweichung)</span>',
-          { platzhalter: 'z. B. Fremdfabrikat im Bestand, Sonderausführung' })
       ]));
     }
 
-    /* --- 3. Zylinder --------------------------------------------------- */
-    var gesamtAnzeige = el('p', { class: 'zart', style: { marginTop: '4px' } });
+    /* --- Kern: Zylinder ------------------------------------------------ */
+    var gesamtAnzeige = el('p', { class: 'zart gesamtlaenge' });
     function gesamtlaengeZeigen() {
       var gl = gesamtlaenge(t);
       gesamtAnzeige.textContent = gl ? ('Gesamtlänge ' + gl + ' mm') : '';
@@ -517,7 +504,7 @@
       }
       ziel.appendChild(raster);
       /* Gesamtlänge mitrechnen: danach wird bestellt. Sie wird an Ort und
-       * Stelle fortgeschrieben - ein Neuaufbau des Abschnitts würde eine
+       * Stelle fortgeschrieben - ein Neuaufbau des Blocks würde eine
        * laufende Eingabe zerreißen, und mit dem Stift wäre das fatal. */
       ziel.appendChild(gesamtAnzeige);
       gesamtlaengeZeigen();
@@ -525,7 +512,7 @@
        * Position mit Stückzahl. Die Felder oben gelten für die erste. */
       var ZYL = global.ViewsEuroplan && global.ViewsEuroplan.zylinder;
       if (ZYL && (M.hatMehrerePositionen(t) || (parseInt(t.anzahl, 10) || 1) > 1)) {
-        ziel.appendChild(el('div', { class: 'zyl-positionen-hinweis', style: { margin: '6px 0 10px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } }, [
+        ziel.appendChild(el('div', { class: 'zyl-positionen-hinweis', style: { margin: '6px 0 0', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } }, [
           el('span', { class: 'zart', text: M.hatMehrerePositionen(t)
             ? 'Verschiedene Längen: ' + M.zylinderPositionen(t).map(function (x) { return x.stk + '× ' + M.laengenText(t, x); }).join(' + ')
             : 'Alle ' + t.anzahl + ' Zylinder haben dieselbe Länge.' }),
@@ -535,11 +522,151 @@
             } })
         ]));
       }
+      ziel.appendChild(widerspruecheBauen());
+    }
+
+    /* --- Kern: Beschlag ------------------------------------------------ */
+    function beschlagBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.auswahlFeld(t, 'beschlagBauform', 'Bauform', liste('BESCHLAG_BAUFORM', 'eigeneBeschlagarten'),
+          /* Die Sicherheitsklasse unter „Mehr“ hängt an der Bauform */
+          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('mehrBeschlag'); markieren(); } }),
+        A.auswahlFeld(t, 'beschlagAusfuehrung', 'Ausführung', K.BESCHLAG_AUSFUEHRUNG,
+          /* elektronisch oder nicht entscheidet, ob es die Zeile „Elektronik“ gibt */
+          { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } }),
+        A.auswahlFeld(t, 'beschlagBestueckung', 'Bestückung', K.BESCHLAG_BESTUECKUNG,
+          { leerText: '– bitte wählen –', beiAenderung: markieren })
+      ]));
+    }
+
+    /* --- Kern: Schloss ------------------------------------------------- */
+    function schlossBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.auswahlFeld(t, 'schlossBauform', 'Bauform', liste('SCHLOSS_BAUFORM', 'eigeneSchlossarten'),
+          { leerText: '– bitte wählen –', beiAenderung: markieren }),
+        A.auswahlFeld(t, 'schlossFunktion', 'Funktion', K.SCHLOSS_FUNKTION,
+          { leerText: '– bitte wählen –', beiAenderung: markieren })
+      ]));
+    }
+
+    /* --- Kern: Maße ----------------------------------------------------
+     * Dornmaß, Entfernung, Vierkant, Türblattstärke und DIN gelten für
+     * Beschlag und Schloss gemeinsam. Sie stehen deshalb genau einmal da. */
+    function masseBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster masszeile' }, [
+        massFeld(t, 'dornmass', 'Dornmaß <span class="einheit">mm</span>', K.DORNMASS, 'z. B. 55', markieren, '–'),
+        massFeld(t, 'entfernung', 'Entfernung <span class="einheit">mm</span>', K.ENTFERNUNG, 'z. B. 72', markieren, '–'),
+        massFeld(t, 'vierkant', 'Vierkant <span class="einheit">mm</span>', K.VIERKANT, 'z. B. 8', markieren, '–'),
+        massFeld(t, 'tuerblattstaerke', 'Türblatt <span class="einheit">mm</span>',
+          K.TUERBLATTSTAERKE, 'z. B. 68', markieren, '–'),
+        A.auswahlFeld(t, 'dinRichtung', 'DIN-Richtung', K.DIN_RICHTUNG,
+          { leerText: '–', beiAenderung: markieren })
+      ]));
+    }
+
+    /* --- Kern: Bemerkung, Foto, Nacharbeit ----------------------------- */
+    function abschlussBauen(ziel) {
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.bereichFeld(t, 'notiz', 'Bemerkung zur Tür', { zeilen: 2 })
+      ]));
+      var anzahlFotos = (t.fotos || []).length;
+      ziel.appendChild(el('div', { class: 'knopfleiste abschluss-zeile' }, [
+        el('button', { type: 'button', text: '📷 Foto aufnehmen',
+          onclick: function () { kameraEingabe.click(); } }),
+        el('button', { type: 'button', text: 'Aus Mediathek wählen', onclick: function () { fotoEingabe.click(); } }),
+        fotoEingabe, kameraEingabe,
+        A.schalterFeld(t, 'nacharbeit', 'Nacharbeit erforderlich',
+          function () { abschnittNeu('abschluss'); })
+      ]));
+      if (t.nacharbeit) {
+        ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
+          A.bereichFeld(t, 'nacharbeitText', 'Was ist nachzuarbeiten?', {
+            zeilen: 2, platzhalter: 'z. B. Maß fehlt, Rücksprache mit Kunde nötig, Tür war verschlossen …'
+          })
+        ]));
+      }
+      if (anzahlFotos) {
+        var raster = el('div', { class: 'foto-raster', style: { marginTop: '12px' } });
+        t.fotos.forEach(function (foto, index) {
+          raster.appendChild(el('div', { class: 'foto-karte' }, [
+            el('img', { src: foto.dataUrl, alt: foto.beschriftung || 'Türfoto', loading: 'lazy' }),
+            el('div', { class: 'unten' }, [
+              el('input', { type: 'text', value: foto.beschriftung || '', placeholder: 'Beschriftung',
+                oninput: function (e) { foto.beschriftung = e.target.value; } }),
+              el('button', { class: 'gefahr klein', text: 'Entfernen', onclick: function () {
+                t.fotos.splice(index, 1); abschnittNeu('abschluss');
+              } })
+            ])
+          ]));
+        });
+        ziel.appendChild(raster);
+      }
+    }
+
+    /* --- Mehr zur Tür -------------------------------------------------- */
+    function mehrTuerBauen(ziel) {
+      var eigene = eigeneListe('eigeneSysteme');
+      var sid = M.tuerSystemId(p, t);
+      ziel.appendChild(el('div', { class: 'raster' }, [
+        A.textFeld(t, 'nummer', 'Tür-Nr. <span class="einheit">(lfd., änderbar)</span>',
+          { platzhalter: '001', inputmode: 'numeric', beiAenderung: titelSetzen }),
+        A.zahlFeld(t, 'anzahl', 'Anzahl baugleicher Türen', { min: 1, max: 999, vorgabe: 1 }),
+        A.auswahlFeld(t, 'kategorie', 'Türkategorie', K.TUERKATEGORIEN, { leerText: '– ohne Angabe –' })
+      ]));
+      ziel.appendChild(statusFeldBauen());
+      if (p.anlagenart) {
+        ziel.appendChild(el('div', { class: 'zeile-verteilt', style: { marginTop: '12px' } }, [
+          el('span', { class: 'marke-pille blau',
+            text: (K.ANLAGENART.filter(function (a) { return a.id === p.anlagenart; })[0] || {}).label || p.anlagenart }),
+          sid ? el('span', { class: 'marke-pille', text: K.systemLabel(sid, eigene) }) : null,
+          p.systemDetail ? el('span', { class: 'zart', text: p.systemDetail }) : null
+        ]));
+      }
+      var sys = K.systemById(sid, eigene);
+      if (sys && sys.hinweis) {
+        ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '8px' }, text: sys.hinweis }));
+      }
+      ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '12px' } }, [
+        A.textFeld(t, 'systemNotiz', 'Besonderheit zu dieser Tür <span class="einheit">(nur bei Abweichung)</span>',
+          { platzhalter: 'z. B. Fremdfabrikat im Bestand, Sonderausführung' })
+      ]));
+    }
+
+    /* Der Status wird aus der Vollständigkeit geführt, solange er nicht
+     * selbst gewählt wurde. Das steht ausdrücklich dort, wo er sichtbar
+     * ist - sonst wirkt eine Änderung von allein wie ein Fehler. */
+    function statusFeldBauen() {
+      var kasten = el('div', { style: { marginTop: '12px' } });
+      var auswahl = A.auswahlFeld(t, 'status', 'Status', K.STATUS, {
+        leerText: '– offen –',
+        beiAenderung: function () { t.statusVonHand = true; statusFeldNeu(); }
+      });
+      kasten.appendChild(el('div', { class: 'raster' }, [auswahl]));
+      if (t.statusVonHand) {
+        kasten.appendChild(el('div', { class: 'knopfleiste', style: { marginTop: '6px' } },
+          el('button', { class: 'klein', text: 'Status wieder automatisch führen',
+            title: 'Vollständig = Aufgemessen, unvollständig = Klärung nötig',
+            onclick: function () {
+              A.schrittMerken('Status wieder automatisch');
+              t.statusVonHand = false;
+              M.statusAusPruefung(p, t);
+              statusFeldNeu();
+            } })));
+      } else {
+        kasten.appendChild(el('p', { class: 'zart', style: { marginTop: '4px' },
+          text: 'Wird automatisch geführt: vollständig = Aufgemessen, unvollständig = Klärung nötig.' }));
+      }
+      return kasten;
+    }
+    function statusFeldNeu() { abschnittNeu('mehrTuer'); markieren(); }
+
+    /* --- Mehr zum Zylinder --------------------------------------------- */
+    function mehrZylinderBauen(ziel) {
       ziel.appendChild(A.chipFeld(t, 'zylinderAusfuehrung',
         'Ausführung <span class="einheit">(nur wenn zutreffend)</span>',
         liste('ZYLINDER_AUSFUEHRUNG'),
         /* „SKG“ verlangt eine Stufe: das Feld erscheint, sobald der Chip gesetzt ist */
-        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('zylinder'); } }));
+        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('mehrZylinder'); else mehrZusatzZeigen(); } }));
       if ((t.zylinderAusfuehrung || []).indexOf('SKG') !== -1) {
         ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
           A.auswahlFeld(t, 'zylinderSkgStufe', 'SKG-Stufe', K.SKG_STUFE,
@@ -548,29 +675,21 @@
       } else if (t.zylinderSkgStufe) {
         t.zylinderSkgStufe = '';
       }
-      ziel.appendChild(widerspruecheBauen());
     }
 
-    /* --- 4. Beschlag --------------------------------------------------- */
-    function beschlagBauen(ziel) {
-      var raster = el('div', { class: 'raster' }, [
-        A.auswahlFeld(t, 'beschlagBauform', 'Bauform', liste('BESCHLAG_BAUFORM', 'eigeneBeschlagarten'),
-          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('beschlag'); markieren(); } }),
-        A.auswahlFeld(t, 'beschlagAusfuehrung', 'Ausführung', K.BESCHLAG_AUSFUEHRUNG,
-          { leerText: '– bitte wählen –', beiAenderung: function () { ansichtNeu(); } }),
-        A.auswahlFeld(t, 'beschlagBestueckung', 'Bestückung', K.BESCHLAG_BESTUECKUNG,
-          { leerText: '– bitte wählen –', beiAenderung: markieren })
-      ]);
+    /* --- Mehr zum Beschlag --------------------------------------------- */
+    function mehrBeschlagBauen(ziel) {
       /* Sicherheitsklasse nur beim Schutzbeschlag */
       if (t.beschlagBauform === 'Schutzbeschlag') {
-        raster.appendChild(A.auswahlFeld(t, 'beschlagSicherheit', 'Sicherheitsklasse', K.BESCHLAG_SICHERHEIT));
+        ziel.appendChild(el('div', { class: 'raster', style: { marginBottom: '10px' } }, [
+          A.auswahlFeld(t, 'beschlagSicherheit', 'Sicherheitsklasse', K.BESCHLAG_SICHERHEIT)
+        ]));
       } else if (t.beschlagSicherheit) {
         t.beschlagSicherheit = '';
       }
-      ziel.appendChild(raster);
       ziel.appendChild(A.chipFeld(t, 'beschlagOptionen',
         'Optionen <span class="einheit">(nur wenn zutreffend)</span>', K.BESCHLAG_OPTIONEN,
-        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('beschlag'); } }));
+        { beiAenderung: function (o) { if (o === 'SKG') abschnittNeu('mehrBeschlag'); else mehrZusatzZeigen(); } }));
       if ((t.beschlagOptionen || []).indexOf('SKG') !== -1) {
         ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
           A.auswahlFeld(t, 'beschlagSkgStufe', 'SKG-Stufe', K.SKG_STUFE,
@@ -579,69 +698,27 @@
       } else if (t.beschlagSkgStufe) {
         t.beschlagSkgStufe = '';
       }
-      ziel.appendChild(el('h3', { text: 'Maße für den Beschlag' }));
-      ziel.appendChild(masseRasterBauen());
-      ziel.appendChild(widerspruecheBauen());
     }
 
-    /* Dornmaß, Entfernung, Vierkant, Türblattstärke und DIN gelten für
-     * Beschlag und Schloss gemeinsam. Sie werden deshalb an genau einer
-     * Stelle erfasst und in beiden Abschnitten dasselbe Raster gezeigt. */
-    function masseRasterBauen() {
-      return el('div', { class: 'raster' }, [
-        massFeld(t, 'dornmass', 'Dornmaß <span class="einheit">mm</span>', K.DORNMASS, 'z. B. 55', markieren),
-        massFeld(t, 'entfernung', 'Entfernung <span class="einheit">mm</span>', K.ENTFERNUNG, 'z. B. 72', markieren),
-        massFeld(t, 'vierkant', 'Vierkant / Nuss <span class="einheit">mm</span>', K.VIERKANT, 'z. B. 8', markieren),
-        massFeld(t, 'tuerblattstaerke', 'Türblattstärke <span class="einheit">mm</span>',
-          K.TUERBLATTSTAERKE, 'z. B. 68', markieren),
-        A.auswahlFeld(t, 'dinRichtung', 'DIN-Richtung', K.DIN_RICHTUNG,
-          { leerText: '– bitte wählen –', beiAenderung: markieren })
-      ]);
-    }
-
-    /* --- 5. Schloss ---------------------------------------------------- */
-    function schlossBauen(ziel) {
+    /* --- Mehr zum Schloss: Einsteckschloss im Detail -------------------
+     * Freiwillig, aber bestellentscheidend - vor Ort nicht immer zu ermitteln. */
+    function mehrSchlossBauen(ziel) {
       ziel.appendChild(el('div', { class: 'raster' }, [
-        A.auswahlFeld(t, 'schlossBauform', 'Bauform', liste('SCHLOSS_BAUFORM', 'eigeneSchlossarten'),
-          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('schloss'); markieren(); } }),
-        A.auswahlFeld(t, 'schlossFunktion', 'Funktion', K.SCHLOSS_FUNKTION,
-          { leerText: '– bitte wählen –', beiAenderung: function () { abschnittNeu('schloss'); markieren(); } })
+        A.auswahlFeld(t, 'schlossStulpform', 'Stulpform', K.STULPFORM, { leerText: '– ohne Angabe –' }),
+        massFeld(t, 'schlossStulpbreite', 'Stulpbreite <span class="einheit">mm</span>', K.STULPBREITE, 'z. B. 24'),
+        massFeld(t, 'schlossStulplaenge', 'Stulplänge <span class="einheit">mm</span>',
+          K.STULPLAENGE, 'z. B. 235'),
+        A.auswahlFeld(t, 'schlossFallenart', 'Fallenart', K.FALLENART, { leerText: '– ohne Angabe –' }),
+        massFeld(t, 'schlossRiegelausschluss', 'Riegelausschluss <span class="einheit">mm</span>',
+          K.RIEGELAUSSCHLUSS, 'z. B. 20'),
+        A.auswahlFeld(t, 'schlossVerriegelungspunkte', 'Verriegelungspunkte',
+          K.VERRIEGELUNGSPUNKTE, { leerText: '– ohne Angabe –' }),
+        A.auswahlFeld(t, 'schlossNorm', 'Norm / Zulassung', K.SCHLOSS_NORM, { leerText: '– ohne Angabe –' }),
+        A.textFeld(t, 'stulpmass', 'Stulp: Sonstiges <span class="einheit">(Freitext)</span>')
       ]));
-      /* Dieselben Maße wie beim Beschlag - nur einmal erfasst */
-      if (!t.brauchtBeschlag) {
-        ziel.appendChild(el('h3', { text: 'Maße für das Schloss' }));
-        ziel.appendChild(masseRasterBauen());
-      } else {
-        ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '10px' },
-          text: 'Dornmaß, Entfernung, Vierkant, Türblattstärke und DIN-Richtung stehen beim Beschlag – sie gelten für beide Bauteile und werden nur einmal erfasst.' }));
-      }
-
-      /* Einsteckschloss im Detail: freiwillig, aber bestellentscheidend */
-      ziel.appendChild(el('details', { class: 'abschnitt', style: { marginTop: '14px' } }, [
-        el('summary', {}, [
-          el('span', { text: 'Einsteckschloss im Detail' }),
-          el('span', { class: 'zusatz', text: K.schlossDetailText(t) ? 'ausgefüllt' : 'freiwillig' })
-        ]),
-        el('div', { class: 'koerper' }, [
-          el('div', { class: 'raster' }, [
-            A.auswahlFeld(t, 'schlossStulpform', 'Stulpform', K.STULPFORM, { leerText: '– ohne Angabe –' }),
-            massFeld(t, 'schlossStulpbreite', 'Stulpbreite <span class="einheit">mm</span>', K.STULPBREITE, 'z. B. 24'),
-            massFeld(t, 'schlossStulplaenge', 'Stulplänge <span class="einheit">mm</span>',
-              K.STULPLAENGE, 'z. B. 235'),
-            A.auswahlFeld(t, 'schlossFallenart', 'Fallenart', K.FALLENART, { leerText: '– ohne Angabe –' }),
-            massFeld(t, 'schlossRiegelausschluss', 'Riegelausschluss <span class="einheit">mm</span>',
-              K.RIEGELAUSSCHLUSS, 'z. B. 20'),
-            A.auswahlFeld(t, 'schlossVerriegelungspunkte', 'Verriegelungspunkte',
-              K.VERRIEGELUNGSPUNKTE, { leerText: '– ohne Angabe –' }),
-            A.auswahlFeld(t, 'schlossNorm', 'Norm / Zulassung', K.SCHLOSS_NORM, { leerText: '– ohne Angabe –' }),
-            A.textFeld(t, 'stulpmass', 'Stulp: Sonstiges <span class="einheit">(Freitext)</span>')
-          ])
-        ])
-      ]));
-      ziel.appendChild(widerspruecheBauen());
     }
 
-    /* --- 7. Elektronik ------------------------------------------------- */
+    /* --- Elektronik ---------------------------------------------------- */
     function elektronikBauen(ziel) {
       ziel.appendChild(el('div', { class: 'raster' }, [
         A.auswahlFeld(t, 'elStromversorgung', 'Stromversorgung',
@@ -656,8 +733,8 @@
           { leerText: '– ohne Angabe –' })
       ]));
       ziel.appendChild(el('div', { style: { marginTop: '10px' } }, [
-        A.schalterFeld(t, 'elTuerueberwachung', 'Türüberwachung / Türzustandsmeldung gewünscht'),
-        A.schalterFeld(t, 'elTueroeffnerBestand', 'Elektrischer Türöffner ist schon vorhanden')
+        A.schalterFeld(t, 'elTuerueberwachung', 'Türüberwachung / Türzustandsmeldung gewünscht', mehrZusatzZeigen),
+        A.schalterFeld(t, 'elTueroeffnerBestand', 'Elektrischer Türöffner ist schon vorhanden', mehrZusatzZeigen)
       ]));
       ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
         A.textFeld(t, 'elLeitungsweg', 'Leitungsweg <span class="einheit">(woher kommt das Kabel?)</span>',
@@ -666,11 +743,9 @@
       ]));
     }
 
-    /* --- 8. Türdaten (freiwillig) -------------------------------------- */
+    /* --- Türdaten ------------------------------------------------------ */
     function tuerdatenBauen(ziel) {
-      ziel.appendChild(el('p', { class: 'hinweis', style: { marginTop: '0' },
-        text: 'Freiwillig. Türblattstärke und DIN-Richtung stehen beim Bauteil und werden hier nicht erneut gefragt.' }));
-      ziel.appendChild(el('div', { class: 'raster' }, [
+      var felder = [
         massFeld(t, 'tuerbreite', 'Türbreite <span class="einheit">mm</span>',
           K.TUERBREITE, 'z. B. 885'),
         massFeld(t, 'tuerhoehe', 'Türhöhe <span class="einheit">mm</span>',
@@ -681,13 +756,22 @@
           K.PROFILBREITE, 'z. B. 60'),
         A.auswahlFeld(t, 'oeffnungsrichtung', 'Öffnungsrichtung', K.TUER_OEFFNUNG, { leerText: '– ohne Angabe –' }),
         A.textFeld(t, 'bohrbild', 'Bohrbild / Lochung')
-      ]));
+      ];
+      /* Türblattstärke und DIN-Richtung stehen oben bei den Maßen, sobald
+       * die Tür einen Beschlag oder ein Schloss hat. Ohne beides bliebe für
+       * sie sonst kein Platz - dann werden sie hier erfasst. */
+      if (!mitMassen()) {
+        felder.push(massFeld(t, 'tuerblattstaerke', 'Türblattstärke <span class="einheit">mm</span>',
+          K.TUERBLATTSTAERKE, 'z. B. 68'));
+        felder.push(A.auswahlFeld(t, 'dinRichtung', 'DIN-Richtung', K.DIN_RICHTUNG, { leerText: '– ohne Angabe –' }));
+      }
+      ziel.appendChild(el('div', { class: 'raster' }, felder));
       ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
         A.bereichFeld(t, 'masseBemerkung', 'Bemerkung zu den Maßen', { zeilen: 2 })
       ]));
     }
 
-    /* --- 9. Bestand (freiwillig) --------------------------------------- */
+    /* --- Bestand ------------------------------------------------------- */
     function bestandBauen(ziel) {
       ziel.appendChild(el('div', { class: 'raster' }, [
         A.textFeld(t, 'bestandFabrikat', 'Vorhandenes Fabrikat', { platzhalter: 'z. B. EVVA, Kaba, ABUS' }),
@@ -709,49 +793,6 @@
       ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
         A.bereichFeld(t, 'bestandBemerkung', 'Bemerkung zum Bestand', { zeilen: 2 })
       ]));
-    }
-
-    /* --- 10. Bemerkung, Nacharbeit, Fotos ------------------------------ */
-    function abschlussBauen(ziel) {
-      ziel.appendChild(el('div', { class: 'raster' }, [
-        A.bereichFeld(t, 'notiz', 'Bemerkung zur Tür', { zeilen: 3 })
-      ]));
-      ziel.appendChild(el('div', { style: { marginTop: '10px' } }, [
-        A.schalterFeld(t, 'nacharbeit', 'Nacharbeit erforderlich',
-          function () { abschnittNeu('abschluss'); })
-      ]));
-      if (t.nacharbeit) {
-        ziel.appendChild(el('div', { class: 'raster', style: { marginTop: '10px' } }, [
-          A.bereichFeld(t, 'nacharbeitText', 'Was ist nachzuarbeiten?', {
-            zeilen: 3, platzhalter: 'z. B. Maß fehlt, Rücksprache mit Kunde nötig, Tür war verschlossen …'
-          })
-        ]));
-      }
-      ziel.appendChild(el('hr', { class: 'trenner' }));
-      ziel.appendChild(el('h3', { text: 'Fotos', style: { marginTop: '0' } }));
-      ziel.appendChild(el('div', { class: 'knopfleiste', style: { marginBottom: '12px' } }, [
-        el('button', { class: 'haupt', text: '📷 Foto aufnehmen',
-          onclick: function () { kameraEingabe.click(); } }),
-        el('button', { text: 'Aus Mediathek wählen', onclick: function () { fotoEingabe.click(); } }),
-        fotoEingabe, kameraEingabe
-      ]));
-      var raster = el('div', { class: 'foto-raster' });
-      (t.fotos || []).forEach(function (foto, index) {
-        raster.appendChild(el('div', { class: 'foto-karte' }, [
-          el('img', { src: foto.dataUrl, alt: foto.beschriftung || 'Türfoto', loading: 'lazy' }),
-          el('div', { class: 'unten' }, [
-            el('input', { type: 'text', value: foto.beschriftung || '', placeholder: 'Beschriftung',
-              oninput: function (e) { foto.beschriftung = e.target.value; } }),
-            el('button', { class: 'gefahr klein', text: 'Entfernen', onclick: function () {
-              t.fotos.splice(index, 1); abschnittNeu('abschluss');
-            } })
-          ])
-        ]));
-      });
-      if (!(t.fotos || []).length) {
-        raster.appendChild(el('p', { class: 'zart', text: 'Noch keine Fotos zu dieser Tür.' }));
-      }
-      ziel.appendChild(raster);
     }
 
     function fotosHinzufuegen(dateien) {
@@ -798,23 +839,23 @@
      * Pflichtangaben kennzeichnen
      * =====================================================================
      * Eine Quelle für alles: dieselbe Prüfung, die Türliste, Prüfprotokoll
-     * und Materialliste verwenden. Gekennzeichnet wird jedes Pflichtfeld,
-     * rot umrandet nur die noch offenen.
+     * und Materialliste verwenden. Jede Pflichtangabe steht auf der ersten
+     * Seite; gekennzeichnet werden nur die noch offenen.
      */
     function markieren() {
       var pflicht = M.pflichtSchluessel(p, t);
-      var offen = {};
-      M.pflichtfelder(p, t).forEach(function (f) { offen[f.schluessel] = f.label; });
+      var fehlende = M.pflichtfelder(p, t);
+      var fehlt = {};
+      fehlende.forEach(function (f) { fehlt[f.schluessel] = f.label; });
 
       Array.prototype.forEach.call(inhalt.querySelectorAll('[data-feld]'), function (knoten) {
         var k = knoten.getAttribute('data-feld');
         var istPflicht = Object.prototype.hasOwnProperty.call(pflicht, k);
         knoten.classList.toggle('pflicht', istPflicht);
-        knoten.classList.toggle('pflicht-offen', istPflicht && !!offen[k]);
+        knoten.classList.toggle('pflicht-offen', istPflicht && !!fehlt[k]);
       });
 
       A.leeren(statusLeiste);
-      var fehlende = M.pflichtfelder(p, t);
       if (!fehlende.length) {
         statusLeiste.className = 'pflicht-leiste fertig';
         statusLeiste.appendChild(el('span', { class: 'zeichen', text: '✓' }));
@@ -822,28 +863,24 @@
       } else {
         statusLeiste.className = 'pflicht-leiste offen';
         statusLeiste.appendChild(el('span', { class: 'zeichen', text: '!' }));
-        /* Im geführten Ablauf bleibt die Liste der fehlenden Angaben
-         * eingeklappt: Der Fortschrittsbalken zeigt ohnehin, in welchen
-         * Schritten etwas fehlt, und auf dem Telefon würde die Liste sonst
-         * die eigentliche Frage vom Bildschirm schieben. In der Vollansicht
-         * ist sie aufgeklappt - dort sind die Chips der schnellste Weg zum
-         * Feld. Ein Antippen der Zeile klappt um; die Wahl bleibt, solange
-         * der Dialog offen ist. */
-        var zeigen = chipsOffen === null ? Zustand[modusSchluessel] !== 'gefuehrt' : chipsOffen;
+        /* Die Liste der fehlenden Angaben bleibt eingeklappt: Die Felder
+         * selbst stehen auf der Seite und sind gekennzeichnet. Ein Antippen
+         * der Zeile klappt um; die Wahl bleibt, solange der Dialog offen ist. */
         statusLeiste.appendChild(el('button', {
           type: 'button', class: 'fuellen pflicht-umschalter',
-          'aria-expanded': zeigen ? 'true' : 'false',
-          title: zeigen ? 'Liste einklappen' : 'Zeigen, welche Angaben fehlen',
-          onclick: function () { chipsOffen = !zeigen; markieren(); }
+          'aria-expanded': chipsOffen ? 'true' : 'false',
+          title: chipsOffen ? 'Liste einklappen' : 'Zeigen, welche Angaben fehlen',
+          onclick: function () { chipsOffen = !chipsOffen; markieren(); }
         }, [
           el('span', { text: fehlende.length +
             (fehlende.length === 1 ? ' Pflichtangabe fehlt' : ' Pflichtangaben fehlen') +
             '  ·  Speichern ist möglich' }),
-          el('span', { class: 'pfeil', 'aria-hidden': 'true', text: zeigen ? '▴' : '▾' })
+          el('span', { class: 'pfeil', 'aria-hidden': 'true', text: chipsOffen ? '▴' : '▾' })
         ]));
-        if (zeigen) {
+        if (chipsOffen) {
           var chips = el('span', { class: 'chips' });
-          fehlende.slice(0, 8).forEach(function (f) {
+          /* alle - wer die Liste aufklappt, will sie vollständig sehen */
+          fehlende.forEach(function (f) {
             chips.appendChild(el('button', {
               type: 'button', class: 'chip klein', text: f.label,
               title: 'Zu dieser Angabe springen',
@@ -853,27 +890,32 @@
           statusLeiste.appendChild(chips);
         }
       }
-      fortschrittZeichnen();
+      mehrZusatzZeigen();
     }
 
-    /* Zu einer fehlenden Angabe springen - im geführten Ablauf wechselt
-     * dafür der Schritt, in der Vollansicht wird der Block aufgeklappt. */
+    /* Was in einer Klappzeile steckt, steht an ihrem rechten Rand: die Zahl
+     * der eingetragenen Angaben, sonst ein Stichwort, was dort zu finden ist. */
+    function mehrZusatzZeigen() {
+      MEHR.forEach(function (b) {
+        var knoten = inhalt.querySelector('[data-abschnitt="' + b.id + '"] > summary .zusatz');
+        if (!knoten) return;
+        var n = anzahlAngaben(b);
+        knoten.textContent = n ? (n + (n === 1 ? ' Angabe' : ' Angaben')) : b.hinweis;
+        knoten.classList.toggle('gefuellt', n > 0);
+      });
+    }
+
+    /* Zu einer Angabe springen. Liegt sie in einer Klappzeile, klappt
+     * diese auf. */
     function zuAbschnitt(abschnittId, feldName) {
-      var vorhanden = aktive().filter(function (a) { return a.id === abschnittId; })[0];
-      if (!vorhanden) return;
-      if (Zustand[modusSchluessel] === 'gefuehrt') {
-        schrittId = abschnittId;
-        ansichtNeu();
-      }
       setTimeout(function () {
-        var ziel = inhalt.querySelector('[data-abschnitt="' + abschnittId + '"]');
-        if (ziel && ziel.tagName === 'DETAILS') ziel.open = true;
         var feldKnoten = feldName ? inhalt.querySelector('[data-feld="' + feldName + '"]') : null;
-        var scrollZiel = feldKnoten || ziel;
-        if (scrollZiel && scrollZiel.scrollIntoView) {
-          scrollZiel.scrollIntoView({ block: 'center' });
-        }
-        var eingabe = feldKnoten && feldKnoten.querySelector('input, select, textarea');
+        var ziel = feldKnoten || inhalt.querySelector('[data-abschnitt="' + abschnittId + '"]');
+        if (!ziel) return;
+        var klappe = ziel.closest ? ziel.closest('details') : null;
+        if (klappe && !klappe.open) klappe.open = true;
+        if (ziel.scrollIntoView) ziel.scrollIntoView({ block: 'center' });
+        var eingabe = feldKnoten && feldKnoten.querySelector('input:not(.versteckt), select, textarea');
         if (eingabe) eingabe.focus();
       }, 30);
     }
@@ -892,9 +934,9 @@
         beiUebernahme: function (namen) {
           A.schrittMerken('Diktat übernommen');
           A.alsGeaendertMarkieren();
-          /* Das Diktat füllt Felder in allen Schritten - danach alle
-           * Felder zeigen, damit sich der Vorschlag prüfen lässt. */
-          if (namen.length) Zustand[modusSchluessel] = 'alle';
+          /* Das Diktat füllt auch Angaben in den Klappzeilen - diese
+           * aufklappen, damit sich der Vorschlag prüfen lässt. */
+          if (namen.length) gefuellteOeffnen();
           ansichtNeu();
           var rollen = inhalt.closest ? inhalt.closest('.koerper') : null;
           if (rollen) rollen.scrollTop = 0;
@@ -981,101 +1023,74 @@
     /* =======================================================================
      * Aufbau der Ansicht
      * ==================================================================== */
-    function modusLeisteZeichnen() {
-      A.leeren(modusLeiste);
-      var gefuehrt = Zustand[modusSchluessel] === 'gefuehrt';
-      modusLeiste.appendChild(el('div', { class: 'modus-leiste' }, [
-        el('div', { class: 'umschalter', role: 'tablist' }, [
-          el('button', { type: 'button', class: gefuehrt ? 'aktiv' : '', text: 'Schritt für Schritt',
-            'aria-pressed': gefuehrt ? 'true' : 'false',
-            onclick: function () { Zustand[modusSchluessel] = 'gefuehrt'; ansichtNeu(); } }),
-          el('button', { type: 'button', class: gefuehrt ? '' : 'aktiv', text: 'Alle Felder',
-            'aria-pressed': gefuehrt ? 'false' : 'true',
-            onclick: function () { Zustand[modusSchluessel] = 'alle'; ansichtNeu(); } })
-        ]),
-        /* Einsprechen gibt es nur, wenn der Server es anbietet und das
-         * Gerät aufnehmen kann - sonst bleibt die Leiste wie gewohnt. */
-        (global.Diktat && global.Diktat.verfuegbar()) ? el('button', {
+    function kopfLeisteZeichnen() {
+      A.leeren(kopfLeiste);
+      kopfLeiste.appendChild(statusLeiste);
+      /* Einsprechen gibt es nur, wenn der Server es anbietet und das
+       * Gerät aufnehmen kann - sonst bleibt die Leiste wie gewohnt. */
+      if (global.Diktat && global.Diktat.verfuegbar()) {
+        kopfLeiste.appendChild(el('button', {
           type: 'button', class: 'diktat-start', 'aria-label': 'Einsprechen',
           title: 'Angaben zur Tür einsprechen – das Werkzeug macht daraus einen Vorschlag; „neue Tür“ trennt mehrere Türen',
-          onclick: diktatOeffnen }, [el('span', { class: 'symbol', 'aria-hidden': 'true', text: '🎤' }), el('span', { class: 'wort', text: ' Einsprechen' })]) : null
-      ]));
+          onclick: diktatOeffnen }, [el('span', { class: 'symbol', 'aria-hidden': 'true', text: '🎤' }), el('span', { class: 'wort', text: ' Einsprechen' })]));
+      }
+      kopfLeiste.appendChild(el('button', {
+        type: 'button', class: 'klein alles-zeigen', 'aria-pressed': allesOffen ? 'true' : 'false',
+        text: allesOffen ? 'Weniger zeigen' : 'Alle Angaben',
+        title: allesOffen ? 'Die Zeilen „Mehr …“ wieder zuklappen' : 'Alle Zeilen „Mehr …“ aufklappen',
+        onclick: function () {
+          allesOffen = !allesOffen;
+          MEHR.forEach(function (b) { offen[b.id] = allesOffen; });
+          ansichtNeu();
+        } }));
     }
 
-    function fortschrittZeichnen() {
-      A.leeren(fortschritt);
-      if (Zustand[modusSchluessel] !== 'gefuehrt') return;
-      var liste2 = aktive();
-      var index = 0;
-      liste2.forEach(function (a, i) { if (a.id === schrittId) index = i; });
-      fortschritt.appendChild(el('div', { class: 'zeile-verteilt' }, [
-        el('div', { class: 'fuellen' }, [
-          el('b', { text: 'Schritt ' + (index + 1) + ' von ' + liste2.length }),
-          el('span', { class: 'zart', text: '  ·  ' + liste2[index].schritt +
-            (liste2[index].freiwillig ? '  (freiwillig)' : '') })
-        ])
-      ]));
-      var balken = el('div', { class: 'balken' });
-      liste2.forEach(function (a, i) {
-        var fehltHier = M.pflichtfelder(p, t).some(function (f) { return f.abschnitt === a.id; });
-        balken.appendChild(el('button', {
-          type: 'button',
-          class: 'stufe' + (i === index ? ' aktiv' : '') + (fehltHier ? ' offen' : '') +
-                 (i < index ? ' erledigt' : ''),
-          title: a.schritt + (fehltHier ? ' – Pflichtangabe fehlt' : ''),
-          'aria-label': a.schritt,
-          onclick: function () { schrittId = a.id; ansichtNeu(); }
-        }));
-      });
-      fortschritt.appendChild(balken);
-    }
-
-    /* Einen einzelnen Abschnitt neu aufbauen - ohne den Rest anzurühren,
+    /* Einen einzelnen Block neu aufbauen - ohne den Rest anzurühren,
      * damit laufende Eingaben nicht verloren gehen. */
     function abschnittNeu(id) {
       var huelle = inhalt.querySelector('[data-abschnitt="' + id + '"]');
       if (!huelle) return;
-      var ziel = huelle.classList.contains('abschnitt')
-        ? huelle.querySelector('.koerper') : huelle;
+      var ziel = null;
+      Array.prototype.forEach.call(huelle.children, function (kind) {
+        if (kind.classList.contains('koerper') || kind.classList.contains('block-inhalt')) ziel = kind;
+      });
       if (!ziel) return;
       A.leeren(ziel);
-      var def = ABSCHNITTE.filter(function (a) { return a.id === id; })[0];
+      var def = KERN.concat(MEHR).filter(function (b) { return b.id === id; })[0];
       if (def) def.bauen(ziel);
+      widerspruecheZeigen();
       markieren();
     }
 
     function ansichtNeu() {
       A.leeren(koerper);
-      var liste2 = aktive();
-      if (!liste2.filter(function (a) { return a.id === schrittId; }).length) {
-        schrittId = liste2[0].id;
-      }
-      if (Zustand[modusSchluessel] === 'gefuehrt') {
-        var def = liste2.filter(function (a) { return a.id === schrittId; })[0];
-        var huelle = el('div', { class: 'schritt', 'data-abschnitt': def.id }, [
-          el('h2', { text: def.schritt, style: { marginTop: '0' } })
+      var kern = el('div', { class: 'kern' });
+      sichtbare(KERN).forEach(function (b) {
+        var ziel = el('div', { class: 'block-inhalt' });
+        kern.appendChild(el('div', { class: 'kern-block', 'data-abschnitt': b.id }, [
+          b.titel ? el('h3', { class: 'kern-titel', text: b.titel }) : null,
+          ziel
+        ]));
+        b.bauen(ziel);
+      });
+      koerper.appendChild(kern);
+
+      var mehr = el('div', { class: 'mehr-liste' });
+      sichtbare(MEHR).forEach(function (b) {
+        var inner = el('div', { class: 'koerper' });
+        var block = el('details', { class: 'abschnitt mehr', 'data-abschnitt': b.id, open: !!offen[b.id] }, [
+          el('summary', {}, [
+            el('span', { text: b.titel }),
+            el('span', { class: 'zusatz', text: b.hinweis })
+          ]),
+          inner
         ]);
-        var ziel = el('div');
-        huelle.appendChild(ziel);
-        def.bauen(ziel);
-        koerper.appendChild(huelle);
-      } else {
-        liste2.forEach(function (a) {
-          var inner = el('div', { class: 'koerper' });
-          var block = el('details', {
-            class: 'abschnitt', 'data-abschnitt': a.id,
-            open: !a.freiwillig
-          }, [
-            el('summary', {}, [
-              el('span', { text: a.titel }),
-              el('span', { class: 'zusatz', text: a.freiwillig ? 'freiwillig' : '' })
-            ]),
-            inner
-          ]);
-          a.bauen(inner);
-          koerper.appendChild(block);
-        });
-      }
+        block.addEventListener('toggle', function () { offen[b.id] = block.open; });
+        b.bauen(inner);
+        mehr.appendChild(block);
+      });
+      koerper.appendChild(mehr);
+
       widerspruecheZeigen();
       if (!istNeu) {
         koerper.appendChild(el('div', { class: 'weitere-aktionen' }, [
@@ -1084,10 +1099,14 @@
           el('button', { class: 'klein gefahr', text: 'Löschen', onclick: loeschen })
         ]));
       }
-      modusLeisteZeichnen();
+      kopfLeisteZeichnen();
       markieren();
       fussZeichnen();
     }
+
+    /* Eingaben in einer Klappzeile schreiben ihren Zähler fort */
+    inhalt.addEventListener('input', mehrZusatzZeigen);
+    inhalt.addEventListener('change', mehrZusatzZeigen);
 
     /* =======================================================================
      * Speichern
@@ -1171,7 +1190,7 @@
      * Dialog samt Fußzeile
      * ==================================================================== */
     var dlg = A.dialogOeffnen({
-      titel: istNeu ? 'Neue Tür aufnehmen'
+      titel: istNeu ? ('Neue Tür' + (t.nummer ? ' ' + t.nummer : ''))
         : 'Tür bearbeiten: ' + (t.nummer || t.bezeichnung || ''),
       inhalt: inhalt,
       knoepfe: [{ text: 'Abbrechen' }],
@@ -1182,45 +1201,28 @@
     function fussZeichnen() {
       if (!fuss) return;
       A.leeren(fuss);
-      var gefuehrt = Zustand[modusSchluessel] === 'gefuehrt';
-      var liste2 = aktive();
-      var index = 0;
-      liste2.forEach(function (a, i) { if (a.id === schrittId) index = i; });
-
       function knopf(eigenschaften) { fuss.appendChild(el('button', eigenschaften)); }
 
       /* Duplizieren und Löschen stehen am Ende des Formulars, nicht in der
        * Daumenzone: Dort ist der Platz für das gedacht, was ständig
        * gebraucht wird - und ein versehentliches Löschen wäre teuer. */
       fuss.appendChild(el('div', { class: 'fuellen' }));
-
-      if (gefuehrt) {
-        knopf({ text: '← Zurück', disabled: index === 0,
-          onclick: function () { schrittId = liste2[index - 1].id; ansichtNeu(); } });
-        if (index < liste2.length - 1) {
-          knopf({ class: 'haupt', text: 'Weiter →',
-            onclick: function () { schrittId = liste2[index + 1].id; ansichtNeu(); } });
-          /* Dieselbe Beschriftung wie am Ende: Wer vor Ort abbrechen muss,
-           * soll nicht raten, welcher Knopf die Tür sichert. */
-          knopf({ class: 'klein', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
-            onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
-        } else {
-          if (istNeu) {
-            knopf({ text: 'Speichern & nächste',
-              onclick: function () { if (uebernehmen(true)) dlg.schliessen(); } });
-          }
-          knopf({ class: 'haupt', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
-            onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
-        }
-      } else {
-        knopf({ text: 'Abbrechen', onclick: function () { dlg.schliessen(); } });
-        if (istNeu) {
-          knopf({ text: 'Speichern & nächste',
-            onclick: function () { if (uebernehmen(true)) dlg.schliessen(); } });
-        }
-        knopf({ class: 'haupt', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
-          onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
+      knopf({ text: 'Abbrechen', onclick: function () { dlg.schliessen(); } });
+      if (istNeu) {
+        knopf({ text: 'Speichern & nächste',
+          onclick: function () { if (uebernehmen(true)) dlg.schliessen(); } });
       }
+      knopf({ class: 'haupt', text: istNeu ? 'Tür speichern' : 'Änderungen übernehmen',
+        onclick: function () { if (uebernehmen(false)) dlg.schliessen(); } });
+    }
+
+    /* Die Tür-Nr. steht im Titel: Sie wird fortlaufend vergeben und ist nur
+     * unter „Mehr zur Tür“ zu ändern. */
+    function titelSetzen() {
+      var knoten = dlg.kasten.querySelector('.kopf h2');
+      if (!knoten) return;
+      knoten.textContent = istNeu ? ('Neue Tür' + (t.nummer ? ' ' + t.nummer : ''))
+        : 'Tür bearbeiten: ' + (t.nummer || t.bezeichnung || '');
     }
 
     function duplizieren() {
@@ -1234,6 +1236,9 @@
       kopie.nummer = naechsteNummer(t.nummer) || M.naechsteLaufendeNummer(ziel);
       kopie.fotos = [];
       ziel.tueren.push(kopie);
+      /* Die Kopie einer gleichschließenden Tür gehört zur selben Schließung -
+       * dann muss sie auch deren Berechtigungen tragen. */
+      M.gleichschliessungAngleichen(ziel);
       A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
       dlg.schliessen();
       setTimeout(function () { tuerBearbeiten(kopie, neuZeichnen, vorgaben); }, 100);
@@ -1244,10 +1249,12 @@
         '“ wird gelöscht, samt Fotos und Berechtigungen im Schließplan.').then(function (ja) {
         if (!ja) return;
         A.schrittMerken('Tür ' + (t.nummer || t.bezeichnung) + ' gelöscht');
-        p.tueren = p.tueren.filter(function (x) { return x.id !== t.id; });
-        M.matrixAufraeumen(p);
+        /* aus dem Aufmaß, das jetzt offen ist - der Abgleich kann es seit dem
+         * Öffnen dieses Formulars ersetzt haben */
+        var ziel = Zustand.projekt && Zustand.projekt.id === p.id ? Zustand.projekt : p;
+        var erbe = M.tuerEntfernen(ziel, t.id);
         A.alsGeaendertMarkieren(); A.speichern(); neuZeichnen();
-        A.toast('Tür gelöscht.');
+        A.toast('Tür gelöscht.' + (erbe ? ' Die gleichschließenden Türen hängen jetzt an Tür ' + (erbe.nummer || erbe.bezeichnung || '') + '.' : ''));
         dlg.schliessen();
       });
     }

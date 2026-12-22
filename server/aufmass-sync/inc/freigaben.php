@@ -830,7 +830,8 @@ class Aufmass_Freigaben {
                 }
                 $vorhanden[$art . ':' . $ref] = true;
                 $zeilen = self::entpacken(isset($x[2]) && is_string($x[2]) ? $x[2] : '');
-                if (strlen($zeilen) !== count($tIds) || !preg_match('/^[0-5]*$/', $zeilen)) { return $unlesbar; }
+                /* Der Kunde setzt Kreuze - Zeitprofile und Sperren vergibt nur das Werkzeug */
+                if (strlen($zeilen) !== count($tIds) || !preg_match('/^[01]*$/D', $zeilen)) { return $unlesbar; }
                 $n[] = array($art, $ref, self::packen($zeilen));
             }
             if (count($n)) { $sauber['n'] = $n; $listen += count($n); }
@@ -1436,6 +1437,7 @@ class Aufmass_Freigaben {
         if (!is_scalar($wert)) { return ''; }
         $t = (string) $wert;
         $t = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $t);
+        $t = str_replace(array("\xEF\xBF\xBE", "\xEF\xBF\xBF"), '', (string) $t);   /* U+FFFE und U+FFFF: keine Zeichen */
         $t = trim((string) $t);
         return function_exists('mb_substr') ? mb_substr($t, 0, $max) : substr($t, 0, $max);
     }

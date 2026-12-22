@@ -191,6 +191,23 @@
     if (z.letzterFehler) {
       inhalt.appendChild(el('p', { class: 'meldung warn', text: z.letzterFehler }));
     }
+    /* Neue Aufmaße eines anderen Kontos: nicht ungefragt unter dem eigenen
+       Namen senden - wer zuerst sendet, wird drüben der einzige Zuständige. */
+    var gehalten = z.gehalten || [];
+    if (z.angemeldet && gehalten.length) {
+      var namen = [];
+      gehalten.forEach(function (g) { var n = g.name || 'einem anderen Konto'; if (namen.indexOf(n) < 0) { namen.push(n); } });
+      inhalt.appendChild(el('div', { class: 'meldung warn gehalten-hinweis' }, [
+        el('p', { style: { margin: '0 0 8px' }, text: (gehalten.length === 1 ? 'Ein neues Aufmaß' : gehalten.length + ' neue Aufmaße') +
+          ' von ' + namen.join(', ') + (gehalten.length === 1 ? ' liegt' : ' liegen') + ' ungesendet auf diesem Gerät. ' +
+          (gehalten.length === 1 ? 'Es geht' : 'Sie gehen') + ' hinaus, sobald sich dieses Konto hier wieder anmeldet. ' +
+          'Wer es zuerst sendet, wird in der gemeinsamen Ablage zuständig.' }),
+        el('button', { class: 'klein', text: 'Unter meinem Namen senden', onclick: function () {
+          dlg.schliessen();
+          Abgleich.gehalteneFreigeben().then(function () { if (neuZeichnen) { neuZeichnen(); } });
+        } })
+      ]));
+    }
     if (z.erreichbar === false) {
       inhalt.appendChild(el('p', { class: 'hinweis', text:
         'Ohne Verbindung wird alles auf dem Gerät gespeichert und später nachgeholt. '
@@ -202,11 +219,49 @@
       knoepfe.unshift({ text: 'Jetzt abgleichen', klasse: 'haupt', schliesst: false,
         aktion: function () { Abgleich.jetzt().then(function () { if (neuZeichnen) { neuZeichnen(); } }); } });
       knoepfe.unshift({ text: 'Abmelden', klasse: 'gefahr', aktion: function () {
-        Abgleich.abmelden().then(function () { if (neuZeichnen) { neuZeichnen(); } });
+        abmeldeDialog(neuZeichnen);
       } });
       knoepfe.splice(2, 0, { fuellen: true });
+    } else if (z.eingerichtet && z.erreichbar !== false) {
+      /* Wer „Ohne Abgleich weiterarbeiten“ gewählt hat, käme sonst nur
+         durch Neuladen der Seite wieder zur Anmeldung. */
+      knoepfe.push({ fuellen: true }, { text: 'Anmelden', klasse: 'haupt', aktion: function () {
+        uebersprungen = false;
+        if (neuZeichnen) { neuZeichnen(); }
+      } });
     }
     var dlg = A.dialogOeffnen({ titel: 'Abgleich', klein: !(z.antworten || []).length, inhalt: inhalt, knoepfe: knoepfe });
+  }
+
+  /* Abmelden heißt nicht leeren: Die Aufmaße bleiben für die Arbeit ohne Netz
+     auf dem Gerät. Das wird gesagt - und wer das Gerät abgibt, kann sie
+     mitnehmen lassen. */
+  function abmeldeDialog(neuZeichnen) {
+    function danach() { if (neuZeichnen) { neuZeichnen(); } }
+    A.dialogOeffnen({
+      titel: 'Abmelden', klein: true,
+      inhalt: el('div', {}, [
+        el('p', { style: { marginTop: '0' }, text: 'Nach dem Abmelden bleiben die Aufmaße auf diesem Gerät gespeichert. ' +
+          'Wer das Gerät benutzt, kann sie weiter öffnen.' }),
+        el('p', { class: 'zart', text: '„Abmelden und Gerät leeren“ entfernt alle Aufmaße, die vollständig in der gemeinsamen Ablage liegen. ' +
+          'Dort bleiben sie erhalten. Noch nicht gesendete Aufmaße bleiben auf dem Gerät.' })
+      ]),
+      knoepfe: [
+        { text: 'Abbrechen' }, { fuellen: true },
+        { text: 'Abmelden und Gerät leeren', klasse: 'gefahr', aktion: function () {
+          A.toast('Das Gerät wird geleert …');
+          Abgleich.abmeldenUndLeeren().then(function (e) {
+            A.toast((e.entfernt === 1 ? '1 Aufmaß' : e.entfernt + ' Aufmaße') + ' von diesem Gerät entfernt.' +
+              (e.geblieben ? ' ' + (e.geblieben === 1 ? '1 Aufmaß liegt' : e.geblieben + ' Aufmaße liegen') +
+                ' noch nicht vollständig in der Ablage und ' + (e.geblieben === 1 ? 'bleibt' : 'bleiben') + ' hier.' : ''), e.geblieben ? 'warn' : 'ok');
+            danach();
+          }).catch(function (f) {
+            A.toast('Das Gerät ließ sich nicht leeren: ' + ((f && f.message) || 'Speicher nicht erreichbar.'), 'fehler'); danach();
+          });
+        } },
+        { text: 'Abmelden', klasse: 'haupt', aktion: function () { Abgleich.abmelden().then(danach); } }
+      ]
+    });
   }
 
   /* ---------------------------------------------------------------- */

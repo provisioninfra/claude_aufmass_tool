@@ -1069,7 +1069,7 @@
    * steht, nach Art zusammengefasst. */
   function medienArtenText(projekt, s) {
     var leute = M.spaltenMitglieder(projekt, s);
-    var nachTyp = {}, reihenfolge = [];
+    var nachTyp = Object.create(null), reihenfolge = [];
     function zaehlen(liste) {
       liste.forEach(function (m) {
         var typ = m.typ || '';
@@ -1179,7 +1179,7 @@
    * 2b) EUROPLAN - der Plan in der Schreibweise der Hersteller
    * Zylinder als Zeilen mit Zyl.Nr., Stk., ESL und Type; Schlüssel als
    * Spalten mit drei Kopfzeilen (Funktion, Menge, Schl.Nr) und den Zeichen
-   * X, I, Z, M, O. Layout wie das EVVA-Bestellformular.
+   * X, I, Z, M, O - die Schreibweise, in der EVVA und Winkhaus lesen.
    * ====================================================================== */
   function europlan(projekt, einstellungen, optionen) {
     optionen = optionen || {};

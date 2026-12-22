@@ -599,7 +599,8 @@ ohne Rückfrage zusammen. Nur wenn beide *dieselbe Angabe derselben Tür*
 unterschiedlich eintragen, fragt das Werkzeug nach und zeigt beide
 Fassungen nebeneinander.
 
-**Fotos** werden einzeln übertragen und liegen geschützt unter
+**Fotos** werden einzeln übertragen (aus einem Aufmaß entfernte bleiben noch
+30 Tage auf dem Server) und liegen geschützt unter
 `wp-content/uploads/aufmass-fotos/`.
 
 **Kundenrückmeldungen warten auf eine Prüfung.** Sie erscheinen auf allen

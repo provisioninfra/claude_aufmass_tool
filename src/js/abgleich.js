@@ -27,6 +27,11 @@
   var TAKT_RUHE = 60000;        /* wenn das Fenster im Hintergrund liegt */
   var TAKT_FEHLER = 60000;      /* nach einem Fehler nicht hämmern */
   var VERZUG_SENDEN = 2500;     /* nach einer Änderung kurz sammeln */
+  /* Eine Anfrage, auf die nie eine Antwort kommt (Funkloch mitten in der
+     Übertragung, ein hängender Server), hielte sonst den ganzen Abgleich
+     an - bis zum Neuladen: Der nächste Takt wartet, solange einer läuft. */
+  var FRIST_HOLEN = 60000;
+  var FRIST_SENDEN = 180000;    /* Fotos über eine schwache Verbindung brauchen Zeit */
 
   var zustand = {
     eingerichtet: false,
@@ -55,7 +60,10 @@
     drive: false,
     /* Grunddateien neuer Kundenprojekte, aus denen noch kein Aufmaß geworden
        ist - ebenfalls mit jedem Abgleich vollständig (siehe drive.js). */
-    grunddateien: []         /* [{ projektId, kennung, kunde, objekt, strasse, plz, ort, ansprechpartner, angelegtAm }] */
+    grunddateien: [],        /* [{ projektId, kennung, kunde, objekt, strasse, plz, ort, ansprechpartner, angelegtAm }] */
+    /* Neue Aufmaße eines anderen Kontos, die auf diesem Gerät noch nicht
+       gesendet sind und deshalb zurückgehalten werden (siehe kontoMerken). */
+    gehalten: []             /* [{ id, name }] - name: wer zuletzt daran gearbeitet hat */
   };
 
   var marke = '';
@@ -64,6 +72,85 @@
   var fehlerZeit = 0;             /* Zeitpunkt des letzten gescheiterten Laufs - danach nur alle TAKT_FEHLER erneut */
   var beiAenderung = null;
   var amLaufen = false;
+
+  /* ---------------------------------------------------------------- */
+  /* Kontowechsel auf einem gemeinsamen Gerät                          */
+  /* ---------------------------------------------------------------- */
+  /* Wer ein Aufmaß zum ersten Mal sendet, wird drüben sein einziger
+     Zuständiger. Arbeitet jemand ohne Netz, meldet sich ab, und meldet sich
+     dann ein Kollege auf demselben Gerät an, ginge das neue Aufmaß unter
+     dem Namen des Kollegen hinaus - und der Urheber käme von seinen anderen
+     Geräten nicht mehr daran. Deshalb merkt sich das Gerät, welches Konto
+     zuletzt angemeldet war, und hält dessen noch nie gesendete Aufmaße
+     zurück, bis es sich wieder anmeldet oder der Kollege sie ausdrücklich
+     übernimmt. Aufmaße, die schon drüben liegen, brauchen das nicht: Dort
+     prüft der Server selbst, wer ändern darf. */
+  var LS_KONTO = 'aufmass.abgleich.konto';          /* { id, name } */
+  var LS_GEHALTEN = 'aufmass.abgleich.gehalten';    /* { <projektId>: { id, name } } */
+  function merkerLesen(schluessel) {
+    try {
+      var roh = global.localStorage && global.localStorage.getItem(schluessel);
+      var wert = roh ? JSON.parse(roh) : null;
+      return (wert && typeof wert === 'object' && !Array.isArray(wert)) ? wert : null;
+    } catch (e) { return null; }
+  }
+  function merkerSchreiben(schluessel, wert) {
+    try { if (global.localStorage) { global.localStorage.setItem(schluessel, JSON.stringify(wert)); } } catch (e) { /* dann ohne */ }
+  }
+  /* Kennungen sind frei wählbar - auch „constructor“ wäre eine. Deshalb
+     zählt nur, was der Merker selbst trägt, nicht was jedes Objekt erbt. */
+  function hatEigen(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function gehalteneLesen() {
+    var roh = merkerLesen(LS_GEHALTEN) || {}, aus = Object.create(null);
+    Object.keys(roh).forEach(function (id) {
+      if (roh[id] && typeof roh[id] === 'object') { aus[id] = { id: String(roh[id].id || ''), name: String(roh[id].name || '') }; }
+    });
+    return aus;
+  }
+  function gehalteneSchreiben(g) {
+    merkerSchreiben(LS_GEHALTEN, g);
+    zustand.gehalten = Object.keys(g).map(function (id) { return { id: id, name: String((g[id] && g[id].name) || '') }; });
+  }
+  function kontoMerken(benutzer) {
+    if (!benutzer || !benutzer.id) { return Promise.resolve(); }
+    var vorher = merkerLesen(LS_KONTO);
+    var g = gehalteneLesen();
+    /* Was dieses Konto selbst hat liegen lassen, geht jetzt hinaus - und
+       wird unten nicht gleich wieder dem Konto dazwischen zugeschrieben. */
+    var eigene = Object.create(null);
+    Object.keys(g).forEach(function (id) { if (g[id].id === String(benutzer.id)) { eigene[id] = true; delete g[id]; } });
+    merkerSchreiben(LS_KONTO, { id: String(benutzer.id), name: String(benutzer.name || '') });
+    if (!vorher || !vorher.id || String(vorher.id) === String(benutzer.id)) { gehalteneSchreiben(g); return Promise.resolve(); }
+    return Store.abgleichAlle().then(function (saetze) {
+      var neu = 0;
+      (saetze || []).forEach(function (x) {
+        if (x && x.schmutzig && !x.geloescht && !x.version && !hatEigen(g, x.id) && !hatEigen(eigene, x.id)) {
+          g[x.id] = { id: String(vorher.id), name: String(vorher.name || '') };
+          neu++;
+        }
+      });
+      gehalteneSchreiben(g);
+      var Kern = global.AppKern;
+      if (neu && Kern && Kern.toast) {
+        Kern.toast((neu === 1 ? 'Ein neues Aufmaß' : neu + ' neue Aufmaße') + ' von ' + (vorher.name || 'dem vorherigen Konto') +
+          (neu === 1 ? ' liegt' : ' liegen') + ' noch ungesendet auf diesem Gerät und ' + (neu === 1 ? 'wird' : 'werden') +
+          ' nicht unter Ihrem Namen gesendet. Mehr dazu im Abgleich-Fenster.', 'fehler');
+      }
+    }).catch(function () { gehalteneSchreiben(g); });
+  }
+  gehalteneSchreiben(gehalteneLesen());
+  /** Die zurückgehaltenen Aufmaße ausdrücklich unter dem eigenen Namen senden. */
+  function gehalteneFreigeben() {
+    gehalteneSchreiben({});
+    melden();
+    return jetzt();
+  }
+  function nichtMehrHalten(id) {
+    var g = gehalteneLesen();
+    if (!hatEigen(g, id)) { return; }
+    delete g[id];
+    gehalteneSchreiben(g);
+  }
 
   /* ---------------------------------------------------------------- */
   /* Anfragen                                                          */
@@ -75,12 +162,23 @@
     if (optionen.json !== undefined) { kopf['Content-Type'] = 'application/json'; }
     if (optionen.typ) { kopf['Content-Type'] = optionen.typ; }
 
+    var sendet = optionen.json !== undefined || !!optionen.koerper;
+    var steuerung = null, fristUhr = null, abgelaufen = false;
+    if (!optionen.signal && typeof global.AbortController === 'function') {
+      steuerung = new global.AbortController();
+      fristUhr = setTimeout(function () {
+        abgelaufen = true;
+        try { steuerung.abort(); } catch (e) { /* dann eben nicht */ }
+      }, optionen.frist || (sendet ? FRIST_SENDEN : FRIST_HOLEN));
+    }
+    function fristEnde() { if (fristUhr) { clearTimeout(fristUhr); fristUhr = null; } }
+
     return fetch(basisUrl + WEG + weg, {
       method: optionen.methode || 'GET',
       credentials: 'same-origin',
       headers: kopf,
       body: optionen.json !== undefined ? JSON.stringify(optionen.json) : (optionen.koerper || undefined),
-      signal: optionen.signal || undefined
+      signal: optionen.signal || (steuerung ? steuerung.signal : undefined)
     }).then(function (antwort) {
       if (optionen.roh) {
         if (!antwort.ok) { return fehlerAus(antwort); }
@@ -98,6 +196,11 @@
         }
         return daten;
       });
+    }).then(function (ergebnis) { fristEnde(); return ergebnis; }, function (f) {
+      fristEnde();
+      /* Ohne Status: Das zählt wie „kein Netz“ - der nächste Takt versucht es erneut. */
+      if (abgelaufen) { throw new Error('Der Server hat nicht rechtzeitig geantwortet.'); }
+      throw f;
     });
   }
   function fehlerAus(antwort) {
@@ -142,7 +245,10 @@
       diktatMerken(d);
       driveMerken(d);
       melden();
-      return zustand;
+      return (zustand.angemeldet ? kontoMerken(zustand.benutzer) : Promise.resolve()).then(function () {
+        melden();
+        return zustand;
+      });
     }).catch(function (f) {
       /* Kein Server erreichbar: Das Werkzeug läuft trotzdem weiter. */
       zustand.erreichbar = false;
@@ -249,6 +355,8 @@
         zustand.benutzer = d.benutzer;
         zustand.letzterFehler = '';
         melden();
+        return kontoMerken(d.benutzer);
+      }).then(function () {
         /* Beim ersten Anmelden alles holen, was es gibt. */
         marke = '';
         return jetzt();
@@ -262,8 +370,67 @@
         zustand.benutzer = null;
         zustand.antworten = [];
         zustand.grunddateien = [];
+        /* Offene Rückfragen gehören zum Konto: Sie zeigen Inhalte vom Server.
+           Nach der nächsten Anmeldung entstehen sie beim Abgleich neu. */
+        zustand.konflikte = [];
         stopp();
         melden();
+      });
+  }
+
+  /* --- Gerät leeren ------------------------------------------------------- */
+  /* Abmelden allein lässt die Aufmaße auf dem Gerät - sie sollen auch ohne
+     Netz da sein. Wird das Gerät abgegeben oder verliehen, können sie mit
+     weg. Entfernt wird nur, was nachweislich vollständig drüben liegt: kein
+     ungesendeter Stand, keine Eingabe im offenen Aufmaß, kein Foto, das der
+     Server nicht hat. Alles andere bleibt - lieber ein Rest auf dem Gerät als
+     verlorene Arbeit. Liefert { entfernt, geblieben }. */
+  function ruhigWarten(rest) {
+    if (!amLaufen || rest <= 0) { return Promise.resolve(); }
+    return new Promise(function (r) { setTimeout(r, 200); }).then(function () { return ruhigWarten(rest - 200); });
+  }
+  function liegtDrueben(p, satz) {
+    if (!satz || !satz.version || satz.schmutzig || satz.geloescht || offenUngesichert(p.id)) { return Promise.resolve(false); }
+    var bilder = fotoListe(p).filter(function (x) { return x.foto.dataUrl; });
+    if (!bilder.length) { return Promise.resolve(true); }
+    return anfrage('/projekte/' + encodeURIComponent(p.id) + '/fotos').then(function (d) {
+      var dort = Object.create(null);
+      ((d && d.fotos) || []).forEach(function (id) { dort[id] = true; });
+      return bilder.every(function (x) { return dort[x.foto.id]; });
+    }).catch(function () { return false; });
+  }
+  function abmeldenUndLeeren() {
+    if (!zustand.angemeldet) { return Promise.resolve({ entfernt: 0, geblieben: 0 }); }
+    var weg = [], geblieben = 0;
+    return jetzt().catch(function () { /* dann bleibt das Ungesendete hier */ })
+      .then(function () { stopp(); return ruhigWarten(20000); })
+      .then(function () { return Promise.all([Store.alleProjekte(), Store.abgleichAlle()]); })
+      .then(function (r) {
+        var saetze = Object.create(null);
+        (r[1] || []).forEach(function (x) { if (x && x.id) { saetze[x.id] = x; } });
+        var reihe = Promise.resolve();
+        (r[0] || []).forEach(function (p) {
+          reihe = reihe.then(function () { return liegtDrueben(p, saetze[p.id]); })
+            .then(function (ja) { if (ja) { weg.push(p.id); } else { geblieben++; } });
+        });
+        return reihe;
+      })
+      .then(abmelden)
+      .then(function () {
+        var Kern = global.AppKern;
+        var offen = Kern && Kern.Zustand && Kern.Zustand.projekt;
+        /* Erst schließen, dann löschen - sonst speicherte das offene Aufmaß
+           sich mit der nächsten Eingabe wieder ein. */
+        if (offen && weg.indexOf(offen.id) !== -1) { offenesSchliessen(offen.id, null); }
+        var reihe = Promise.resolve();
+        weg.forEach(function (id) {
+          reihe = reihe.then(function () { return Store.projektLoeschen(id); }).then(function () { return Store.abgleichLoeschen(id); });
+        });
+        return reihe;
+      })
+      .then(function () {
+        marke = '';   /* die nächste Anmeldung holt wieder alles */
+        return { entfernt: weg.length, geblieben: geblieben };
       });
   }
 
@@ -288,8 +455,11 @@
     return holen()
       .then(senden, function (f) {
         /* Ein Aufmaß, das sich nicht holen ließ, darf das Senden aller
-           anderen nicht aufhalten - nur ohne Anmeldung oder Netz geht nichts. */
-        if (!f || !f.status || f.status === 401) { throw f; }
+           anderen nicht aufhalten - nur ohne Anmeldung oder Netz geht nichts.
+           Ein Fehler an einem einzelnen Eintrag trägt die Marke vomEintrag:
+           Er kann auch von hier stammen (die Datenbank nimmt einen Stand
+           nicht an) und hat dann keinen Status, obwohl das Netz steht. */
+        if (!f || f.status === 401 || (!f.status && !f.vomEintrag)) { throw f; }
         return senden().then(function () { throw f; });
       })
       .then(function () { return fotosNachholenLauf(); })
@@ -300,7 +470,9 @@
         zustand.letzterAbgleich = new Date().toISOString();
       })
       .catch(function (f) {
-        zustand.erreichbar = (f && f.status) ? true : false;
+        /* Ein Fehler an einem einzelnen Eintrag sagt nichts über das Netz:
+           Kam er bis hierher, ist das Senden danach gelungen. */
+        zustand.erreichbar = !!(f && (f.status || f.vomEintrag));
         fehlerZeit = Date.now();
         zustand.letzterFehler = (f && f.message) || 'Der Abgleich ist gescheitert.';
         if (f && f.status === 401) { zustand.angemeldet = false; zustand.benutzer = null; zustand.antworten = []; zustand.grunddateien = []; }
@@ -324,7 +496,10 @@
       (d.projekte || []).forEach(function (eintrag) {
         reihe = reihe.then(function () {
           return Promise.resolve().then(function () { return eintragVerarbeiten(eintrag); })
-            .catch(function (f) { gescheitert = f; });
+            .catch(function (f) {
+              if (f && typeof f === 'object') { f.vomEintrag = true; }
+              gescheitert = f;
+            });
         });
       });
       return reihe.then(function () {
@@ -349,6 +524,129 @@
     return !!(offenesProjekt(id) && Kern.Zustand && (Kern.Zustand.ungesichert || Kern.Zustand.speichertGerade));
   }
 
+  /* Ein Stand vom Server wird nur übernommen, wenn er ein ganzes Aufmaß
+     ist. Ein leerer oder halber Stand (eine beschädigte Zeile, ein
+     Programm, das nur einen Ausschnitt gespeichert hat) gälte beim
+     Zusammenführen sonst als „alles gelöscht“ - und ginge so zurück an den
+     Server und an jedes andere Gerät. */
+  function serverstandBrauchbar(voll) {
+    var d = voll && voll.daten;
+    return !!(d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.tueren));
+  }
+  var beschaedigtGemeldet = {};
+  function beschaedigtMelden(id, mitEigenem) {
+    if (beschaedigtGemeldet[id]) { return; }
+    beschaedigtGemeldet[id] = true;
+    var Kern = global.AppKern;
+    if (!Kern || !Kern.toast) { return; }
+    Kern.toast(mitEigenem
+      ? 'Ein Aufmaß lag in der gemeinsamen Ablage unvollständig vor. Es wurde nicht übernommen; der vollständige Stand dieses Geräts ersetzt es mit dem nächsten Senden.'
+      : 'Ein Aufmaß in der gemeinsamen Ablage ist unvollständig und wurde hier nicht übernommen.', 'fehler');
+  }
+
+  /* Das geöffnete Aufmaß schließen, weil es nicht mehr da ist. Sonst würde
+     die nächste Eingabe es als neues Aufmaß wiederbeleben. */
+  function offenesSchliessen(id, wo) {
+    var Kern = global.AppKern;
+    if (!Kern || !Kern.Zustand || !Kern.Zustand.projekt || Kern.Zustand.projekt.id !== id) { return false; }
+    var name = Kern.Zustand.projekt.kunde || Kern.Zustand.projekt.objekt || Kern.Zustand.projekt.name || 'Das Aufmaß';
+    if (typeof Kern.alleDialogeSchliessen === 'function') { try { Kern.alleDialogeSchliessen(); } catch (e0) {} }
+    Kern.Zustand.projekt = null;
+    Kern.Zustand.ungesichert = false;
+    Kern.Zustand.ansicht = 'projekte';
+    if (global.Verlauf && global.Verlauf.beenden) { try { global.Verlauf.beenden(); } catch (e) {} }
+    if (global.App && global.App.zeichnen) { try { global.App.zeichnen(); } catch (e2) {} }
+    if (wo && Kern.toast) { Kern.toast('„' + name + '“ wurde ' + wo + ' gelöscht und hier geschlossen.', 'fehler'); }
+    return true;
+  }
+
+  /* Ein Aufmaß von diesem Gerät nehmen, weil es drüben gelöscht wurde. */
+  function lokalEntfernen(id, vorhanden) {
+    return (vorhanden ? Store.projektLoeschen(id) : Promise.resolve())
+      .then(function () { return Store.abgleichLoeschen(id); })
+      .then(function () { offenesSchliessen(id, 'auf einem anderen Gerät'); });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Dasselbe Aufmaß in zwei Fenstern                                   */
+  /* ---------------------------------------------------------------- */
+  /* Ein anderes Fenster dieses Browsers hat gespeichert oder gelöscht
+     (store.js sagt Bescheid). Hat dieses Fenster dasselbe Aufmaß geöffnet,
+     zieht es den Stand nach - sonst schriebe seine nächste Speicherung den
+     alten Arbeitsspeicher über die Arbeit des anderen Fensters, und der
+     Abgleich sendete das auch noch als eigene Änderung. */
+  var fensterGewarnt = {};
+  function andereStelle(d) {
+    if (!d || !d.id) { return Promise.resolve(); }
+    if (d.art === 'geloescht') { offenesSchliessen(d.id, 'in einem anderen Fenster'); return Promise.resolve(); }
+    if (d.art !== 'gespeichert' || !offenesProjekt(d.id)) { return Promise.resolve(); }
+    var Kern = global.AppKern;
+    if (!fensterGewarnt[d.id] && Kern && Kern.toast) {
+      fensterGewarnt[d.id] = true;
+      Kern.toast('Dieses Aufmaß ist in einem weiteren Fenster geöffnet. Änderungen von dort werden hier übernommen. ' +
+        'Bitte möglichst nur in einem Fenster daran arbeiten.', 'info');
+    }
+    return Promise.all([Store.projektLaden(d.id), Store.abgleichLesen(d.id)]).then(function (r) {
+      var db = r[0], offen = offenesProjekt(d.id);
+      if (!db || !offen) { return; }
+      /* Nichts Ungesichertes hier: Der Stand der Datenbank gilt. */
+      if (!offenUngesichert(d.id)) {
+        if (vergleichsText(offen) !== vergleichsText(db)) { speicherUebernehmen(offen, db, false); }
+        return;
+      }
+      /* In beiden Fenstern wurde gerade gearbeitet: zusammenführen. Als
+         gemeinsamer Ausgangspunkt dient der letzte abgeglichene Stand; wo
+         beide dieselbe Angabe verschieden haben, bleibt die von hier. */
+      var hier = JSON.parse(JSON.stringify(offen));
+      var e = Z.projekte(eingelesen(r[1] && r[1].basis), eingelesen(hier), eingelesen(db));
+      var fertig = Z.anwenden(e.ergebnis, e.konflikte, {});
+      if (global.Model && global.Model.migriere) {
+        try { fertig = global.Model.migriere(fertig); } catch (x) { /* dann unbereinigt */ }
+      }
+      fertig.id = d.id;
+      speicherUebernehmen(offen, fertig, true);
+    }).catch(function () { /* dann beim nächsten Speichern */ });
+  }
+  if (Store && typeof Store.beiAndererStelle === 'function') { Store.beiAndererStelle(andereStelle); }
+
+  /* Je Aufmaß einmal je Sitzung: Es wurde drüben gelöscht, hier liegt aber
+     noch ungesendete Arbeit - das Senden holt es zurück. */
+  var geloeschtGemeldet = {};
+  function druebenGeloeschtMelden(id, hier) {
+    if (geloeschtGemeldet[id]) { return; }
+    geloeschtGemeldet[id] = true;
+    var Kern = global.AppKern;
+    var name = (hier && (hier.kunde || hier.objekt || hier.name)) || 'Ein Aufmaß';
+    if (Kern && Kern.toast) {
+      Kern.toast('„' + name + '“ wurde auf einem anderen Gerät gelöscht. Hier liegen noch ungesendete Änderungen - ' +
+        'mit dem Senden wird es deshalb wiederhergestellt. Soll es gelöscht bleiben, bitte hier erneut löschen.', 'fehler');
+    }
+  }
+
+  /* Türnummern, die in einem Stand mehrfach vorkommen. */
+  function doppelteNummern(p) {
+    var gesehen = {}, doppelt = {};
+    ((p && p.tueren) || []).forEach(function (t) {
+      var n = String((t && t.nummer) || '').trim();
+      if (!n) { return; }
+      if (gesehen[n]) { doppelt[n] = true; }
+      gesehen[n] = true;
+    });
+    return Object.keys(doppelt);
+  }
+  /* Haben zwei Geräte gleichzeitig eine Tür angelegt, tragen beide dieselbe
+     Nummer - und die Türnummer ist die Zylindernummer. Das fällt sonst erst
+     in der Plausibilitätsprüfung auf. */
+  function doppelteNummernMelden(hier, server, ergebnis) {
+    var vorher = {};
+    doppelteNummern(hier).concat(doppelteNummern(server)).forEach(function (n) { vorher[n] = true; });
+    var neu = doppelteNummern(ergebnis).filter(function (n) { return !vorher[n]; });
+    var Kern = global.AppKern;
+    if (!neu.length || !Kern || !Kern.toast) { return; }
+    Kern.toast('Nach dem Abgleich ' + (neu.length === 1 ? 'ist die Türnummer ' + neu[0] : 'sind die Türnummern ' + neu.slice(0, 4).join(', ')) +
+      ' doppelt vergeben: Auf zwei Geräten wurde gleichzeitig eine Tür angelegt. Bitte eine der beiden umnummerieren.', 'fehler');
+  }
+
   function eintragVerarbeiten(eintrag) {
     return Promise.all([Store.projektLaden(eintrag.id), Store.abgleichLesen(eintrag.id)])
       .then(function (beides) {
@@ -357,24 +655,19 @@
         /* Auf dem Server gelöscht */
         if (eintrag.geloescht) {
           /* Hier liegt noch ungesendete Arbeit: nicht wegwerfen. (Ein eigener
-             Grabstein ist keine Arbeit - der ist damit erledigt.) */
-          if (satz && satz.schmutzig && !satz.geloescht) { return; }
-          return (hier ? Store.projektLoeschen(eintrag.id) : Promise.resolve())
-            .then(function () { return Store.abgleichLoeschen(eintrag.id); })
-            .then(function () {
-              /* Ist das Aufmaß hier gerade geöffnet, würde die nächste Eingabe es
-                 als neues Aufmaß wiederbeleben. Deshalb schließen und Bescheid sagen. */
-              var Kern = global.AppKern;
-              if (Kern && Kern.Zustand && Kern.Zustand.projekt && Kern.Zustand.projekt.id === eintrag.id) {
-                var name = Kern.Zustand.projekt.kunde || Kern.Zustand.projekt.name || 'Das Aufmaß';
-                Kern.Zustand.projekt = null;
-                Kern.Zustand.ungesichert = false;
-                Kern.Zustand.ansicht = 'projekte';
-                if (global.Verlauf && global.Verlauf.beenden) { try { global.Verlauf.beenden(); } catch (e) {} }
-                if (global.App && global.App.zeichnen) { try { global.App.zeichnen(); } catch (e2) {} }
-                if (Kern.toast) Kern.toast(name + ' wurde auf einem anderen Gerät gelöscht und hier geschlossen.', 'fehler');
-              }
-            });
+             Grabstein ist keine Arbeit - der ist damit erledigt; ebenso ein
+             Satz, der nur noch auf seine Fotos wartet.) Das Senden stellt
+             das Aufmaß drüben wieder her - das wird gesagt, nicht verschwiegen. */
+          if (satz && satz.schmutzig && !satz.geloescht && !satz.nurFotos) {
+            /* Vorgemerkt heißt nicht geändert: Wer nur gespeichert hat, ohne
+               etwas zu ändern, hat nichts, was das Löschen aufwiegt. */
+            var stand = offenesProjekt(eintrag.id) || hier;
+            if (stand && vergleichsText(stand) !== vergleichsText(satz.basis || {})) {
+              druebenGeloeschtMelden(eintrag.id, hier);
+              return;
+            }
+          }
+          return lokalEntfernen(eintrag.id, !!hier);
         }
         /* Hier gelöscht, drüben noch nicht angekommen: nicht wiederbeleben */
         if (satz && satz.geloescht) { return; }
@@ -385,47 +678,69 @@
 
         /* Vollständig holen */
         return anfrage('/projekte/' + encodeURIComponent(eintrag.id)).then(function (voll) {
-          if (!hier) {
-            /* Ganz neu für dieses Gerät */
-            return Store.projektSpeichern(voll.daten, { vomAbgleich: true }).then(function () {
-              return satzSchreiben(eintrag.id, voll.version, voll.daten, false);
-            }).then(function () { return fotosHolen(eintrag.id, voll.daten); })
-              .then(function () { return offenesMitziehen(eintrag.id); });
-          }
-          /* Eine Eingabe, die gerade erst gemacht und noch nicht gesichert
-             wurde, zählt als eigene Arbeit - auch wenn die Datenbank noch
-             nichts davon weiß. Sonst würde der Serverstand die Datenbank
-             überschreiben, der Autosave kurz darauf den alten Speicherstand
-             zurückschreiben, und die fremde Änderung wäre ohne Rückfrage
-             verloren. Der Prüflauf im Browser hat genau das gezeigt. */
-          var ungesendet = (satz && satz.schmutzig) || offenUngesichert(eintrag.id);
-          /* Ein geöffnetes Aufmaß nimmt immer den Zusammenführungsweg -
-             auch ohne eigene Änderungen. Der Direktweg schreibt erst die
-             Datenbank und zieht dann den Speicher nach; wird genau in
-             dieser Lücke getippt, bliebe der Speicher auf dem alten Stand
-             und der Autosave schriebe ihn über den Serverstand zurück.
-             Die Zusammenführung arbeitet dagegen mit dem Speicherstand und
-             bringt das Ergebnis in einem Zug hinein. */
-          if (!ungesendet && !offenesProjekt(eintrag.id)) {
-            /* Hier liegt nichts Ungesendetes: Serverstand übernehmen. Die Bilder,
-               die hier schon liegen, kommen mit - sonst wären bis zum Nachladen
-               alle Fotos leer und jedes würde erneut geholt. */
-            bilddatenUebernehmen(voll.daten, hier);
-            return Store.projektSpeichern(voll.daten, { vomAbgleich: true }).then(function () {
-              return satzSchreiben(eintrag.id, voll.version, voll.daten, false);
-            }).then(function () {
-              /* Wurde das Aufmaß in der Zwischenzeit geöffnet (die Entscheidung oben
-                 fiel vor dem Schreiben), hat der Speicher womöglich den alten Stand
-                 samt neuer Eingabe: dann zusammenführen statt überspringen. */
-              var jetztOffen = offenesProjekt(eintrag.id);
-              if (jetztOffen) { return zusammenfuehren(JSON.parse(JSON.stringify(jetztOffen)), satz || { basis: null, version: 0 }, voll); }
-              return fotosHolen(eintrag.id, voll.daten).then(function () { return offenesMitziehen(eintrag.id); });
-            });
-          }
-          /* Beide Seiten haben gearbeitet: gegen den frischesten eigenen Stand */
-          var offen = offenesProjekt(eintrag.id);
-          var lokal = offen ? JSON.parse(JSON.stringify(offen)) : hier;
-          return zusammenfuehren(lokal, satz || { basis: null, version: 0 }, voll);
+          /* Die Anfrage hat gedauert. In der Zeit kann hier gespeichert, das
+             Aufmaß geschlossen oder gelöscht worden sein - entschieden wird
+             deshalb mit dem Stand von JETZT, nicht mit dem von vor der
+             Anfrage. Sonst gälte eine eben gesicherte Eingabe als „nichts
+             Ungesendetes“, und der Serverstand überschriebe sie spurlos. */
+          return Promise.all([Store.projektLaden(eintrag.id), Store.abgleichLesen(eintrag.id)]).then(function (frisch) {
+            hier = frisch[0];
+            satz = frisch[1];
+            if (satz && satz.geloescht) { return; }   /* inzwischen hier gelöscht */
+            if (!serverstandBrauchbar(voll)) {
+              /* Nichts übernehmen. Liegt hier ein vollständiger Stand, wird er
+                 zum Senden vorgemerkt - auf der Version des Servers, damit er
+                 den unvollständigen dort ersetzt. */
+              beschaedigtMelden(eintrag.id, !!hier);
+              if (!hier) { return; }
+              return satzSchreiben(eintrag.id, (voll && voll.version) || eintrag.version || 0, satz ? satz.basis : null, true);
+            }
+            /* Abgelegt wird unter der Kennung, unter der gefragt wurde - nie
+               unter einer, die im Inhalt steht: Die könnte die eines ganz
+               anderen Aufmaßes sein, das dieses Gerät dann überschriebe. */
+            voll.daten.id = eintrag.id;
+            if (!hier) {
+              /* Ganz neu für dieses Gerät */
+              return Store.projektSpeichern(voll.daten, { vomAbgleich: true }).then(function () {
+                return satzSchreiben(eintrag.id, voll.version, voll.daten, false);
+              }).then(function () { return fotosHolen(eintrag.id, voll.daten); })
+                .then(function () { return offenesMitziehen(eintrag.id); });
+            }
+            /* Eine Eingabe, die gerade erst gemacht und noch nicht gesichert
+               wurde, zählt als eigene Arbeit - auch wenn die Datenbank noch
+               nichts davon weiß. Sonst würde der Serverstand die Datenbank
+               überschreiben, der Autosave kurz darauf den alten Speicherstand
+               zurückschreiben, und die fremde Änderung wäre ohne Rückfrage
+               verloren. Der Prüflauf im Browser hat genau das gezeigt. */
+            var ungesendet = (satz && satz.schmutzig) || offenUngesichert(eintrag.id);
+            /* Ein geöffnetes Aufmaß nimmt immer den Zusammenführungsweg -
+               auch ohne eigene Änderungen. Der Direktweg schreibt erst die
+               Datenbank und zieht dann den Speicher nach; wird genau in
+               dieser Lücke getippt, bliebe der Speicher auf dem alten Stand
+               und der Autosave schriebe ihn über den Serverstand zurück.
+               Die Zusammenführung arbeitet dagegen mit dem Speicherstand und
+               bringt das Ergebnis in einem Zug hinein. */
+            if (!ungesendet && !offenesProjekt(eintrag.id)) {
+              /* Hier liegt nichts Ungesendetes: Serverstand übernehmen. Die Bilder,
+                 die hier schon liegen, kommen mit - sonst wären bis zum Nachladen
+                 alle Fotos leer und jedes würde erneut geholt. */
+              bilddatenUebernehmen(voll.daten, hier);
+              return Store.projektSpeichern(voll.daten, { vomAbgleich: true }).then(function () {
+                return satzSchreiben(eintrag.id, voll.version, voll.daten, false);
+              }).then(function () {
+                /* Wurde das Aufmaß in der Zwischenzeit geöffnet (die Entscheidung oben
+                   fiel vor dem Schreiben), hat der Speicher womöglich den alten Stand
+                   samt neuer Eingabe: dann zusammenführen statt überspringen. */
+                var jetztOffen = offenesProjekt(eintrag.id);
+                if (jetztOffen) { return zusammenfuehren(JSON.parse(JSON.stringify(jetztOffen)), satz || { basis: null, version: 0 }, voll); }
+                return fotosHolen(eintrag.id, voll.daten).then(function () { return offenesMitziehen(eintrag.id); });
+              });
+            }
+            /* Beide Seiten haben gearbeitet: gegen den frischesten eigenen Stand */
+            var offen = offenesProjekt(eintrag.id);
+            var lokal = offen ? JSON.parse(JSON.stringify(offen)) : hier;
+            return zusammenfuehren(lokal, satz || { basis: null, version: 0 }, voll);
+          });
         });
       });
   }
@@ -444,6 +759,11 @@
        Übernahme in den Speicher wartet nichts: So kann keine Eingabe
        dazwischenrutschen, die im Ergebnis fehlte und beim Übernehmen
        zurückgedreht würde. */
+    if (!serverstandBrauchbar(voll)) {
+      beschaedigtMelden(hier.id, true);
+      return satzSchreiben(hier.id, (voll && voll.version) || satz.version || 0, satz.basis, true);
+    }
+    voll.daten.id = hier.id;
     var offen = offenesProjekt(hier.id);
     if (offen) { hier = JSON.parse(JSON.stringify(offen)); }
     var e = Z.projekte(eingelesen(satz.basis), eingelesen(hier), eingelesen(voll.daten));
@@ -451,6 +771,16 @@
       konfliktMerken(hier, e, voll, satz.basis || {});
       return;
     }
+    /* Das Ergebnis durch dieselbe Überführung schicken wie jeden geladenen
+       Stand. Zwei für sich saubere Stände können zusammen etwas ergeben,
+       das es so nicht geben darf: ein Kreuz zu einer Tür, die die andere
+       Seite gelöscht hat, oder ein „gleichschließend mit“ auf eine Tür, die
+       es nicht mehr gibt. Sonst ginge das so an den Server und würde erst
+       beim nächsten Öffnen bereinigt. */
+    if (global.Model && global.Model.migriere) {
+      try { e.ergebnis = global.Model.migriere(e.ergebnis); } catch (x) { /* dann unbereinigt */ }
+    }
+    doppelteNummernMelden(hier, voll.daten, e.ergebnis);
     /* Sauber zusammengeführt: lokal sichern und zum Senden vormerken.
      *
      * Als Basis gilt ab jetzt der Serverstand, gegen den zusammengeführt
@@ -473,9 +803,17 @@
        fremden Änderungen - etwa eine eben auf dem anderen Gerät angelegte
        Gliederung - wären überall weg, als wären sie hier gelöscht worden.
        Genau das ist passiert. */
+    /* Drüben gelöscht (das erfährt das Senden als Konflikt): Ohne eigene
+       Arbeit bleibt es gelöscht - auch hier. Sonst läge auf diesem Gerät ein
+       gewöhnlich aussehendes Aufmaß, das auf dem Server im Papierkorb ist,
+       und die nächste Eingabe holte es zurück. Mit eigener Arbeit wird es
+       wiederhergestellt, und das wird gesagt. */
+    if (voll.geloescht && !eigeneArbeit) { return lokalEntfernen(hier.id, true); }
+    if (voll.geloescht) { druebenGeloeschtMelden(hier.id, hier); }
     if (offen) { speicherUebernehmen(offen, e.ergebnis, eigeneArbeit); }
     return Store.projektSpeichern(e.ergebnis, { vomAbgleich: true }).then(function () {
-      return satzSchreiben(hier.id, voll.version, voll.daten, eigeneArbeit);
+      /* Wartete der Satz nur noch auf seine Fotos, wartet er weiter. */
+      return satzSchreiben(hier.id, voll.version, voll.daten, eigeneArbeit || !!satz.nurFotos, '', !eigeneArbeit && !!satz.nurFotos);
     }).then(function () { return fotosHolen(hier.id, voll.daten); });
   }
 
@@ -570,12 +908,41 @@
   /* --- Was muss hier weg? --- */
   function senden() {
     return Store.abgleichAlle().then(function (saetze) {
-      var reihe = Promise.resolve();
-      (saetze || []).filter(function (s) { return s && s.schmutzig; }).forEach(function (s) {
-        reihe = reihe.then(function () { return s.geloescht ? loeschungSenden(s.id) : einesSenden(s); });
+      var reihe = Promise.resolve(), gescheitert = null, abbruch = false;
+      var gehalten = gehalteneLesen();
+      (saetze || []).filter(function (s) { return s && s.schmutzig && !hatEigen(gehalten, s.id); }).forEach(function (s) {
+        reihe = reihe.then(function () {
+          if (abbruch) { return; }
+          return Promise.resolve().then(function () { return s.geloescht ? loeschungSenden(s.id) : einesSenden(s); })
+            .catch(function (f) {
+              /* Ohne Netz oder ohne Anmeldung scheitert auch jedes weitere. */
+              if (!f || !f.status || f.status === 401) { abbruch = true; gescheitert = f; return; }
+              /* Alles andere betrifft dieses eine Aufmaß (zu groß, vom Server
+                 nicht lesbar, ein Fehler dort): Die übrigen gehen trotzdem
+                 raus. Vorher blieb hinter einem solchen Aufmaß alles liegen -
+                 bei jedem Durchgang wieder. */
+              if (!gescheitert) { gescheitert = f; }
+              return sendefehlerMerken(s, f);
+            });
+        });
       });
-      return reihe;
+      return reihe.then(function () { if (gescheitert) { throw gescheitert; } });
     });
+  }
+
+  /* Die Meldung nennt das Aufmaß beim Namen; eine Ablehnung durch den
+     Server bleibt außerdem am Satz stehen. */
+  function sendefehlerMerken(s, f) {
+    return Store.projektLaden(s.id).then(function (p) {
+      var name = (p && (p.kunde || p.objekt || p.name)) || 'Ein Aufmaß';
+      try { f.message = '„' + name + '“ ließ sich nicht senden: ' + f.message; } catch (e) {}
+      if (!(f.status >= 400 && f.status < 500)) { return; }
+      return Store.abgleichLesen(s.id).then(function (jetzt) {
+        if (!jetzt || jetzt.geloescht) { return; }
+        jetzt.fehler = String(f.message || '');
+        return Store.abgleichSchreiben(jetzt);
+      });
+    }).catch(function () { /* die Meldung ist Beiwerk */ });
   }
 
   /* Ein lokal gelöschtes Aufmaß drüben löschen. Scheitert es am Netz,
@@ -617,6 +984,8 @@
     return Promise.all([anfrage('/projekte/' + encodeURIComponent(id)), Store.projektLaden(id)]).then(function (beides) {
       var voll = beides[0];
       if (!voll || !voll.daten || voll.geloescht) { return; }
+      if (!serverstandBrauchbar(voll)) { return; }
+      voll.daten.id = id;
       bilddatenUebernehmen(voll.daten, beides[1]);
       return Store.projektSpeichern(voll.daten, { vomAbgleich: true })
         .then(function () { return satzSchreiben(id, voll.version, voll.daten, false); })
@@ -636,6 +1005,18 @@
       /* Kein Projekt mehr, aber auch kein Grabstein: Altlast, aufräumen */
       if (!projekt) { return Store.abgleichLoeschen(satz.id); }
 
+      /* Das Aufmaß selbst ist schon drüben, nur seine Fotos fehlen noch
+         (siehe unten): dann nur die Fotos - ohne das Aufmaß ein zweites Mal
+         zu speichern und alle anderen Geräte dafür zu wecken. */
+      if (satz.nurFotos && satz.version) {
+        return fotosSenden(satz.id, projekt).then(function () {
+          return Store.abgleichLesen(satz.id).then(function (jetzt) {
+            if (!jetzt || jetzt.geloescht || !jetzt.nurFotos || jetzt.zuletzt !== satz.zuletzt) { return; }
+            return satzSchreiben(satz.id, jetzt.version, jetzt.basis, false);
+          });
+        });
+      }
+
       /* Erst das Aufmaß, dann die Fotos - nicht umgekehrt.
        *
        * Ein Foto gehört immer zu einem Aufmaß, und der Server nimmt nur
@@ -645,8 +1026,17 @@
         methode: 'PUT',
         json: { daten: ohneBilddaten(projekt), basisVersion: satz.version || 0 }
       }).then(function (antwort) {
-        return fotosSenden(satz.id, projekt).then(function () { return antwort; });
-      }).then(function (antwort) {
+        /* Das Aufmaß ist angekommen. Scheitert jetzt ein Foto (Netz weg,
+           Server überlastet), muss das Gerät es beim nächsten Durchgang
+           erneut versuchen. Vorher blieb der Satz dann auf der alten Version
+           stehen, der nächste Durchgang hielt den Serverstand für fremde
+           Arbeit, fand „nichts Eigenes“ und hakte ab - das Foto wurde nie
+           mehr gesendet, und kein Gerät außer diesem bekam es je zu sehen. */
+        return fotosSenden(satz.id, projekt).then(function () { return null; }, function (f) {
+          return f || new Error('Ein Foto ließ sich nicht übertragen.');
+        }).then(function (fotoFehler) { return { antwort: antwort, fotoFehler: fotoFehler }; });
+      }).then(function (r) {
+        var antwort = r.antwort;
         /* Während der Übertragung kann weitergearbeitet oder gelöscht worden
            sein: den Satz neu lesen, statt ihn mit dem alten zu überschreiben. */
         return Store.abgleichLesen(satz.id).then(function (jetzt) {
@@ -665,9 +1055,14 @@
           }
           /* Seit dem Lesen gespeichert: bleibt zum Senden vorgemerkt */
           var weiter = jetzt.zuletzt !== satz.zuletzt;
-          return satzSchreiben(satz.id, antwort.version, ohneBilddaten(projekt), weiter);
+          /* Fehlen nur die Fotos, bleibt der Satz ebenfalls vorgemerkt - mit
+             der NEUEN Version und dem Vermerk, dass nur sie ausstehen. */
+          return satzSchreiben(satz.id, antwort.version, ohneBilddaten(projekt), weiter || !!r.fotoFehler, '', !weiter && !!r.fotoFehler);
+        }).then(function () {
+          if (r.fotoFehler) { try { r.fotoFehler.vomFoto = true; } catch (e) {} throw r.fotoFehler; }
         });
       }).catch(function (f) {
+        if (f && f.vomFoto) { throw f; }
         if (f && f.status === 409 && f.daten && f.daten.server) {
           /* In der Zwischenzeit hat jemand anderes gespeichert - außer, das
              Aufmaß wurde hier inzwischen gelöscht: dann nicht wiederbeleben. */
@@ -691,16 +1086,16 @@
   /* ---------------------------------------------------------------- */
   function fotoListe(projekt) {
     var aus = [];
-    (projekt.tueren || []).forEach(function (t) {
-      (t.fotos || []).forEach(function (f) { if (f && f.id) { aus.push({ foto: f, tuerId: t.id }); } });
+    ((projekt && Array.isArray(projekt.tueren)) ? projekt.tueren : []).forEach(function (t) {
+      ((t && Array.isArray(t.fotos)) ? t.fotos : []).forEach(function (f) { if (f && f.id) { aus.push({ foto: f, tuerId: t.id }); } });
     });
     return aus;
   }
 
   function ohneBilddaten(projekt) {
     var kopie = JSON.parse(JSON.stringify(projekt));
-    (kopie.tueren || []).forEach(function (t) {
-      (t.fotos || []).forEach(function (f) { if (f) { f.dataUrl = ''; } });
+    (Array.isArray(kopie.tueren) ? kopie.tueren : []).forEach(function (t) {
+      ((t && Array.isArray(t.fotos)) ? t.fotos : []).forEach(function (f) { if (f) { f.dataUrl = ''; } });
     });
     return kopie;
   }
@@ -732,10 +1127,25 @@
         + '?projekt=' + encodeURIComponent(projektId) + '&tuer=' + encodeURIComponent(x.tuerId || ''), {
       methode: 'PUT', typ: teile[1], koerper: bytes
     }).catch(function (f) {
-      /* Ein einzelnes Foto darf den ganzen Abgleich nicht aufhalten. */
-      if (f && f.status && f.status < 500) { return null; }
+      /* Ein einzelnes Foto darf den ganzen Abgleich nicht aufhalten: Lehnt
+         der Server es ab (zu groß, falsches Format), hilft kein zweiter
+         Versuch. Verschwiegen wird es aber nicht - sonst hielte man das Foto
+         für gesichert, während es nur auf diesem Gerät liegt. */
+      if (f && f.status && f.status < 500 && f.status !== 401) { fotoAbgelehntMelden(x, f); return null; }
       throw f;
     });
+  }
+
+  var fotoAbgelehnt = {};
+  function fotoAbgelehntMelden(x, f) {
+    var id = x && x.foto && x.foto.id;
+    if (!id || fotoAbgelehnt[id]) { return; }
+    fotoAbgelehnt[id] = true;
+    var Kern = global.AppKern;
+    if (Kern && Kern.toast) {
+      Kern.toast('Ein Foto wurde von der gemeinsamen Ablage nicht angenommen und liegt nur auf diesem Gerät: ' +
+        ((f && f.message) || 'unbekannter Grund'), 'fehler');
+    }
   }
 
   var fotosNachholen = {};   /* projektId -> { zeit, versuche } */
@@ -900,9 +1310,11 @@
   /* ---------------------------------------------------------------- */
   /* Zustand und Takt                                                  */
   /* ---------------------------------------------------------------- */
-  function satzSchreiben(id, version, basis, schmutzig, fehler) {
+  function satzSchreiben(id, version, basis, schmutzig, fehler, nurFotos) {
     return Store.abgleichSchreiben({
       id: id,
+      /* Das Aufmaß ist drüben, nur Fotos stehen noch aus (siehe einesSenden) */
+      nurFotos: !!(schmutzig && nurFotos),
       version: version || 0,
       /* Die Basis trägt nie Bilddaten: Sie dient nur dem Vergleich, und
          mit Fotos wüchse sie auf viele Megabyte je Aufmaß. Wer hier einen
@@ -918,6 +1330,9 @@
   /** Vom Werkzeug nach jedem Speichern aufzurufen. */
   function projektGeaendert(projekt) {
     if (!projekt || !projekt.id) { return Promise.resolve(); }
+    /* Wer angemeldet an einem zurückgehaltenen Aufmaß weiterarbeitet,
+       übernimmt es damit: Seine Arbeit soll nicht liegen bleiben. */
+    if (zustand.angemeldet) { nichtMehrHalten(projekt.id); }
     return Store.abgleichLesen(projekt.id).then(function (satz) {
       return Store.abgleichSchreiben({
         id: projekt.id,
@@ -947,6 +1362,7 @@
    * gezeigt.
    */
   function projektGeloescht(id) {
+    nichtMehrHalten(id);
     return Store.abgleichLesen(id).then(function (satz) {
       /* Nie auf dem Server gewesen: drüben gibt es nichts zu löschen */
       if (!satz || !satz.version) { return Store.abgleichLoeschen(id).then(function () { return false; }); }
@@ -1179,6 +1595,7 @@
     einrichten: einrichten,
     anmelden: anmelden,
     abmelden: abmelden,
+    abmeldenUndLeeren: abmeldenUndLeeren,
     benutzerListe: benutzerListe,
     start: start,
     stopp: stopp,
@@ -1186,6 +1603,7 @@
     projektGeaendert: projektGeaendert,
     projektGeloescht: projektGeloescht,
     konfliktAufloesen: konfliktAufloesen,
+    gehalteneFreigeben: gehalteneFreigeben,
     zustaendigeLesen: zustaendigeLesen,
     zustaendigeSetzen: zustaendigeSetzen,
     freigabeErstellen: freigabeErstellen,
@@ -1214,7 +1632,8 @@
     _intern: { ohneBilddaten: ohneBilddaten, fotoListe: fotoListe,
                inPlatzUebernehmen: inPlatzUebernehmen,
                holen: holen, senden: senden,
-               markeSetzen: function (m) { marke = m; }, markeLesen: function () { return marke; } }
+               markeSetzen: function (m) { marke = m; }, markeLesen: function () { return marke; },
+               fristenSetzen: function (holen, senden) { FRIST_HOLEN = holen; FRIST_SENDEN = senden; } }
   };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = global.Abgleich; }

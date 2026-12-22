@@ -64,12 +64,16 @@ Alle Antworten sind JSON. Fehler kommen als `{ "code": "…", "message": "…", 
 | --- | --- | --- |
 | `GET /projekte` | lesen | `{ marke, projekte: [ { id, kunde, objekt, anlagenNr, version, geaendertAm, geaendertVon, geloescht, zustaendige } ], antworten }` |
 | `GET /projekte/{id}` | lesen | `{ id, version, geaendertAm, geaendertVon, geloescht, zustaendige, daten }` - `daten` ist das vollständige Aufmaß ohne Bilddaten. Die Matrix `daten.matrix` führt je `tuerId|spaltenId` einen der Werte `ja`, `zeit`, `temp`, `sperr`, `plan` (vorgeplant); Türen tragen `gleichschliessendMit` (Kennung der Haupttür) und `produktcode` |
-| `PUT /projekte/{id}` | schreiben, zuständig | Körper `{ daten, basisVersion }`. Stimmt `basisVersion` mit der Version auf dem Server überein, wird gespeichert und die neue Fassung zurückgegeben. Sonst **409 `konflikt`** mit `data.server` = Serverstand zum Zusammenführen. `basisVersion: 0` legt ein neues Aufmaß an |
-| `DELETE /projekte/{id}` | schreiben, zuständig | legt das Aufmaß in den Papierkorb (`geloescht`) |
+| `PUT /projekte/{id}` | schreiben, zuständig | Körper `{ daten, basisVersion }`. Stimmt `basisVersion` mit der Version auf dem Server überein, wird gespeichert und die neue Fassung zurückgegeben. Sonst **409 `konflikt`** mit `data.server` = Serverstand zum Zusammenführen. `basisVersion: 0` legt ein neues Aufmaß an. `daten` ist immer das **ganze** Aufmaß: Fehlt die Türliste, kommt **400 `daten_unvollstaendig`** (seit 1.9.0). `daten.id` setzt der Server auf die Kennung im Weg |
+| `DELETE /projekte/{id}?basisVersion=7` | schreiben, zuständig | legt das Aufmaß in den Papierkorb (`geloescht`). Mit `basisVersion` nur, wenn sich seither nichts geändert hat, sonst **409 `konflikt`**. Programme sollten sie immer angeben |
 | `PUT /projekte/{id}/zustaendige` | schreiben, zuständig | Körper `{ benutzer: [ids] }` |
-| `GET /projekte/{id}/fotos` | lesen | `{ fotos: [...], status }` - welche Fotos des Aufmaßes auf dem Server liegen |
+| `GET /projekte/{id}/fotos` | lesen | `{ fotos: [...] }` - Kennungen der Fotos, die für dieses Aufmaß auf dem Server liegen |
 | `GET /fotos/{fotoId}` | lesen | das Bild (JPEG/PNG/WebP) |
 | `PUT /fotos/{fotoId}?projekt={id}` | schreiben, zuständig | Körper: das Bild selbst (JPEG, PNG oder WebP, geprüft am Inhalt), `Content-Type: image/jpeg` o. ä. |
+
+Ein Foto, das im gespeicherten Aufmaß nicht mehr vorkommt, bleibt noch 30 Tage auf dem
+Server. Kommt es in dieser Zeit wieder vor, ist es sofort wieder da (seit 1.9.0).
+Der Code eines Freigabe-Links steht nie in `daten`; der Server entfernt ihn.
 
 **Zusammenführen bei 409:** Programme sollen das Aufmaß lesen, ändern und mit der
 gelesenen Version speichern. Kommt 409, führt man Basis (gelesener Stand), eigene
@@ -121,6 +125,10 @@ projekt }` - ohne Bilddaten. `oeffnen` ist die Adresse `…/aufmasstool/#aufmass
 
 `GET /start` und `GET /projekte` nennen Angemeldeten zusätzlich `drive` (eingerichtet oder
 nicht); `GET /projekte` führt in `grunddateien` die offenen Grunddateien mit.
+
+Grenzen (seit 1.9.0): höchstens 300 offene Grunddateien (**409 `zu_viele_offen`**) und 60
+neue je Person und Stunde; `GET /drive` höchstens 20-mal je Person und Minute
+(**429 `zu_viele`**).
 
 ### Weitere
 

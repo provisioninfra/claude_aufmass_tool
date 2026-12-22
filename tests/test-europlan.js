@@ -1,7 +1,7 @@
 /* Europlan im Browser: Umschalten zwischen Kreuzschließplan und Europlan,
  * Bearbeiten im Europlan (X/O, I mit Inhaber, Z, Gleichschließung, ESL, Stk,
- * neue Tür) mit sofortiger Wirkung im Kreuzschließplan und umgekehrt, die
- * EVVA-Excel-Ausgabe (entpackt und zellgenau geprüft) und das Europlan-PDF. */
+ * neue Tür) mit sofortiger Wirkung im Kreuzschließplan und umgekehrt, der
+ * Stand gegen den Trainingsplan und das Europlan-PDF. */
 const path = require('path'), fs = require('fs');
 const { starte, ersteProjektOeffnen, istUmgebungsGeraeusch } = require('./browser.js');
 const { einstellungen } = require('./fixture.js');
@@ -13,24 +13,6 @@ let ok = 0, fehler = 0;
 function pruefe(b, t, i) { if (b) { ok++; console.log('  OK   ' + t); } else { fehler++; console.log('  FEHL ' + t + (i ? '\n         -> ' + String(i).slice(0, 400) : '')); } }
 const DLG = '.dialog-hinter:last-of-type .dialog';
 const kopfAlt = k => k.slice(0, 5).concat(['Type (Produktcode)']).concat(k.slice(9));
-
-/* ZIP (store) entpacken - ohne Bibliothek */
-function entpacken(bytes) {
-  const teile = {}; let pos = 0;
-  while (pos + 30 <= bytes.length && bytes[pos] === 0x50 && bytes[pos + 1] === 0x4B && bytes[pos + 2] === 3) {
-    const nameLen = bytes[pos + 26] | (bytes[pos + 27] << 8), extraLen = bytes[pos + 28] | (bytes[pos + 29] << 8);
-    const groesse = bytes.readUInt32LE(pos + 18);
-    const name = bytes.slice(pos + 30, pos + 30 + nameLen).toString('utf8');
-    teile[name] = bytes.slice(pos + 30 + nameLen + extraLen, pos + 30 + nameLen + extraLen + groesse).toString('utf8');
-    pos += 30 + nameLen + extraLen + groesse;
-  }
-  return teile;
-}
-function zellen(sheetXml) {
-  const aus = {}; const re = /<c r="([A-Z]+\d+)"(?: s="\d+")?(?: t="inlineStr")?>(?:<is><t[^>]*>([^<]*)<\/t><\/is>|<v>([^<]*)<\/v>)<\/c>/g; let m;
-  while ((m = re.exec(sheetXml))) aus[m[1]] = m[2] !== undefined ? m[2].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"') : Number(m[3]);
-  return aus;
-}
 
 (async () => {
   const browser = await starte();
@@ -115,8 +97,16 @@ function zellen(sheetXml) {
     if (BILDER) await page.screenshot({ path: path.join(BILDER, 'europlan-1-ansicht.png') });
     await page.reload({ waitUntil: 'load' });
     await ersteProjektOeffnen(page, 10000);
+    /* Chromium zeigt einer file://-Seite nach dem Neuladen gelegentlich einen
+       leeren localStorage; beim nächsten Laden ist der Inhalt wieder da. Über
+       einen Webserver kommt das nicht vor. Darum hier bis zu drei Anläufe. */
+    for (let n = 0; n < 3 && await page.evaluate(() => localStorage.getItem('aufmass.planDarstellung') === null); n++) {
+      await page.waitForTimeout(300);
+      await page.reload({ waitUntil: 'load' });
+      await ersteProjektOeffnen(page, 10000);
+    }
     await page.evaluate(() => window.App.wechseln('plan'));
-    await page.waitForSelector('table.matrix.europlan');
+    await page.waitForSelector('table.matrix.europlan', { timeout: 10000 });
     pruefe(true, 'die gewählte Darstellung bleibt nach dem Neuladen erhalten');
 
     console.log('\n== Bearbeiten im Europlan wirkt sofort im Kreuzschließplan ==');
@@ -161,6 +151,7 @@ function zellen(sheetXml) {
     await page.fill(DLG + ' input[placeholder="z. B. Wohnung 3"]', 'Wohnung 15');
     await page.click(DLG + ' .fuss button:text-is("Anlegen")');
     await page.waitForTimeout(400);
+    await page.waitForSelector('table.matrix.europlan tbody tr:has(td.raum:text-is("Wohnung 15"))', { timeout: 8000 });
     const w15 = await zeile('Wohnung 15');
     pruefe(w15 && w15[2] === 'Wohnung 15' && w15[6] === w15[1], 'neue Tür erscheint als Zeile mit Zyl.Nr. = Türnummer', w15 && w15.join('|'));
     await (await zelle('Wohnung 15', 2)).click(); await page.waitForSelector(DLG + ' .wahl-liste');
@@ -190,6 +181,7 @@ function zellen(sheetXml) {
     await page.waitForSelector(DLG + ' input');
     await page.fill(DLG + ' input[placeholder="z. B. Wohnung 3"]', 'Keller 15');
     await page.click(DLG + ' .fuss button:text-is("Anlegen")'); await page.waitForTimeout(400);
+    await page.waitForSelector('table.matrix.europlan tbody tr:has(td.raum:text-is("Keller 15"))', { timeout: 8000 });
     await page.click('table.matrix.europlan tbody tr:has(td.raum:text-is("Keller 15")) td.zyl');
     await page.waitForSelector(DLG + ' .wahl-liste');
     await page.click(DLG + ' .wahl-liste .wahl:has-text("Wohnung 15")'); await page.waitForTimeout(400);
@@ -242,40 +234,34 @@ function zellen(sheetXml) {
     await page.click('.plan-schalter button[data-darstellung="euro"]'); await page.waitForSelector('table.matrix.europlan');
     pruefe((await zeile('Wohnung 2'))[8] === 'I' && (await page.$$eval('table.matrix.europlan thead tr.schlnr th', n => n.length) - 3) === kopf3.length - 1, 'ohne das Gruppenkreuz ist der Mieter wieder gefaltet (I)');
 
-    console.log('\n== EVVA-Formular (Excel) ==');
-    const dateien = await page.evaluate(async () => {
-      const aus = [];
-      const original = window.Store.dateiHerunterladen;
-      window.Store.dateiHerunterladen = async (inhalt, name, mime) => {
-        const puffer = inhalt instanceof Blob ? await inhalt.arrayBuffer() : new TextEncoder().encode(inhalt);
-        aus.push({ name, mime, groesse: puffer.byteLength, b64: btoa(String.fromCharCode.apply(null, new Uint8Array(puffer).subarray(0, 400000))) });
-        return 'gespeichert';
-      };
-      window.ViewsEuroplan.excelExport('euro');
-      window.ViewsEuroplan.excelExport('kreuz');
-      await new Promise(r => setTimeout(r, 800));
-      window.Store.dateiHerunterladen = original;
-      return aus;
+    console.log('\n== Nach allen Bearbeitungen: der Stand entspricht dem Trainingsplan ==');
+    const staende = await page.evaluate(() => {
+      const p = window.AppKern.Zustand.projekt, E = window.Europlan;
+      const flach = plan => ({
+        spalten: plan.spalten.map(s => ({ nr: s.schlNr, funktion: s.funktion, menge: s.menge })),
+        zeilen: plan.zeilen.map(z => ({ nr: z.tuer.nummer, raum: z.tuer.bezeichnung, stk: z.stk, esl: z.esl, code: z.produktcode, zyl: z.zylNr, zellen: plan.spalten.map(s => z.zellen[s.id] || '') }))
+      });
+      return { euro: flach(E.europlan(p)), kreuz: flach(E.kreuzplan(p)) };
     });
-    pruefe(dateien.length === 2 && /Europlan-EVVA.*\.xlsx$/.test(dateien[0].name) && /Kreuzschliessplan-EVVA.*\.xlsx$/.test(dateien[1].name), 'zwei Arbeitsmappen mit sprechenden Namen', dateien.map(d => d.name).join(', '));
-    pruefe(dateien.every(d => d.mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'mit dem Excel-Inhaltstyp');
-    const euroTeile = entpacken(Buffer.from(dateien[0].b64, 'base64'));
-    const ez = zellen(euroTeile['xl/worksheets/sheet1.xml'] || '');
-    pruefe(ez.G1 === 'Funktion' && ez.G2 === 'Menge' && ez.G3 === 'Schl.Nr' && ez.A4 === 'ZP' && ez.B4 === 'Tür.Nr.' && ez.C4 === 'Raumbezeichnung' && ez.D4 === 'Stk.' && ez.E4 === 'ESL' && ez.F4 === 'Type (Produktcode)' && ez.G4 === 'Zyl.Nr.', 'Europlan: Kopfzellen an den Stellen der EVVA-Vorlage');
-    pruefe(/Firma MusterMax/.test(ez.C2) && /Wohnhaus EVVA GmbH/.test(ez.C3) && ez.F2 === '171MU' && /EVVA 4KS\nNI\n01\.02\.2017\nHauptbahnhof/.test(ez.F3), 'Besteller, Besitzer, Anlage, System/Oberfläche/Datum/Objekt', JSON.stringify([ez.C2, ez.C3, ez.F2, ez.F3]));
-    pruefe(ez.H1 === 'Hauptschlüssel' && ez.H2 === 3 && ez.H3 === 'HS' && ez.I3 === 'Z' && ez.I1 === 'Mieter', 'Schlüsselspalten: Funktion, Menge, Schl.Nr', JSON.stringify([ez.H1, ez.H2, ez.H3, ez.I1, ez.I3]));
-    pruefe(ez.A5 === 1 && ez.B5 === '1' && ez.C5 === 'Haustür' && ez.D5 === 1 && ez.G5 === '1' && ez.H5 === 'X' && ez.I5 === 'Z', 'Zeile 5 Haustür wie im Trainingsplan', JSON.stringify([ez.A5, ez.B5, ez.C5, ez.D5, ez.G5, ez.H5, ez.I5]));
-    pruefe(ez.C6 === 'Wohnung 1' && ez.E6 === 3 && ez.F6 === 'DZ 31/36' && ez.G6 === '2' && ez.H6 === 'X' && ez.I6 === 'I', 'Zeile 6 Wohnung 1: ESL 3, Type, Zyl.Nr., X, I', JSON.stringify([ez.C6, ez.E6, ez.F6, ez.G6, ez.H6, ez.I6]));
-    pruefe(ez.C20 === 'Keller 1' && ez.E20 === undefined && ez.G20 === '2' && ez.G6 === '2' && ez.I20 === undefined, 'Zeile 20 Keller 1: gleichschließend mit derselben Zyl.Nr. 2 wie Wohnung 1, ohne ESL und ohne I', JSON.stringify([ez.C20, ez.E20, ez.G20, ez.I20]));
-    pruefe(ez.A504 === 500 && ez.C504 === undefined, 'Zeilenpositionen bis 500 wie in der Vorlage');
-    pruefe(/state="hidden"/.test(euroTeile['xl/workbook.xml']) && /definedName name="Sperrmgl"/.test(euroTeile['xl/workbook.xml']), 'verstecktes Blatt „Vorlagen“ und die Namen der Vorlage');
-    const kreuzTeile = entpacken(Buffer.from(dateien[1].b64, 'base64'));
-    const kz = zellen(kreuzTeile['xl/worksheets/sheet1.xml'] || '');
-    const kreuzKopf = []; for (let i = 0; i < 20; i++) { const c = window_spalte(8 + i); if (kz[c + '3'] !== undefined) kreuzKopf.push(String(kz[c + '3'])); }
-    function window_spalte(n) { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
-    pruefe(kreuzKopf[0] === 'HS' && kreuzKopf.length === 16 && kreuzKopf.indexOf('2') === 1, 'Kreuzplan: 16 Schlüsselspalten (HS, 14 Mieter, Mieter 15), Schlüsselnummer = Zylindernummer', kreuzKopf.join(','));
-    pruefe(kz.H5 === 'X' && kz.I5 === 'X' && kz.I6 === 'X' && kz.J6 === undefined && kz.I20 === 'X', 'Kreuzplan: Haustür für alle, Wohnung 1 und Keller 1 für Schlüssel 2', JSON.stringify([kz.H5, kz.I5, kz.I6, kz.J6, kz.I20]));
-    pruefe(kz.E6 === undefined && kz.E34 === 2, 'Kreuzplan: ESL nur beim Eigenschlüssel ohne Spalte (ELT)', JSON.stringify([kz.E6, kz.E34]));
+    const eZ = bez => staende.euro.zeilen.filter(z => z.raum === bez)[0], kZ = bez => staende.kreuz.zeilen.filter(z => z.raum === bez)[0];
+    const eS = staende.euro.spalten;
+    pruefe(eS[0].funktion === 'Hauptschlüssel' && eS[0].menge === 3 && eS[0].nr === 'HS' && eS[1].nr === 'Z' && eS[1].funktion === 'Mieter', 'Europlan: Spalten mit Funktion, Menge und Schl.Nr', JSON.stringify(eS.slice(0, 2)));
+    pruefe(eZ('Haustür').nr === '1' && eZ('Haustür').stk === 1 && eZ('Haustür').zyl === '1' && eZ('Haustür').zellen.slice(0, 2).join('') === 'XZ', 'Europlan: Haustür mit X und Z', JSON.stringify(eZ('Haustür')));
+    pruefe(eZ('Wohnung 1').esl === 3 && eZ('Wohnung 1').code === 'DZ 31/36' && eZ('Wohnung 1').zyl === '2' && eZ('Wohnung 1').zellen.slice(0, 2).join('') === 'XI', 'Europlan: Wohnung 1 mit ESL 3, Type, Zyl.Nr., X und I', JSON.stringify(eZ('Wohnung 1')));
+    pruefe(eZ('Keller 1').esl === null && eZ('Keller 1').zyl === '2' && eZ('Keller 1').zellen[1] === '', 'Europlan: Keller 1 gleichschließend mit derselben Zyl.Nr. wie Wohnung 1, ohne ESL und ohne I', JSON.stringify(eZ('Keller 1')));
+    const kNr = staende.kreuz.spalten.map(s => s.nr);
+    pruefe(kNr[0] === 'HS' && kNr.length === 16 && kNr.indexOf('2') === 1, 'Kreuzplan: 16 Schlüsselspalten (HS, 14 Mieter, Mieter 15), Schlüsselnummer = Zylindernummer', kNr.join(','));
+    pruefe(kZ('Haustür').zellen.slice(0, 2).join('') === 'XX' && kZ('Wohnung 1').zellen[1] === 'X' && kZ('Wohnung 1').zellen[2] === '' && kZ('Keller 1').zellen[1] === 'X', 'Kreuzplan: Haustür für alle, Wohnung 1 und Keller 1 für Schlüssel 2');
+    pruefe(kZ('Wohnung 1').esl === null && staende.kreuz.zeilen.filter(z => z.esl !== null).map(z => z.esl).join(',') === '2', 'Kreuzplan: ESL nur beim Eigenschlüssel ohne Spalte (ELT)', JSON.stringify(staende.kreuz.zeilen.filter(z => z.esl !== null)));
+
+    console.log('\n== Keine Excel-Bestellliste mehr ==');
+    const excelReste = [];
+    for (const darstellung of ['euro', 'kreuz']) {
+      await page.click('.plan-schalter button[data-darstellung="' + darstellung + '"]'); await page.waitForTimeout(250);
+      (await page.$$eval('button', n => n.map(x => x.textContent).filter(x => /Excel|EVVA-/.test(x)))).forEach(x => excelReste.push(darstellung + ': ' + x));
+      pruefe(await page.$('#bestell-karte, .bestell-karte') !== null || /Bestellübersicht/.test(await page.textContent('main.inhalt')), 'die Bestellübersicht steht weiter unter dem Plan (' + darstellung + ')');
+    }
+    pruefe(excelReste.length === 0 && await page.evaluate(() => window.XLSX === undefined && window.ViewsEuroplan.excelExport === undefined), 'in keinem Plan steht noch ein Excel-Knopf', excelReste.join(' | '));
 
     console.log('\n== Europlan-PDF ==');
     const pdf = await page.evaluate(() => { const doc = window.Reports.europlan(window.AppKern.Zustand.projekt, window.AppKern.Zustand.einstellungen || {}); const b = doc.build(); return { kopf: String.fromCharCode.apply(null, new Uint8Array(b).subarray(0, 5)), seiten: doc.seitenAnzahl(), bytes: b.length }; });
@@ -283,7 +269,7 @@ function zellen(sheetXml) {
     await page.evaluate(() => window.App.wechseln('export'));
     await page.waitForSelector('h1:has-text("Export")');
     const exportText = await page.textContent('main.inhalt');
-    pruefe(/Europlan/.test(exportText) && /EVVA-Bestellformular \(Excel\)/.test(exportText) && /Kreuzschließplan \(jeder Schlüssel eine Spalte\)/.test(exportText), 'die Export-Ansicht bietet Europlan-PDF und beide EVVA-Formulare an');
+    pruefe(/Europlan/.test(exportText) && /Materialliste/.test(exportText) && !/Excel|EVVA-Bestellformular/.test(exportText), 'die Export-Ansicht bietet Europlan-PDF und Materialliste, aber kein EVVA-Formular mehr');
 
     pruefe(konsolenFehler.length === 0, 'keine JavaScript-Fehler', konsolenFehler.join(' | '));
   } catch (e) {

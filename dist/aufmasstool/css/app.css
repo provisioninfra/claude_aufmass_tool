@@ -628,9 +628,13 @@ table.matrix td.tuername.entfernbar { background: rgba(179,38,30,.06); }
 
 /* --- Dialog -------------------------------------------------------------- */
 .dialog-hinter {
+  /* Der Abstand zum Fensterrand. Kopf und Fuß des Dialogs kleben beim
+     Rollen um genau diesen Betrag weiter außen - sonst bliebe zwischen
+     ihnen und dem Fensterrand ein Streifen, durch den der Inhalt scheint. */
+  --dialog-rand: 20px;
   position: fixed; inset: 0; background: var(--schleier); z-index: 50;
   display: flex; align-items: flex-start; justify-content: center;
-  padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: var(--dialog-rand); overflow-y: auto; -webkit-overflow-scrolling: touch;
   backdrop-filter: blur(2px);
 }
 .dialog {
@@ -640,14 +644,14 @@ table.matrix td.tuername.entfernbar { background: rgba(179,38,30,.06); }
 .dialog.klein { max-width: 480px; }
 .dialog > .kopf {
   display: flex; align-items: center; gap: 12px; padding: 14px 18px;
-  border-bottom: 1px solid var(--rand); position: sticky; top: 0;
+  border-bottom: 1px solid var(--rand); position: sticky; top: calc(-1 * var(--dialog-rand));
   background: var(--flaeche); border-radius: 14px 14px 0 0; z-index: 2;
 }
 .dialog > .kopf h2 { margin: 0; border: 0; padding: 0; font-size: 17px; flex: 1; }
 .dialog > .koerper { padding: 18px; }
 .dialog > .fuss {
   display: flex; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--rand);
-  position: sticky; bottom: 0; background: var(--flaeche); border-radius: 0 0 14px 14px;
+  position: sticky; bottom: calc(-1 * var(--dialog-rand)); background: var(--flaeche); border-radius: 0 0 14px 14px;
   padding-bottom: max(14px, env(safe-area-inset-bottom));
   /* Auf dem Telefon passen nicht alle Knöpfe nebeneinander. Sie brechen um,
      statt die Fußzeile seitlich scrollen zu lassen. */
@@ -805,7 +809,7 @@ html:has(.dialog-hinter) #toast-bereich {
   .tuer-zeile .nummer { min-width: 0; }
   .tuer-zeile .marken { width: 100%; justify-content: flex-start; }
   table.matrix th.ecke, table.matrix td.tuername { min-width: 160px; max-width: 160px; }
-  .dialog-hinter { padding: 0; }
+  .dialog-hinter { --dialog-rand: 0px; }
   .dialog { border-radius: 0; min-height: 100%; max-width: none; }
   .dialog > .kopf, .dialog > .fuss { border-radius: 0; }
 }
@@ -818,40 +822,24 @@ html:has(.dialog-hinter) #toast-bereich {
 }
 
 /* =============================================================================
-   Türformular: geführter Ablauf und Pflichtangaben
+   Türformular: eine Seite mit den Pflichtangaben, darunter Klappzeilen
    ========================================================================== */
-.modus-leiste { display: flex; margin-bottom: 14px; }
-.modus-leiste .umschalter {
-  display: flex; gap: 0; border: 1px solid var(--rand); border-radius: var(--radius-klein);
-  overflow: hidden; width: 100%;
-}
-.modus-leiste .umschalter button {
-  flex: 1; border: 0; border-radius: 0; background: var(--flaeche-2);
-  min-height: var(--tap); font-size: 14.5px; font-weight: 600; color: var(--text-schwach);
-}
-.modus-leiste .umschalter button + button { border-left: 1px solid var(--rand); }
-/* Der gewählte Abschnitt wird hervorgehoben, aber nicht in der Hausfarbe
-   gefüllt: Gold steht für die Hauptaktion, und die liegt unten im Fuß.
-   Zweimal Gold auf einem Bildschirm nimmt beiden die Wirkung. */
-.modus-leiste .umschalter button.aktiv {
-  background: var(--flaeche-3); color: var(--akzent);
-  box-shadow: inset 0 -3px 0 var(--hausfarbe);
-}
+.modus-leiste { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.modus-leiste .alles-zeigen { flex: none; min-height: var(--tap); }
 
-/* Kopfzeile mit dem Stand der Pflichtangaben */
+/* Stand der Pflichtangaben: eine ruhige Zeile neben den Knöpfen, kein Kasten */
 .pflicht-leiste {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 9px;
-  padding: 10px 13px; border-radius: var(--radius-klein); margin-bottom: 12px;
-  font-size: 14px; border: 1px solid var(--rand);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  flex: 1 1 220px; min-width: 0; min-height: var(--tap); font-size: 13.5px;
 }
 .pflicht-leiste .fuellen { flex: 1 1 auto; }
 .pflicht-leiste .zeichen {
-  width: 24px; height: 24px; border-radius: 50%; display: inline-flex;
+  width: 20px; height: 20px; border-radius: 50%; display: inline-flex; font-size: 12px;
   align-items: center; justify-content: center; font-weight: 700; flex: none;
 }
-.pflicht-leiste.fertig { background: rgba(31,122,61,.10); border-color: rgba(31,122,61,.35); color: var(--gruen); }
+.pflicht-leiste.fertig { color: var(--gruen); }
 .pflicht-leiste.fertig .zeichen { background: var(--gruen); color: var(--auf-farbe); }
-.pflicht-leiste.offen { background: rgba(179,114,30,.12); border-color: rgba(179,114,30,.40); color: var(--gelb); }
+.pflicht-leiste.offen { color: var(--gelb); }
 .pflicht-leiste.offen .zeichen { background: var(--gelb); color: var(--auf-farbe); }
 .pflicht-leiste .chips { flex-basis: 100%; }
 .pflicht-leiste .pflicht-umschalter {
@@ -859,33 +847,52 @@ html:has(.dialog-hinter) #toast-bereich {
   background: none; border: 0; padding: 0; color: inherit; font: inherit;
   min-height: var(--tap); cursor: pointer;
   /* Bleibt neben dem Ausrufezeichen, auch wenn der Text umbricht */
-  flex: 1 1 0; min-width: 0;
+  flex: 1 1 0; min-width: 0; justify-content: flex-start;
 }
-.pflicht-leiste .pflicht-umschalter > span:first-child { flex: 1 1 auto; white-space: normal; }
+.pflicht-leiste .pflicht-umschalter > span:first-child { flex: 0 1 auto; white-space: normal; }
 .pflicht-leiste .pflicht-umschalter .pfeil { flex: none; font-size: 12px; opacity: .8; }
 .pflicht-leiste .chip {
   min-height: var(--tap); padding: 8px 12px; font-size: 14px;
   background: var(--flaeche); border-color: var(--gelb); color: var(--gelb);
 }
 
-/* Fortschritt im geführten Ablauf */
-.schritt-fortschritt { margin-bottom: 14px; }
-.schritt-fortschritt .balken { display: flex; gap: 4px; }
-/* Die Stufen sind auch Sprungziele. Der sichtbare Balken bleibt schmal, die
-   Fingerfläche ist die ganze Zeilenhöhe - sonst wäre er nicht treffbar. */
-.schritt-fortschritt .stufe {
-  flex: 1; min-height: var(--tap); padding: 0; border: 0; background: none;
-  display: flex; align-items: center; cursor: pointer; border-radius: 0;
+/* Die erste Seite: Blöcke mit kleiner Überschrift, ohne Rahmen */
+.kern { display: flex; flex-direction: column; gap: 16px; margin-bottom: 18px; }
+.kern-block { min-width: 0; }
+.tuer-formular h3.kern-titel {
+  margin: 0 0 8px; padding: 0; border: 0; font-size: 13px; font-weight: 700;
+  color: var(--text-schwach);
 }
-.schritt-fortschritt .stufe::after {
-  content: ''; display: block; width: 100%; height: 8px;
-  border-radius: 4px; background: var(--rand);
+.kern .gesamtlaenge { margin: 6px 0 0; }
+.kern .gesamtlaenge:empty { display: none; }
+/* Die fünf Maße stehen in einer Zeile; auf schmalen Geräten in zwei */
+.raster.masszeile { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .raster.masszeile { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .raster.masszeile { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kern .feld textarea { min-height: 68px; }
+.abschluss-zeile { margin-top: 10px; align-items: center; }
+.abschluss-zeile .schalter { margin-left: auto; }
+@media (max-width: 560px) { .abschluss-zeile .schalter { margin-left: 0; flex-basis: 100%; } }
+
+/* Klappzeilen „Mehr …“: flach und leise, bis sie gebraucht werden */
+.mehr-liste { border-top: 1px solid var(--rand-zart); }
+.abschnitt.mehr {
+  border: 0; border-bottom: 1px solid var(--rand-zart); border-radius: 0;
+  margin: 0; background: none; overflow: visible;
 }
-.schritt-fortschritt .stufe.erledigt::after { background: var(--hausfarbe); opacity: .55; }
-.schritt-fortschritt .stufe.aktiv::after { background: var(--hausfarbe); height: 12px; }
-.schritt-fortschritt .stufe.offen::after { background: var(--gelb); }
-.schritt { padding-bottom: 4px; }
-.schritt > h2 { border: 0; padding: 0; margin-bottom: 14px; font-size: 18px; }
+.abschnitt.mehr > summary { background: none; padding: 10px 2px; font-weight: 600; }
+.abschnitt.mehr > summary .zusatz {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+}
+.abschnitt.mehr > summary .zusatz.gefuellt { color: var(--akzent); font-weight: 700; }
+.abschnitt.mehr > .koerper { padding: 6px 2px 18px; }
+
+/* Auf der ersten Seite ist jede Angabe Pflicht - gekennzeichnet wird
+   deshalb nur, was noch fehlt: ein Punkt am Namen, ein Rand am Feld. */
+.tuer-formular .feld.pflicht > label::after { content: none; }
+.tuer-formular .feld.pflicht-offen > label::after {
+  content: ' ●'; font-size: 9px; color: var(--gelb); vertical-align: 1px;
+}
 
 /* Pflichtfelder kennzeichnen. Die Kennzeichnung sperrt nichts - sie zeigt
    nur, was für die Bestellung gebraucht wird. */
@@ -1128,8 +1135,8 @@ body.stift .zahl-knopf { min-width: 56px; }
 @media (max-width: 600px) {
   .diktat table.diktat-tabelle td.alt { display: none; }
   .diktat table.diktat-tabelle th:nth-child(3) { display: none; }
-  /* Auf dem Telefon nur das Mikrofon - sonst drängt der Knopf die
-     Umschalter „Schritt für Schritt / Alle Felder“ zusammen. */
+  /* Auf dem Telefon nur das Mikrofon - sonst drängt der Knopf den
+     Stand der Pflichtangaben zusammen. */
   .modus-leiste .diktat-start { padding: 0 12px; font-size: 20px; }
   .modus-leiste .diktat-start .wort { display: none; }
 }
@@ -1256,10 +1263,6 @@ table.matrix td.tuername .gleich { font-size: 11.5px; color: var(--akzent); }
 .raster.zwei > .karte, .raster > .karte { display: flex; flex-direction: column; }
 .raster.zwei > .karte > button.haupt:last-child, .raster > .karte > button.haupt:last-child { margin-top: auto; align-self: flex-start; }
 .raster.zwei > .karte > :not(:last-child) { margin-bottom: 8px; }
-
-/* Hinweislisten in kleinen Dialogen (etwa zum EVVA-Formular) */
-.hinweisliste { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
-.hinweisliste li { margin: 5px 0; }
 
 
 /* --- Technik 1.5.2: Druck, Tastatur, Touch, Kontrast, Eigenheiten -------- */
