@@ -55,6 +55,14 @@ class Aufmass_Einstellungen {
         register_setting('aufmass_sync', 'aufmass_pipedrive_host', array(
             'type' => 'string', 'sanitize_callback' => array(__CLASS__, 'pipedrive_host_pruefen'), 'default' => ''
         ));
+        /* Google Drive: Der Schlüssel des Dienstkontos wird wie der von
+           Pipedrive verschlüsselt abgelegt und nie wieder angezeigt. */
+        register_setting('aufmass_sync', 'aufmass_drive_schluessel', array(
+            'type' => 'string', 'sanitize_callback' => array(__CLASS__, 'drive_schluessel_pruefen'), 'default' => ''
+        ));
+        register_setting('aufmass_sync', 'aufmass_drive_ablage', array(
+            'type' => 'string', 'sanitize_callback' => array(__CLASS__, 'drive_ablage_pruefen'), 'default' => ''
+        ));
         /* Kundenfreigabe: Gültigkeit der Links und Benachrichtigung */
         register_setting('aufmass_sync', 'aufmass_freigabe_tage', array(
             'type' => 'integer', 'sanitize_callback' => array(__CLASS__, 'tage_pruefen'), 'default' => 30
@@ -105,6 +113,44 @@ class Aufmass_Einstellungen {
             return (string) get_option('aufmass_pipedrive_token', '');
         }
         return $chiffre;
+    }
+
+    public static function drive_schluessel_pruefen($wert) {
+        if (!empty($_POST['aufmass_drive_entfernen'])) {
+            delete_transient('aufmass_drive_zugang');
+            return '';
+        }
+        $wert = trim((string) $wert);
+        if ($wert === '') { return (string) get_option('aufmass_drive_schluessel', ''); }   /* unverändert */
+        /* Zweiter Durchlauf beim ersten Speichern - siehe pipedrive_token_pruefen. */
+        if (Aufmass_Verschluesselung::ist_chiffre($wert)) { return $wert; }
+        $d = Aufmass_Drive::schluessel_pruefen($wert);
+        if (is_wp_error($d)) {
+            add_settings_error('aufmass_sync', 'drive', 'Google Drive: ' . $d->get_error_message());
+            return (string) get_option('aufmass_drive_schluessel', '');
+        }
+        $chiffre = Aufmass_Verschluesselung::verschluesseln(wp_json_encode($d));
+        if ($chiffre === null) {
+            add_settings_error('aufmass_sync', 'drive',
+                'Google Drive: Der Schlüssel konnte nicht verschlüsselt abgelegt werden (weder sodium noch openssl verfügbar).');
+            return (string) get_option('aufmass_drive_schluessel', '');
+        }
+        /* Ein Zugang, der noch mit dem alten Schlüssel geholt wurde, gilt nicht weiter. */
+        delete_transient('aufmass_drive_zugang');
+        return $chiffre;
+    }
+
+    public static function drive_ablage_pruefen($wert) {
+        $wert = trim((string) $wert);
+        if ($wert === '') { delete_transient('aufmass_drive_ablage_name'); return ''; }
+        $id = Aufmass_Drive::kennung_aus($wert);
+        if ($id === '') {
+            add_settings_error('aufmass_sync', 'drive_ablage',
+                'Google Drive: Das ist weder die Kennung noch die Adresse einer geteilten Ablage. Bitte die Ablage in Drive öffnen und die Adresse aus der Adresszeile kopieren.');
+            return (string) get_option('aufmass_drive_ablage', '');
+        }
+        if ($id !== (string) get_option('aufmass_drive_ablage', '')) { delete_transient('aufmass_drive_ablage_name'); }
+        return $id;
     }
 
     public static function pipedrive_host_pruefen($wert) {
@@ -244,6 +290,18 @@ class Aufmass_Einstellungen {
                     . '</p></div>';
             }
         }
+        /* Verbindung zu Google Drive prüfen: liest nur den Namen der geteilten Ablage. */
+        if (isset($_GET['aufmass_drive_pruefen']) && check_admin_referer('aufmass_drive_pruefen')) {
+            $e = Aufmass_Drive::verbindung_pruefen();
+            if (is_wp_error($e)) {
+                echo '<div class="notice notice-error"><p>Google Drive: ' . esc_html($e->get_error_message()) . '</p></div>';
+            } else {
+                /* Was wegen eines Fehlers liegen geblieben ist, kommt jetzt wieder an die Reihe. */
+                $n = Aufmass_Grunddateien::alle_neu_ansetzen();
+                echo '<div class="notice notice-success"><p>Google Drive antwortet. Das Dienstkonto ist Mitglied der geteilten Ablage „'
+                    . esc_html($e['name']) . '“.' . ($n > 0 ? ' ' . (int) $n . ' wartende Ablage(n) werden jetzt nachgeholt.' : '') . '</p></div>';
+            }
+        }
         ?>
         <div class="wrap">
           <h1>Aufmaß-Abgleich</h1>
@@ -352,6 +410,76 @@ class Aufmass_Einstellungen {
                   <p class="description">Leer lassen für die Standardadresse. Nur ändern, wenn Pipedrive eine eigene Firmenadresse vorgibt.</p>
                 </td>
               </tr>
+            </table>
+
+            <h2>Google Drive</h2>
+            <p>Der Server legt Aufmaß-Dateien in der geteilten Ablage der Firma ab: für jedes neue Kundenprojekt eine
+               Grunddatei mit den Stammdaten und danach bei jedem Abgleich den aktuellen Stand des Aufmaßes - immer in
+               dieselbe Datei. Dafür braucht er ein <strong>Dienstkonto</strong> bei Google, das als Mitglied in die
+               geteilte Ablage eingeladen ist. Es sieht nur diese eine Ablage. Die Schritte stehen in der
+               Datei <code>EINRICHTUNG.md</code>, Abschnitt „Google Drive“.</p>
+            <?php
+              $dr_konto = Aufmass_Drive::konto();
+              $dr_kaputt = Aufmass_Drive::schluessel_unlesbar();
+              $dr_da = Aufmass_Drive::eingerichtet();
+              $dr_stand = Aufmass_Grunddateien::uebersicht();
+            ?>
+            <table class="form-table" role="presentation">
+              <tr>
+                <th scope="row"><label for="aufmass_drive_schluessel">Schlüssel des Dienstkontos</label></th>
+                <td>
+                  <?php if ($dr_konto !== '') : ?>
+                    <p><strong style="color:#1b7a44">✓ Hinterlegt.</strong> Dienstkonto: <code><?php echo esc_html($dr_konto); ?></code><br>
+                       Diese Adresse muss in Google Drive Mitglied der geteilten Ablage sein (Rolle „Mitbearbeiter“).
+                       Zum Ändern eine neue Schlüsseldatei einfügen, sonst leer lassen.</p>
+                  <?php elseif ($dr_kaputt) : ?>
+                    <p><strong style="color:#a32020">Der hinterlegte Schlüssel ist nicht mehr lesbar.</strong>
+                       Das passiert, wenn die Salts in der wp-config.php geändert wurden. Bitte neu einfügen.</p>
+                  <?php else : ?>
+                    <p>Noch nicht hinterlegt.</p>
+                  <?php endif; ?>
+                  <textarea name="aufmass_drive_schluessel" id="aufmass_drive_schluessel" rows="4" class="large-text code"
+                            autocomplete="off" spellcheck="false"
+                            placeholder='Inhalt der Schlüsseldatei (JSON) einfügen: { "type": "service_account", … }'></textarea>
+                  <p class="description">Die JSON-Datei aus der Google-Cloud-Konsole öffnen (Texteditor), alles markieren, hier einfügen.
+                     Der Schlüssel wird verschlüsselt abgelegt und nie wieder angezeigt. Die heruntergeladene Datei danach löschen.</p>
+                  <?php if ($dr_konto !== '' || $dr_kaputt) : ?>
+                    <label><input type="checkbox" name="aufmass_drive_entfernen" value="1"> Schlüssel entfernen</label>
+                  <?php endif; ?>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><label for="aufmass_drive_ablage">Geteilte Ablage</label></th>
+                <td>
+                  <input name="aufmass_drive_ablage" id="aufmass_drive_ablage" type="text" class="regular-text code"
+                         value="<?php echo esc_attr(get_option('aufmass_drive_ablage', '')); ?>"
+                         placeholder="https://drive.google.com/drive/folders/0A…">
+                  <p class="description">Die geteilte Ablage in Google Drive öffnen und die Adresse aus der Adresszeile hier einfügen
+                     (oder nur die Kennung am Ende der Adresse). Abgelegt wird ausschließlich in Ordnern dieser Ablage.</p>
+                  <?php if ($dr_da) : ?>
+                    <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('options-general.php?page=aufmass-sync&aufmass_drive_pruefen=1'), 'aufmass_drive_pruefen')); ?>">Verbindung prüfen</a></p>
+                  <?php endif; ?>
+                </td>
+              </tr>
+              <?php if ($dr_da || $dr_stand['verknuepft'] || $dr_stand['offen']) : ?>
+              <tr>
+                <th scope="row">Stand</th>
+                <td>
+                  <p><?php echo (int) $dr_stand['verknuepft']; ?> Aufmaß-Datei(en) mit einem Drive-Ordner verknüpft,
+                     <?php echo (int) $dr_stand['offen']; ?> Grunddatei(en) warten darauf, im Werkzeug geöffnet zu werden<?php
+                     echo $dr_stand['wartend'] ? ', ' . (int) $dr_stand['wartend'] . ' Ablage(n) stehen noch aus' : ''; ?>.</p>
+                  <?php if ($dr_stand['fehler']) : ?>
+                    <p><strong>Zuletzt nicht abgelegt:</strong></p>
+                    <ul style="list-style:disc;margin-left:1.4em">
+                      <?php foreach ($dr_stand['fehler'] as $f) : ?>
+                        <li><?php echo esc_html(($f['kennung'] !== '' ? $f['kennung'] . ': ' : '') . $f['fehler']);
+                              echo empty($f['faellig_am']) ? ' <em>(ruht bis zum nächsten Abgleich dieses Aufmaßes)</em>' : ' <em>(wird erneut versucht)</em>'; ?></li>
+                      <?php endforeach; ?>
+                    </ul>
+                  <?php endif; ?>
+                </td>
+              </tr>
+              <?php endif; ?>
             </table>
 
             <h2>Tür einsprechen (OpenAI)</h2>

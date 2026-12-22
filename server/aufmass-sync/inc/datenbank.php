@@ -35,6 +35,7 @@ class Aufmass_Datenbank {
         $sitzungen = self::tabelle('sitzungen');
         $freigaben = self::tabelle('freigaben');
         $schluessel = self::tabelle('schluessel');
+        $drive = self::tabelle('drive');
 
         /* Wer sich anmelden darf. Die Kennung ist Googles unveränderliche
            Benutzerkennung (sub), nicht die Adresse: Eine Adresse kann
@@ -164,6 +165,38 @@ class Aufmass_Datenbank {
   zuletzt_am datetime(6) DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY benutzer_id (benutzer_id)
+) $sortierung;");
+
+        /* Aufmaß-Dateien in Google Drive (siehe grunddateien.php): je Aufmaß
+           der Ordner und die eine Datei, in die der Stand geschrieben wird.
+           Eine Grunddatei steht hier schon, bevor es das Aufmaß gibt - mit
+           ihren Stammdaten in 'vorlage', bis jemand daraus ein Aufmaß macht.
+           'auftrag' zählt, wie oft ein neuer Stand vorgemerkt wurde; daran
+           erkennt das Ablegen, ob während seiner Arbeit schon der nächste kam. */
+        dbDelta("CREATE TABLE $drive (
+  projekt_id varchar(64) NOT NULL,
+  kennung varchar(100) NOT NULL DEFAULT '',
+  vorlage longtext,
+  vorlage_status varchar(20) NOT NULL DEFAULT '',
+  ordner_id varchar(120) NOT NULL DEFAULT '',
+  ordner_name varchar(255) NOT NULL DEFAULT '',
+  ordner_pfad varchar(1000) NOT NULL DEFAULT '',
+  datei_id varchar(120) NOT NULL DEFAULT '',
+  datei_name varchar(255) NOT NULL DEFAULT '',
+  stand_version bigint(20) unsigned NOT NULL DEFAULT 0,
+  stand_am datetime(6) DEFAULT NULL,
+  auftrag bigint(20) unsigned NOT NULL DEFAULT 0,
+  faellig_am datetime(6) DEFAULT NULL,
+  versuche int(10) unsigned NOT NULL DEFAULT 0,
+  fehler varchar(500) NOT NULL DEFAULT '',
+  sperre_bis datetime(6) DEFAULT NULL,
+  angelegt_am datetime(6) DEFAULT NULL,
+  angelegt_von varchar(64) NOT NULL DEFAULT '',
+  geaendert_am datetime(6) DEFAULT NULL,
+  PRIMARY KEY  (projekt_id),
+  KEY kennung (kennung),
+  KEY vorlage_status (vorlage_status),
+  KEY faellig_am (faellig_am)
 ) $sortierung;");
     }
 

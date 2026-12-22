@@ -251,6 +251,7 @@ class Aufmass_Projekte {
             }
             $wpdb->delete(Aufmass_Datenbank::tabelle('zustaendig'), array('projekt_id' => $id));
             if (class_exists('Aufmass_Freigaben')) { Aufmass_Freigaben::alle_loeschen($id); }
+            if (class_exists('Aufmass_Grunddateien')) { Aufmass_Grunddateien::projekt_entfernt($id); }
             $wpdb->delete($tab, array('id' => $id));
         }
         return count($ids ?: array());

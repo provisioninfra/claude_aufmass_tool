@@ -18,7 +18,7 @@
 if (!defined('ABSPATH')) { exit; }
 
 define('AUFMASS_VERSION', '1.7.2');
-define('AUFMASS_SCHEMA', 4);
+define('AUFMASS_SCHEMA', 5);
 define('AUFMASS_PFAD', plugin_dir_path(__FILE__));
 define('AUFMASS_URL', plugin_dir_url(__FILE__));
 
@@ -33,6 +33,8 @@ require_once AUFMASS_PFAD . 'inc/freigaben.php';
 require_once AUFMASS_PFAD . 'inc/verschluesselung.php';
 require_once AUFMASS_PFAD . 'inc/pipedrive.php';
 require_once AUFMASS_PFAD . 'inc/diktat.php';
+require_once AUFMASS_PFAD . 'inc/drive.php';
+require_once AUFMASS_PFAD . 'inc/grunddateien.php';
 require_once AUFMASS_PFAD . 'inc/rest.php';
 require_once AUFMASS_PFAD . 'inc/einstellungen.php';
 
@@ -102,6 +104,7 @@ function aufmass_deaktivieren() {
     /* Daten bleiben erhalten - Deaktivieren ist kein Löschen. Das Ent-
        fernen der Tabellen geschieht nur über uninstall.php. */
     wp_clear_scheduled_hook('aufmass_aufraeumen');
+    wp_clear_scheduled_hook('aufmass_drive_lauf');
 }
 
 /* Schema nachziehen, falls das Plugin ohne erneute Aktivierung
@@ -124,4 +127,16 @@ add_action('aufmass_aufraeumen', function () {
     Aufmass_Schluessel::aufraeumen();
     Aufmass_Freigaben::aufraeumen();
     Aufmass_Projekte::papierkorb_leeren();
+});
+
+/* Aufmaß-Dateien in Google Drive: Was beim Speichern nicht gleich abgelegt
+   werden konnte (Drive nicht erreichbar, Ordner noch nicht da), holt dieser
+   stündliche Lauf nach - auch dann, wenn gerade kein Gerät abgleicht. */
+add_action('init', function () {
+    if (!wp_next_scheduled('aufmass_drive_lauf')) {
+        wp_schedule_event(time() + 600, 'hourly', 'aufmass_drive_lauf');
+    }
+});
+add_action('aufmass_drive_lauf', function () {
+    Aufmass_Grunddateien::abarbeiten(20, 40);
 });

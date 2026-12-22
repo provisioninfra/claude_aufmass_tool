@@ -15,6 +15,8 @@ define('AUFMASS_VERSION', '1.0.0-test');
 /* Salts wie in einer wp-config.php - daraus entsteht der Schlüssel für
    abgelegte Geheimnisse. Prüfläufe dürfen sie umsetzen (AUFMASS_TEST_SALZ). */
 if (!defined('AUTH_KEY')) { define('AUTH_KEY', getenv('AUFMASS_TEST_SALZ') ?: 'pruef-salz-eins'); }
+/* Google Drive durch eine Attrappe auf dem eigenen Rechner ersetzen (siehe drive.php) */
+if (!defined('AUFMASS_DRIVE_PRUEFADRESSE') && getenv('AUFMASS_TEST_DRIVE')) { define('AUFMASS_DRIVE_PRUEFADRESSE', getenv('AUFMASS_TEST_DRIVE')); }
 if (!defined('SECURE_AUTH_KEY')) { define('SECURE_AUTH_KEY', 'pruef-salz-zwei'); }
 if (!defined('COOKIEPATH')) { define('COOKIEPATH', '/'); }
 if (!defined('COOKIE_DOMAIN')) { define('COOKIE_DOMAIN', ''); }
@@ -133,19 +135,33 @@ function wp_remote_attrappe_anfrage($url, $args) {
     curl_setopt_array($c, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $kopf,
         CURLOPT_TIMEOUT => isset($args['timeout']) ? (int) $args['timeout'] : 10, CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_USERAGENT => isset($args['user-agent']) ? $args['user-agent'] : 'WordPress-Attrappe'));
+    $inhalt = isset($args['body']) ? (is_array($args['body']) ? http_build_query($args['body']) : (string) $args['body']) : '';
     if ($args['method'] === 'POST') {
         curl_setopt($c, CURLOPT_POST, true);
-        curl_setopt($c, CURLOPT_POSTFIELDS, isset($args['body']) ? (is_array($args['body']) ? http_build_query($args['body']) : (string) $args['body']) : '');
+        curl_setopt($c, CURLOPT_POSTFIELDS, $inhalt);
+    } elseif ($args['method'] !== 'GET') {
+        curl_setopt($c, CURLOPT_CUSTOMREQUEST, $args['method']);
+        curl_setopt($c, CURLOPT_POSTFIELDS, $inhalt);
     }
+    $antwortkopf = array();
+    curl_setopt($c, CURLOPT_HEADERFUNCTION, function ($c, $zeile) use (&$antwortkopf) {
+        $t = explode(':', $zeile, 2);
+        if (count($t) === 2) { $antwortkopf[strtolower(trim($t[0]))] = trim($t[1]); }
+        return strlen($zeile);
+    });
     $body = curl_exec($c);
     if ($body === false) { $f = curl_error($c); curl_close($c); return new WP_Error('http', $f); }
     $code = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
     curl_close($c);
-    return array('response' => array('code' => $code), 'body' => $body, 'headers' => array());
+    return array('response' => array('code' => $code), 'body' => $body, 'headers' => $antwortkopf);
 }
 function wp_remote_retrieve_response_code($a) { return is_array($a) && isset($a['response']['code']) ? $a['response']['code'] : 0; }
 function wp_remote_retrieve_body($a) { return is_array($a) && isset($a['body']) ? $a['body'] : ''; }
-function wp_remote_retrieve_header($a, $n) { return is_array($a) && isset($a['headers'][$n]) ? $a['headers'][$n] : ''; }
+function wp_remote_retrieve_header($a, $n) {
+    if (!is_array($a) || !isset($a['headers']) || !is_array($a['headers'])) { return ''; }
+    foreach ($a['headers'] as $k => $w) { if (strtolower($k) === strtolower($n)) { return $w; } }
+    return '';
+}
 function delete_option($name) { unset($GLOBALS['wp_optionen'][$name]); wp_optionen_sichern(); return true; }
 function delete_transient($n) { wp_zwischen_laden(); unset($GLOBALS['wp_zwischen'][$n]); wp_zwischen_sichern(); return true; }
 /* Die Adresse der Website: im Mini-Server die des Servers selbst, sonst
@@ -234,6 +250,13 @@ class WPDB_Attrappe {
             id TEXT PRIMARY KEY, benutzer_id TEXT NOT NULL, name TEXT DEFAULT '', pruefwert TEXT DEFAULT '',
             rechte TEXT DEFAULT 'lesen', aktiv INTEGER DEFAULT 1,
             erstellt_am TEXT, gueltig_bis TEXT, zuletzt_am TEXT)");
+        $this->pdo->exec("CREATE TABLE wp_aufmass_drive (
+            projekt_id TEXT PRIMARY KEY, kennung TEXT DEFAULT '', vorlage TEXT, vorlage_status TEXT DEFAULT '',
+            ordner_id TEXT DEFAULT '', ordner_name TEXT DEFAULT '', ordner_pfad TEXT DEFAULT '',
+            datei_id TEXT DEFAULT '', datei_name TEXT DEFAULT '',
+            stand_version INTEGER DEFAULT 0, stand_am TEXT, auftrag INTEGER DEFAULT 0, faellig_am TEXT,
+            versuche INTEGER DEFAULT 0, fehler TEXT DEFAULT '', sperre_bis TEXT,
+            angelegt_am TEXT, angelegt_von TEXT DEFAULT '', geaendert_am TEXT)");
     }
 
     public function get_charset_collate() { return ''; }
@@ -312,6 +335,8 @@ require_once __DIR__ . '/../aufmass-sync/inc/freigaben.php';
 require_once __DIR__ . '/../aufmass-sync/inc/verschluesselung.php';
 require_once __DIR__ . '/../aufmass-sync/inc/pipedrive.php';
 require_once __DIR__ . '/../aufmass-sync/inc/diktat.php';
+require_once __DIR__ . '/../aufmass-sync/inc/drive.php';
+require_once __DIR__ . '/../aufmass-sync/inc/grunddateien.php';
 
 /* Im reinen Prüflauf gibt es keine Kopfzeilen; im Mini-Server schon. */
 Aufmass_Anmeldung::$cookie_schreiben = (php_sapi_name() !== 'cli');

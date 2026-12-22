@@ -107,6 +107,7 @@ if ($rest === '/start' && $art === 'GET') {
         $aus['pipedrive'] = Aufmass_Pipedrive::eingerichtet();
         $aus['pipedriveHost'] = $aus['pipedrive'] ? Aufmass_Pipedrive::host_anzeige() : '';
         $aus['diktat'] = Aufmass_Diktat::eingerichtet();
+        $aus['drive'] = Aufmass_Drive::eingerichtet();
         $aus['version'] = '1.7.2-test';
     }
     raus($aus);
@@ -163,7 +164,66 @@ if ($rest === '/projekte' && $art === 'GET') {
     $d['pipedriveHost'] = $d['pipedrive'] ? Aufmass_Pipedrive::host_anzeige() : '';
     $d['diktat'] = Aufmass_Diktat::eingerichtet();
     $d['antworten'] = Aufmass_Freigaben::offene_fuer($b);
+    $d['drive'] = Aufmass_Drive::eingerichtet();
+    $d['grunddateien'] = Aufmass_Grunddateien::liste_offen();
+    Aufmass_Grunddateien::nachlauf_anmelden();
     raus($d);
+}
+/* --- Aufmaß-Dateien in Google Drive --- */
+if ($rest === '/drive' && $art === 'GET') {
+    benutzerOderRaus();
+    $aus = array('eingerichtet' => Aufmass_Drive::eingerichtet(), 'konto' => Aufmass_Drive::konto(), 'ablage' => '', 'fehler' => '');
+    if ($aus['eingerichtet']) {
+        $e = Aufmass_Drive::verbindung_pruefen();
+        if (is_wp_error($e)) { $aus['fehler'] = $e->get_error_message(); } else { $aus['ablage'] = $e['name']; }
+    }
+    raus($aus);
+}
+if ($rest === '/drive/grunddateien' && $art === 'GET') {
+    benutzerOderRaus();
+    raus(array('grunddateien' => Aufmass_Grunddateien::liste_offen()));
+}
+if ($rest === '/drive/grunddateien' && $art === 'POST') {
+    kopffeldPruefen();
+    $b = benutzerOderRaus();
+    $j = is_array($json) ? $json : array();
+    $e = Aufmass_Grunddateien::anlegen(array(
+        'kennung' => isset($j['kennung']) ? $j['kennung'] : null,
+        'stammdaten' => isset($j['stammdaten']) ? $j['stammdaten'] : null,
+        'pipedrive' => isset($j['pipedrive']) ? $j['pipedrive'] : null,
+        'ordner' => isset($j['ordner']) ? $j['ordner'] : null,
+        'dateiname' => isset($j['dateiname']) ? $j['dateiname'] : null,
+        'erneut' => !empty($j['erneut'])), $b);
+    if (is_wp_error($e)) { fehler($e); }
+    raus($e);
+}
+if (preg_match('#^/drive/grunddateien/([A-Za-z0-9_-]{1,64})$#', $rest, $t)) {
+    if ($art === 'GET') {
+        benutzerOderRaus();
+        $e = Aufmass_Grunddateien::holen($t[1]);
+        if (is_wp_error($e)) { fehler($e); }
+        raus($e);
+    }
+    if ($art === 'DELETE') {
+        kopffeldPruefen();
+        $e = Aufmass_Grunddateien::verwerfen($t[1], benutzerOderRaus());
+        if (is_wp_error($e)) { fehler($e); }
+        raus($e);
+    }
+}
+if (preg_match('#^/projekte/([A-Za-z0-9_-]{1,64})/drive$#', $rest, $t)) {
+    if ($art === 'GET') {
+        benutzerOderRaus();
+        raus(Aufmass_Grunddateien::status($t[1]));
+    }
+    kopffeldPruefen();
+    $b = benutzerOderRaus();
+    if ($art === 'PUT') { $e = Aufmass_Grunddateien::verknuepfen($t[1], isset($json['ordner']) && is_scalar($json['ordner']) ? (string) $json['ordner'] : '', $b); }
+    elseif ($art === 'POST') { $e = Aufmass_Grunddateien::jetzt_ablegen($t[1], $b); }
+    elseif ($art === 'DELETE') { $e = Aufmass_Grunddateien::loesen($t[1], $b); }
+    else { raus(array('message' => 'unbekannter Weg'), 404); }
+    if (is_wp_error($e)) { fehler($e); }
+    raus($e);
 }
 /* --- Tür einsprechen --- */
 if ($rest === '/diktat' && $art === 'POST') {
@@ -250,6 +310,7 @@ if (preg_match('#^/projekte/([A-Za-z0-9_-]{1,64})$#', $rest, $t)) {
             isset($json['basisVersion']) ? $json['basisVersion'] : 0, $b);
         if (is_wp_error($e)) { fehler($e); }
         Aufmass_Fotos::verwaiste_aufraeumen($id, isset($json['daten']) ? $json['daten'] : array());
+        Aufmass_Grunddateien::nach_speichern($id);
         raus($e);
     }
     if ($art === 'DELETE') {

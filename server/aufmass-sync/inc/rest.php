@@ -60,6 +60,36 @@ class Aufmass_Rest {
             'methods' => 'GET', 'callback' => array(__CLASS__, 'fotoliste'),
             'permission_callback' => array(__CLASS__, 'angemeldet')
         ));
+        /* Aufmaß-Dateien in Google Drive (siehe grunddateien.php): die Kopie
+           eines Aufmaßes in seinem Projektordner … */
+        register_rest_route(self::RAUM, '/projekte/(?P<id>[A-Za-z0-9_-]{1,64})/drive', array(
+            array('methods' => 'GET', 'callback' => array(__CLASS__, 'drive_stand'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet')),
+            array('methods' => 'PUT', 'callback' => array(__CLASS__, 'drive_verknuepfen'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet_schreibend')),
+            array('methods' => 'POST', 'callback' => array(__CLASS__, 'drive_ablegen'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet_schreibend')),
+            array('methods' => 'DELETE', 'callback' => array(__CLASS__, 'drive_loesen'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet_schreibend'))
+        ));
+        /* … und die Grunddateien neuer Kundenprojekte, aus denen erst beim
+           Öffnen ein Aufmaß wird. */
+        register_rest_route(self::RAUM, '/drive', array(
+            'methods' => 'GET', 'callback' => array(__CLASS__, 'drive_einrichtung'),
+            'permission_callback' => array(__CLASS__, 'angemeldet')
+        ));
+        register_rest_route(self::RAUM, '/drive/grunddateien', array(
+            array('methods' => 'GET', 'callback' => array(__CLASS__, 'grunddateien_liste'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet')),
+            array('methods' => 'POST', 'callback' => array(__CLASS__, 'grunddatei_anlegen'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet_schreibend'))
+        ));
+        register_rest_route(self::RAUM, '/drive/grunddateien/(?P<id>[A-Za-z0-9_-]{1,64})', array(
+            array('methods' => 'GET', 'callback' => array(__CLASS__, 'grunddatei_holen'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet')),
+            array('methods' => 'DELETE', 'callback' => array(__CLASS__, 'grunddatei_verwerfen'),
+                  'permission_callback' => array(__CLASS__, 'angemeldet_schreibend'))
+        ));
         /* Pipedrive: nur lesend, nur die vorgesehenen Wege (siehe pipedrive.php) */
         register_rest_route(self::RAUM, '/pipedrive/(?P<weg>v[12]/[A-Za-z0-9_/]{1,80})', array(
             'methods' => 'GET', 'callback' => array(__CLASS__, 'pipedrive'),
@@ -199,6 +229,8 @@ class Aufmass_Rest {
             $aus['pipedrive'] = Aufmass_Pipedrive::eingerichtet();
             $aus['pipedriveHost'] = $aus['pipedrive'] ? Aufmass_Pipedrive::host_anzeige() : '';
             $aus['diktat'] = Aufmass_Diktat::eingerichtet();
+            /* Nur OB der Server in Google Drive ablegen kann - nie der Schlüssel. */
+            $aus['drive'] = Aufmass_Drive::eingerichtet();
             $aus['version'] = AUFMASS_VERSION;
         }
         return self::antwort($aus);
@@ -282,7 +314,70 @@ class Aufmass_Rest {
            nicht als Unterschied seit der Marke. So kann keine verloren gehen,
            und was übernommen wurde, verschwindet von selbst aus der Liste. */
         $d['antworten'] = Aufmass_Freigaben::offene_fuer(Aufmass_Anmeldung::aktueller_benutzer());
+        /* Grunddateien neuer Kundenprojekte, aus denen noch kein Aufmaß geworden
+           ist: ebenfalls immer vollständig - die Liste ist kurz. */
+        $d['drive'] = Aufmass_Drive::eingerichtet();
+        $d['grunddateien'] = Aufmass_Grunddateien::liste_offen();
+        /* Nach der Antwort: Kopien nachholen, die beim Speichern warten mussten. */
+        Aufmass_Grunddateien::nachlauf_anmelden();
         return self::antwort($d);
+    }
+
+    /* --- Aufmaß-Dateien in Google Drive ------------------------------- */
+    public static function drive_einrichtung() {
+        $aus = array('eingerichtet' => Aufmass_Drive::eingerichtet(), 'konto' => Aufmass_Drive::konto(), 'ablage' => '', 'fehler' => '');
+        if ($aus['eingerichtet']) {
+            $e = Aufmass_Drive::verbindung_pruefen();
+            if (is_wp_error($e)) { $aus['fehler'] = $e->get_error_message(); }
+            else { $aus['ablage'] = $e['name']; }
+        }
+        return self::antwort($aus);
+    }
+
+    public static function grunddateien_liste() {
+        return self::antwort(array('grunddateien' => Aufmass_Grunddateien::liste_offen()));
+    }
+
+    public static function grunddatei_anlegen($anfrage) {
+        $e = Aufmass_Grunddateien::anlegen(array(
+            'kennung' => $anfrage->get_param('kennung'),
+            'stammdaten' => $anfrage->get_param('stammdaten'),
+            'pipedrive' => $anfrage->get_param('pipedrive'),
+            'ordner' => $anfrage->get_param('ordner'),
+            'dateiname' => $anfrage->get_param('dateiname'),
+            'erneut' => !empty($anfrage->get_param('erneut'))
+        ), Aufmass_Anmeldung::aktueller_benutzer());
+        return is_wp_error($e) ? $e : self::antwort($e);
+    }
+
+    public static function grunddatei_holen($anfrage) {
+        $e = Aufmass_Grunddateien::holen(self::pfad($anfrage, 'id'));
+        return is_wp_error($e) ? $e : self::antwort($e);
+    }
+
+    public static function grunddatei_verwerfen($anfrage) {
+        $e = Aufmass_Grunddateien::verwerfen(self::pfad($anfrage, 'id'), Aufmass_Anmeldung::aktueller_benutzer());
+        return is_wp_error($e) ? $e : self::antwort($e);
+    }
+
+    public static function drive_stand($anfrage) {
+        return self::antwort(Aufmass_Grunddateien::status(self::pfad($anfrage, 'id')));
+    }
+
+    public static function drive_verknuepfen($anfrage) {
+        $e = Aufmass_Grunddateien::verknuepfen(self::pfad($anfrage, 'id'), self::text_param($anfrage, 'ordner'),
+            Aufmass_Anmeldung::aktueller_benutzer());
+        return is_wp_error($e) ? $e : self::antwort($e);
+    }
+
+    public static function drive_ablegen($anfrage) {
+        $e = Aufmass_Grunddateien::jetzt_ablegen(self::pfad($anfrage, 'id'), Aufmass_Anmeldung::aktueller_benutzer());
+        return is_wp_error($e) ? $e : self::antwort($e);
+    }
+
+    public static function drive_loesen($anfrage) {
+        $e = Aufmass_Grunddateien::loesen(self::pfad($anfrage, 'id'), Aufmass_Anmeldung::aktueller_benutzer());
+        return is_wp_error($e) ? $e : self::antwort($e);
     }
 
     /* --- Kundenfreigabe ------------------------------------------------ */
@@ -399,6 +494,8 @@ class Aufmass_Rest {
 
         /* Fotos, die nicht mehr vorkommen, mitnehmen. */
         Aufmass_Fotos::verwaiste_aufraeumen(self::pfad($anfrage, 'id'), is_array($daten) ? $daten : array());
+        /* Die Kopie in Google Drive vormerken - abgelegt wird nach dieser Antwort. */
+        Aufmass_Grunddateien::nach_speichern(self::pfad($anfrage, 'id'));
         return self::antwort($e);
     }
 
